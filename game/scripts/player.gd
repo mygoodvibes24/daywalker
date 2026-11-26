@@ -772,6 +772,21 @@ func _bite_mult() -> float:
 
 ## Show the equipped weapon in Sol's hand. Hides the default blade mesh and puts the
 ## item's blade (items/weapon_visual.gd — swap in a real sword model there) in its place.
+## Round 5: a two-handed weapon (arsenal_data.gd "two_hand") tells the animation where its second grip
+## is, in the RightHand bone's space: the grip socket (HandR/Blade) * the weapon * its GripL marker.
+## sol_grip_ik.gd then closes the left fist there while he fights.
+func _fit_two_hand(item: Dictionary) -> void:
+	if mod_anim == null:
+		return
+	var two: bool = bool(WeaponVisual.type_data(item).get("two_hand", false))
+	var gl: Node3D = weapon_visual.get_node_or_null("GripL") as Node3D if weapon_visual != null else null
+	var socket: Node3D = sheath.hand_socket if sheath != null else visual.find_child("Blade", true, false) as Node3D
+	if not two or gl == null or socket == null:
+		mod_anim.set_two_hand(false)
+		return
+	mod_anim.set_two_hand(true, socket.transform * weapon_visual.transform * gl.transform)
+
+
 func set_weapon_visual(item: Dictionary) -> void:
 	weapon_item = item
 	if weapon_visual != null and is_instance_valid(weapon_visual):
@@ -790,6 +805,7 @@ func set_weapon_visual(item: Dictionary) -> void:
 			sheath.use_item(item) # its mount (back, belt: sol_sheath.gd MOUNTS) and a scabbard that fits it
 		if arsenal != null:
 			arsenal.on_weapon_changed(item) # the left-hand twin, the whip chain, the trail
+		_fit_two_hand(item)
 		return
 	var blade := _find_blade_mesh()
 	if blade == null:
@@ -1422,7 +1438,9 @@ func _strike(name: String, target) -> void:
 
 ## Parry: a short guard; an enemy whose wind-up is under way in reach is turned aside.
 func _parry() -> void:
-	var m := SolMoves.move("parry")
+	# a two-handed weapon guards high with both hands (Two_Handed_Parry); the window is the same
+	var two: bool = mod_anim != null and mod_anim.two_hand and SolMoves.has_move("parry_2h")
+	var m := SolMoves.move("parry_2h" if two else "parry")
 	move_name = "parry"
 	parry_t = PARRY_WINDOW
 	parry_cd = float(m.cd)
@@ -1719,6 +1737,7 @@ func _process(delta: float) -> void:
 		mod_anim.armed = sheath == null or sheath.drawn
 		mod_anim.relaxed = sheath != null and (not sheath.drawn or sheath.phase == "reach") # the hand is empty
 		mod_anim.crouching = crouched
+		mod_anim.grip_ready = sheath == null or sheath.in_hand() # the two-handed grip waits for the weapon in the fist
 		mod_anim.in_combat = mod_anim.armed and _nearest_enemy(COMBAT_RANGE, 0) != null # the sword stance needs the sword
 		mod_anim.update(delta, {"speed": hs, "on_floor": is_on_floor()})
 	visual.rotation.x = lerpf(visual.rotation.x, lean, 12.0 * delta)

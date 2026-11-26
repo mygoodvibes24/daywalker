@@ -54,6 +54,9 @@ const MOVES := {
 	# the parry guard: Sword_Parry (no damage; player.gd runs the parry window)
 	"parry": {"clip": "parry", "from": 0.05, "to": 0.75, "hit": 0.3, "speed": 1.4, "lunge": 0.0,
 		"dmg": 0.0, "reach": 0.0, "cd": 0.45, "lock": 0.3, "shake": 0.0, "stop": 0.0, "delay": false, "stamina": 8.0},
+	# the two-handed weapons' parry (round 5): Two_Handed_Parry, a high guard with both hands on the hilt
+	"parry_2h": {"clip": "parry_2h", "from": 0.0, "to": 0.85, "hit": 0.2, "speed": 1.5, "lunge": 0.0,
+		"dmg": 0.0, "reach": 0.0, "cd": 0.45, "lock": 0.3, "shake": 0.0, "stop": 0.0, "delay": false, "stamina": 8.0},
 }
 
 ## Combo chains: the steps pressed in a row (combo_t keeps the chain alive between presses).

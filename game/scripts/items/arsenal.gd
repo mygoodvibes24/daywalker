@@ -111,7 +111,33 @@ const ART_MOUSE := MOUSE_BUTTON_XBUTTON2
 const ART_PAD := JOY_BUTTON_DPAD_UP
 
 
+## "kick" (round 5): F on the keyboard (F only drinks at the Undercroft's blood bank, where Sol is
+## peaceful and cannot kick) and D-pad Right on a pad (every face button, shoulder, trigger and stick
+## click is taken; like D-pad Up for the art, Right only doubled the left stick, so it leaves
+## move_right). The mouse has no free button left: kicks are a keyboard / pad verb.
+const KICK_KEY := KEY_F
+const KICK_PAD := JOY_BUTTON_DPAD_RIGHT
+
+
+static func _setup_kick_input() -> void:
+	if InputMap.has_action("kick"):
+		return
+	InputMap.add_action("kick", 0.25)
+	var k := InputEventKey.new()
+	k.physical_keycode = KICK_KEY
+	InputMap.action_add_event("kick", k)
+	var pb := InputEventJoypadButton.new()
+	pb.button_index = KICK_PAD
+	pb.device = -1
+	InputMap.action_add_event("kick", pb)
+	if InputMap.has_action("move_right"):
+		for ev in InputMap.action_get_events("move_right"):
+			if ev is InputEventJoypadButton and ev.button_index == KICK_PAD:
+				InputMap.action_erase_event("move_right", ev)
+
+
 static func _setup_input() -> void:
+	_setup_kick_input()
 	if InputMap.has_action("weapon_art"):
 		return
 	InputMap.add_action("weapon_art", 0.25)

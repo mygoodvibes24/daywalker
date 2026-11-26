@@ -15,6 +15,11 @@ const FAMILIES := ["katana", "daggers", "greatsword", "halberd", "scythe", "hamm
 ## How far the striking end reaches from the grip (m), for the slash trail (arsenal.gd).
 const TIP := {"katana": 0.82, "daggers": 0.37, "greatsword": 1.5, "halberd": 1.4, "scythe": 1.05, "hammer": 0.72, "whip": 1.6,
 	"saber": 1.0, "cane": 1.1, "longblade": 1.05, "cleaver": 0.8, "machete": 0.8, "kukri": 0.8}
+## The second grip of the two-handed families (round 5, sol_grip_ik.gd): where the LEFT fist's tunnel
+## centre goes on the hilt or shaft, in metres along the weapon's Z (negative: toward the pommel / butt).
+## A "GripL" Marker3D marks it on the built weapon. The blades leave a fist's width below the right
+## hand; the polearms and the hammer spread the hands down the shaft.
+const GRIP2 := {"katana": -0.125, "greatsword": -0.14, "halberd": -0.46, "scythe": -0.42, "hammer": -0.27}
 
 static var _mesh := {}
 static var _mat := {}
@@ -246,4 +251,9 @@ static func build(inst: Dictionary, left := false) -> Node3D:
 				link.name = "Link%d" % i
 				if i == WhipChain.LINKS - 1:
 					link.mesh = blade_mesh(0.16, 0.05, 0.014, 0.0, 0.5, 1.0, -0.06, 5) # the barbed tip
+	if GRIP2.has(fam) and not left:
+		var g := Marker3D.new()
+		g.name = "GripL"
+		g.position = Vector3(0, 0, float(GRIP2[fam]))
+		root.add_child(g)
 	return root

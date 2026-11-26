@@ -27,6 +27,7 @@ const SolMoves = preload("res://scripts/sol_moves.gd")
 const SolStrafe = preload("res://scripts/sol_strafe.gd")
 const SolLoco = preload("res://scripts/sol_locomotion.gd")
 const SolArmPose = preload("res://scripts/sol_arm_pose.gd")
+const SolGripIK = preload("res://scripts/sol_grip_ik.gd")
 const SolCrouchPose = preload("res://scripts/sol_crouch_pose.gd")
 
 var tree: AnimationTree
@@ -51,6 +52,18 @@ const FIDGET_AFTER := 12.0 # seconds standing still (out of combat) before the l
 var still_t := 0.0
 var fidgeting := false
 var arm_pose: Node # sol_arm_pose.gd: the relaxed right arm while sheathed
+## Round 5, the two-handed grip (sol_grip_ik.gd, last on the skeleton): player.gd sets `two_hand` and
+## the grip frame for a two-handed weapon; the left hand closes on it while Sol fights or stands
+## ready, and lets go to run, to kick (a move row with "kick": true frees both arms), to take a hit,
+## and whenever the right hand is empty (sheathed / drawing: `relaxed`, `armed`).
+var grip_ik: Node
+var two_hand := false
+var grip := 0.0 # eased 0..1 (GripIK weight)
+var _free_move := false # the move in play wants the arms free (a kick)
+var _hit_free := 0.0
+var grip_ready := true # player.gd: the weapon is in the right fist (not mid-draw, not on his back)
+const GRIP_IN := 9.0 # per second
+const GRIP_OUT := 12.0
 var crouch_pose: Node # sol_crouch_pose.gd: the procedural crouch (only without the crouch clips)
 var relaxed := false # player.gd: the hand is empty (sheathed, or reaching for the hilt)
 var crouching := false # player.gd: Sol is crouched
@@ -190,6 +203,12 @@ func setup(model: Node) -> bool:
 		arm_pose.name = "ArmPose"
 		skel.add_child(arm_pose)
 		skel.move_child(arm_pose, 2) # before DrawIK: the reach starts from the relaxed arm
+		grip_ik = SolGripIK.new()
+		grip_ik.name = "GripIK"
+		skel.add_child(grip_ik) # last: after SwordWrist has settled the right hand (and so the weapon)
+		var bl := model.find_child("BladeL", true, false) as Node3D
+		if bl != null:
+			grip_ik.left_tunnel = bl.transform
 	tree.set("parameters/life/transition_request", "alive")
 	return true
 
@@ -273,7 +292,20 @@ func play_move(m: Dictionary, rate: float = 1.0, back: bool = false) -> float:
 	tree.set("parameters/%s/request" % slot, AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
 	_slot_left[_slot] = (to - from) / spd
 	_slot_left[1 - _slot] = 0.0
+	_free_move = bool(m.get("kick", false)) or bool(m.get("one_hand", false))
 	return maxf(float(m.get("hit", from)) - from, 0.0) / spd
+
+
+## The two-handed grip: `on` for a two-handed weapon, `off_xf` its second grip (GripL) in the
+## RightHand bone's space (player.gd measures it from the weapon in the hand).
+func set_two_hand(on: bool, off_xf := Transform3D()) -> void:
+	two_hand = on
+	if grip_ik != null:
+		grip_ik.has_grip = on
+		grip_ik.grip_off = off_xf
+		if not on:
+			grip = 0.0
+			grip_ik.weight = 0.0
 
 
 ## Old entry point: combo step 1..3 of the light combo.
@@ -298,6 +330,7 @@ func hit() -> void:
 	if tree == null or dead:
 		return
 	tree.set("parameters/hit/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+	_hit_free = 0.45 # the hit reaction throws the off hand loose
 
 
 func die() -> void:
@@ -383,3 +416,18 @@ func update(delta: float, s: Dictionary) -> void:
 				tree.set("parameters/%s/request" % ("actA" if i == 0 else "actB"), AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
 	if wrist != null:
 		wrist.amount = move_toward(wrist.amount, 0.0 if (move_playing() or dead or not armed) else 1.0, delta * (12.0 if move_playing() or not armed else 3.0))
+	# the two-handed grip: on while a move plays (not a kick) or standing ready; off to run, jump,
+	# take a hit, or with the hand empty (the relaxed arm and the draw reach own the arms then)
+	_hit_free = maxf(_hit_free - delta, 0.0)
+	if grip_ik != null:
+		var playing := move_playing()
+		if not playing:
+			_free_move = false
+		var want_grip := 0.0
+		if two_hand and grip_ready and armed and not relaxed and not dead and _hit_free <= 0.0 and relax < 0.01 and crouch < 0.5:
+			if playing:
+				want_grip = 0.0 if _free_move else 1.0
+			elif speed < 2.6 and air < 0.3:
+				want_grip = 1.0
+		grip = move_toward(grip, want_grip, delta * (GRIP_IN if want_grip > grip else GRIP_OUT))
+		grip_ik.weight = grip
