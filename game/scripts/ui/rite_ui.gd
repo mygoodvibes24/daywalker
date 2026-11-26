@@ -164,18 +164,22 @@ func _card(i: int, id: String, r: Dictionary) -> Button:
 ## QA3 #7: every label wraps inside the card; if the text still runs taller than the card,
 ## step the body and name fonts down until it fits.
 func _fit_card(b: Button) -> void:
-	if not is_instance_valid(b):
+	for i in 2:
+		await get_tree().process_frame # let the card and its wrapped labels lay out first
+	if not is_instance_valid(b) or b.get_child_count() == 0:
 		return
 	var box := b.get_child(0) as VBoxContainer
 	var d := box.get_node("Desc") as Label
 	var n := box.get_node("Name") as Label
-	var room := b.size.y - 30.0
+	var room := maxf(b.size.y, b.custom_minimum_size.y) - 30.0
 	for i in 8:
-		box.size = Vector2(b.size.x - 36.0, 0.0)
 		if box.get_combined_minimum_size().y <= room:
 			break
 		d.add_theme_font_size_override("font_size", maxi(d.get_theme_font_size("font_size") - 1, 12))
 		n.add_theme_font_size_override("font_size", maxi(n.get_theme_font_size("font_size") - 1, 20))
+		await get_tree().process_frame
+		if not is_instance_valid(b):
+			return
 
 
 ## Smoke test: does every card's text sit inside its card?
