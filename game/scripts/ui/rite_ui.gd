@@ -201,7 +201,8 @@ func armed() -> bool:
 
 func _update_hint() -> void:
 	var pad: bool = main != null and main.hud != null and main.hud.using_pad
-	var touch: bool = DisplayServer.is_touchscreen_available() and not pad
+	var tc = get_node_or_null("/root/Touch")
+	var touch: bool = tc != null and bool(tc.get("enabled")) and not pad
 	if pad:
 		hint_lbl.text = "[D-pad] choose   [A] take the Rite"
 	elif touch:

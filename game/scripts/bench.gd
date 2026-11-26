@@ -371,7 +371,7 @@ static func _ms_dict(d: Dictionary, n: int, floor := 0.005) -> Dictionary:
 
 func _finish() -> void:
 	_release_all()
-	var out := {"segments": results, "tier": _tier_name(), "web": OS.has_feature("web"), "renderer": str(ProjectSettings.get_setting_with_override("rendering/renderer/rendering_method")),
+	var out := {"segments": results, "tier": _tier_name(), "web": OS.has_feature("web"), "renderer": RenderingServer.get_current_rendering_method() # QA3 #15: what actually runs,
 		"seconds": (Time.get_ticks_msec() - _t_start) / 1000.0}
 	var js := JSON.stringify(out)
 	print("BENCH_RESULT " + js)

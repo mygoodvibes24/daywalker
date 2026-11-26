@@ -634,7 +634,7 @@ func _spawn_boss() -> void:
 	b.died.connect(_on_boss_died)
 	boss = b
 	ring.set_radius(arena.radius)
-	Audio.set_boss(true, def.id) # AUDIO HOOK: the boss theme (Audio.boss_context)
+	Audio.set_boss(true, def.id, b) # AUDIO HOOK: the boss theme, once the fight is on (boss_base.fighting)
 	if def.intro != "":
 		Dialogue.play(def.intro)
 	Audio.play_at(def.intro_sfx, b.position, 3.0) # AUDIO HOOK

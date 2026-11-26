@@ -84,6 +84,7 @@ var unlocked := not OS.has_feature("web")
 var context := "" # the music context playing (or waiting for the unlock)
 var boss_active := false
 var boss_id := "" # the boss fight playing (its theme, if it has one)
+var boss_node: Node = null # the night boss whose fight gates its theme (set_boss)
 var duel: Node3D = null # a field boss or the rival fighting Sol (engage()), not a night boss
 var duel_ctx := ""
 var world: Node = null # main.gd while a game is running
@@ -94,6 +95,8 @@ var _music: Array[AudioStreamPlayer] = []
 var _music_cur := 0
 var _music_tween: Tween
 var _rain: AudioStreamPlayer
+var _crypt: AudioStreamPlayer # QA3 #9: the Undercroft's ambience bed (synthesised, no new asset)
+var crypt := false # Sol is down in the Undercroft Depths (map/undercroft.gd _set_inside)
 var _thunder_t := 25.0
 var _calm_t := 99.0
 var _poll_t := 0.0
@@ -130,6 +133,10 @@ func _ready() -> void:
 	_rain.bus = "SFX"
 	_rain.volume_db = -17.0
 	add_child(_rain)
+	_crypt = AudioStreamPlayer.new()
+	_crypt.bus = "SFX"
+	_crypt.volume_db = CRYPT_DB
+	add_child(_crypt)
 
 
 ## The first user gesture: start whatever was waiting (browsers require this).
@@ -247,10 +254,24 @@ func set_music(ctx: String, fade := 2.0) -> void:
 	_music_tween.tween_property(nxt, "volume_db", MUSIC_DB[ctx], fade * 0.8)
 
 
-func set_boss(on: bool, id := "") -> void:
+## `node`: the night boss. Its theme waits until the fight is actually on (node.fighting, owner's
+## rule: no hip-hop while walking up or on a wake at range); without a node it plays at once.
+func set_boss(on: bool, id := "", node: Node = null) -> void:
 	boss_active = on
 	boss_id = id if on else ""
+	boss_node = node if on else null
 	_update_context()
+
+
+## A night boss is up and the fight with it is on.
+func boss_engaged() -> bool:
+	if not boss_active:
+		return false
+	if boss_node == null:
+		return true
+	if not is_instance_valid(boss_node) or boss_node.get("dead") == true:
+		return false
+	return boss_node.get("fighting") != false
 
 
 ## The music context for the boss fight playing: its own theme if it has one.
@@ -278,7 +299,7 @@ func duel_context() -> String:
 	if duel == null or not is_instance_valid(duel) or not duel.is_inside_tree() or duel.get("dead") == true:
 		duel = null
 		return ""
-	if duel.get("engaged") == false or duel.get("dormant") == true:
+	if duel.get("engaged") == false or duel.get("dormant") == true or duel.get("fighting") == false:
 		return ""
 	var p = world.get("player") if _world_ok() else null
 	if p != null and (p.dead or p.global_position.distance_to(duel.global_position) > DUEL_RADIUS):
@@ -306,6 +327,7 @@ func attach_world(w: Node) -> void:
 
 func _on_world_exit(w: Node) -> void:
 	if world == w:
+		crypt = false
 		world = null
 		boss_active = false
 		boss_id = ""
@@ -352,7 +374,7 @@ func _update_context() -> void:
 		set_music("explore", 4.0)
 		return
 	var dc := duel_context()
-	if boss_active:
+	if boss_engaged():
 		set_music(boss_context(), 1.2)
 	elif dc != "":
 		set_music(dc, 1.2)
@@ -423,9 +445,11 @@ func enemy_bark(e: Node3D) -> void:
 
 ## A positional one-shot `delay` seconds from now, following a node if it is still around.
 func _later_on(delay: float, n: Node3D, name: String, db: float) -> void:
+	var wr := weakref(n) # QA3 #16: a captured node freed before the timer fired logged "Lambda capture ... freed"
 	get_tree().create_timer(delay, false).timeout.connect(func():
-		if is_instance_valid(n) and n.is_inside_tree():
-			play_at(name, n.global_position, db))
+		var nn = wr.get_ref()
+		if nn != null and nn.is_inside_tree():
+			play_at(name, nn.global_position, db))
 
 
 func _later(delay: float, pos: Vector3, name: String, db: float) -> void:
@@ -500,9 +524,74 @@ func _footsteps(dt: float) -> void:
 		play("step", -13.0 if spd < 9.0 else -10.0, 0.12)
 
 
+## The crypt: no rain down there, a drone-and-drip bed instead.
+func set_crypt(on: bool) -> void:
+	crypt = on
+
+
+const CRYPT_DB := -9.0
+
+
+## A 12 s seamless loop, built once in code (no new file, no credits): a low drone on A1 / E2 with a
+## slow swell, a faint 50 Hz hum of the old wiring, filtered stone-room air, and water drips at
+## uneven times, each with a short echo.
+static var _crypt_wav: AudioStreamWAV
+
+
+static func crypt_stream() -> AudioStreamWAV:
+	if _crypt_wav != null:
+		return _crypt_wav
+	var rate := 22050
+	var n := rate * 12
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1931
+	var lp := 0.0
+	var lp2 := 0.0
+	for i in n:
+		var t := float(i) / rate
+		var swell := 0.75 + 0.25 * sin(TAU * t / 12.0) # one breath per loop: seamless
+		var drone := 0.16 * sin(TAU * 55.0 * t) + 0.09 * sin(TAU * 82.5 * t + 0.6) + 0.05 * sin(TAU * 110.0 * t + 1.3 * sin(TAU * t / 6.0))
+		var hum := 0.025 * sin(TAU * 50.0 * t) + 0.012 * sin(TAU * 150.0 * t)
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.02 # dark air
+		lp2 += (lp - lp2) * 0.05
+		buf[i] = drone * swell + hum + lp2 * 0.9
+	# drips: a falling sine blip, then a quieter echo off the vault
+	for d in [[0.7, 1900.0], [2.9, 1500.0], [4.15, 2300.0], [6.8, 1700.0], [8.3, 2000.0], [10.6, 1400.0]]:
+		for e in [[0.0, 0.32], [0.23, 0.11], [0.47, 0.05]]:
+			var start := int((float(d[0]) + float(e[0])) * rate)
+			var len := int(0.09 * rate)
+			for k in len:
+				var tt := float(k) / rate
+				var f: float = float(d[1]) * (1.0 - 0.45 * tt / 0.09)
+				var idx := (start + k) % n
+				buf[idx] += float(e[1]) * sin(TAU * f * tt) * exp(-tt * 55.0)
+	var bytes := PackedByteArray()
+	bytes.resize(n * 2)
+	for i in n:
+		bytes.encode_s16(i * 2, int(clampf(buf[i], -1.0, 1.0) * 32000.0))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = rate
+	w.stereo = false
+	w.data = bytes
+	w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	w.loop_begin = 0
+	w.loop_end = n
+	_crypt_wav = w
+	return w
+
+
 func _ambience(dt: float) -> void:
 	var settings = load("res://scripts/settings.gd")
-	var want_rain: bool = unlocked and settings.rain and context != ""
+	var want_crypt: bool = unlocked and crypt and context != "" and _world_ok()
+	if want_crypt and not _crypt.playing:
+		_crypt.stream = crypt_stream()
+		_crypt.play()
+	elif not want_crypt and _crypt.playing:
+		_crypt.stop()
+	var want_rain: bool = unlocked and settings.rain and context != "" and not want_crypt
 	if want_rain and not _rain.playing:
 		var s = stream(SFX.rain_loop[0])
 		if s is AudioStreamOggVorbis:

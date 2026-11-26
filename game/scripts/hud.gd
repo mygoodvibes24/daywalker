@@ -34,8 +34,8 @@ var lock_label: Label # desktop web: "Click to take the hunt" while the pointer 
 var started := false
 var using_pad := false
 var debug_label: Label # ?debug / --debug: camera, player and draw-call overlay (R2-A, W1)
-const KEYS_HELP := "WASD move   SHIFT sprint   SPACE jump (x2)   LMB combo (hold: charged)   RMB / K dash   C parry   Q / MMB lock-on\nX crouch   ALT / Z walk   M map   TAB the Coat   1 / 2 quick-use   ESC pause"
-const PAD_HELP := "L-stick move (tilt to walk)   LT sprint   A jump (x2)   X / RT combo (hold: charged)   B dash   L3 parry   R3 lock-on\nD-pad down crouch   BACK map   START the Coat   LB / RB quick-use"
+const KEYS_HELP := "WASD move   SHIFT sprint   SPACE jump (x2)   LMB combo (hold: charged)   RMB / K dash   C parry   Q / MMB lock-on\nV Weapon Art   X crouch   ALT / Z walk   M map   TAB the Coat   1 / 2 quick-use   ESC pause"
+const PAD_HELP := "L-stick move (tilt to walk)   LT sprint   A jump (x2)   X / RT combo (hold: charged)   B dash   L3 parry   R3 lock-on\nD-pad up Weapon Art   D-pad down crouch   BACK map   START the Coat   LB / RB quick-use"
 const ROAM_KEYS := "\nF drink at the Undercroft   T rain" # free roam (debug) only
 const ROAM_PAD := "\nLB drink at the Undercroft"
 ## one-shot tips, shown the first time the action becomes possible: [keyboard, pad]

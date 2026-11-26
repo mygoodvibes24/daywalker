@@ -82,7 +82,7 @@ func close() -> void:
 		return
 	visible = false
 	get_tree().paused = false
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	preload("res://scripts/ui/ui_style.gd").recapture_mouse() # QA3 #14
 	main.player.block_attack()
 	main._on_menu_closed()
 

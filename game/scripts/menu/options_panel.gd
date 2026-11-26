@@ -198,8 +198,9 @@ func _row_wanted(key: String) -> bool:
 			return not OS.has_feature("web")
 		"ssao":
 			return SettingsScript.cinematic()
-		"touch_size", "touch_opacity", "touch_sensitivity":
-			return DisplayServer.is_touchscreen_available() or OS.has_feature("mobile") or OS.has_feature("web")
+		"touch_size", "touch_opacity", "touch_sensitivity": # only with the touch controls switched on
+			var t = get_node_or_null("/root/Touch")
+			return t != null and bool(t.get("enabled"))
 	return true
 
 

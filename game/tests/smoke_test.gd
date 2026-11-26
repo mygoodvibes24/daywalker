@@ -96,6 +96,7 @@ func _initialize() -> void:
 	ok = await _combat_r3_checks(main) and ok
 	ok = await _move_checks(main) and ok
 	ok = await load("res://tests/arsenal_checks.gd").new().run(self, main, _check) and ok # the Arsenal (round 4)
+	ok = await load("res://tests/r4_ui_checks.gd").new().run(self, main, _check) and ok # QA round 3 fixes
 	ok = await _fall_checks(main) and ok
 	ok = await _special_checks(main) and ok
 	ok = await _undercroft_checks(main) and ok
@@ -1288,13 +1289,30 @@ func _asset_r3_checks(main) -> bool:
 	# a field boss and the Undercroft rival: engage() holds the duel music, death drops it
 	var fb = load("res://scripts/hunt/bosses/field_boss.gd").new()
 	fb.main = main
-	fb.home = main.player.global_position + Vector3(8, 0, 0)
+	fb.home = main.player.global_position + Vector3(13, 0, 0)
 	fb.position = fb.home
 	main.enemies_root.add_child(fb)
 	await physics_frame
+	audio._calm_t = 99.0
+	audio._update_context()
+	var ctx_sleep: String = audio.context
 	fb.dormant = true
-	fb.wake()
-	ok = _check("boss music: a woken field boss plays the shared boss track (%s)" % audio.context, audio.context == "boss") and ok
+	fb.wake() # it stirs at 13 m: the owner's rule keeps the street music
+	await physics_frame
+	audio._update_context()
+	var ctx_wake: String = audio.context
+	ok = _check("music rule: near a sleeping, then waking field boss the music stays (%s, %s, fighting %s)" % [ctx_sleep, ctx_wake, fb.fighting],
+		ctx_sleep == "explore" and ctx_wake in ["explore", "combat"] and not fb.fighting) and ok
+	fb.take_hit(1.0, Vector3.FORWARD) # the fight is on
+	ok = _check("boss music: an engaged field boss plays the shared boss track (%s)" % audio.context, fb.fighting and audio.context == "boss") and ok
+	# a night boss: its theme waits for the fight (set_boss with the boss node)
+	fb.fighting = false
+	audio.duel = null
+	audio.set_boss(true, "marcus", fb)
+	var ctx_wait: String = audio.context
+	fb._engage_fight()
+	ok = _check("music rule: a night boss's theme waits for the fight (%s), then plays (%s)" % [ctx_wait, audio.context], ctx_wait != "boss_marcus" and audio.context == "boss_marcus") and ok
+	audio.set_boss(false)
 	fb.dead = true
 	audio._calm_t = 99.0
 	audio._update_context()
@@ -2001,6 +2019,14 @@ func _undercroft_checks(main) -> bool:
 	await _wait_physics(5)
 	ok = _check("...through the door and the tunnel onto the crypt's floor (at %s, inside %s, street hidden %s)" % [p.global_position, d.inside, not main.city.visible],
 		absf(p.global_position.y - U.Y) < 0.3 and p.global_position.z > 23.0 and d.inside and not main.city.visible and absf(main.ground_y(0.0, 27.0) - U.Y) < 0.01) and ok
+	# QA3 #9: the crypt has its own ambience bed (a synthesised drone with drips), not silence
+	var au = root.get_node("Audio")
+	var cw: AudioStreamWAV = au.crypt_stream()
+	var peak := 0
+	for i in range(0, cw.data.size() - 1, 2):
+		peak = maxi(peak, absi(cw.data.decode_s16(i)))
+	ok = _check("QA3 #9: down in the crypt the ambience bed is on (crypt %s, loop %.0f s, peak %d)" % [au.crypt, cw.data.size() / 2.0 / cw.mix_rate, peak],
+		au.crypt and cw.loop_mode == AudioStreamWAV.LOOP_FORWARD and peak > 3000) and ok
 	var r = d.rival
 	ok = _check("the rival daywalker waits down there", r != null and is_instance_valid(r) and not r.dead) and ok
 	if r == null or not is_instance_valid(r):
@@ -2160,6 +2186,10 @@ func _rite_checks(m) -> bool:
 	if not opened:
 		return false
 	ok = _check("the Rite has a card per offer, the first focused for pad / keyboard", h.rite_ui.buttons.size() == 3 and h.rite_ui.buttons[0].focus_neighbor_right != NodePath("")) and ok
+	await process_frame
+	await process_frame
+	await process_frame
+	ok = _check("QA3 #7: every Rite card's text wraps inside its card", h.rite_ui.text_fits()) and ok
 	h.rite_ui._pick(offer[1]) # a mashed press right as it opens
 	ok = _check("the Rite ignores a click in its first moment", h.rite_ui.is_open() and m.progression.rites.is_empty()) and ok
 	h.rite_ui.armed_at = 0
@@ -2341,11 +2371,18 @@ func _budget_checks(m) -> bool:
 			worst.tris = maxi(worst.tris, r.tris)
 	var ok := _check("frame budget: worst estimated view %d draws at %s (<= %d, i.e. <= 350 real)" % [worst.draws, worst.at, BUDGET_EST_DRAWS], worst.draws <= BUDGET_EST_DRAWS)
 	ok = _check("frame budget: worst estimated view %dk LOD-0 triangles (<= %dk, i.e. <= 600k real)" % [worst.tris / 1000, BUDGET_EST_TRIS / 1000], worst.tris <= BUDGET_EST_TRIS) and ok
-	# the map screen pulls the camera's far plane in
-	m.hunt.map_screen.open()
-	var cam_far: float = m.player.camera.far
-	m.hunt.map_screen.close()
-	ok = _check("the map screen pulls the world's far plane in (%.0f m while open, %.0f m after)" % [cam_far, m.player.camera.far], cam_far <= 60.0 and m.player.camera.far >= 300.0) and ok
+	# QA3 #8: the opaque map stops rendering the 3D world and bakes its static layer once
+	var ms = m.hunt.map_screen
+	var b0: int = ms.bakes
+	ms.open()
+	var vp := ms.get_viewport()
+	var off3d: bool = vp.disable_3d
+	for i in 3:
+		ms._refresh() # three live redraws, no re-bake while nothing changed
+	var rebaked: int = ms.bakes - b0
+	ms.close()
+	ok = _check("the map doesn't render the world behind it (3D off while open %s, back on after %s, %d bake for 4 redraws)" % [off3d, not vp.disable_3d, rebaked],
+		off3d and not vp.disable_3d and rebaked <= 1) and ok
 	# HLOD boxes: one instance per cell, dropped at a range
 	var hl := 0
 	var hl_ranged := 0
@@ -2398,6 +2435,16 @@ func _hunt_checks() -> bool:
 	ok = _check("...and deploys away from the plaza (point %.0f m out, Sol %.0f m out)" % [Vector2(dp0.x, dp0.z).length(), Vector2(p0.global_position.x, p0.global_position.z).length()],
 		Vector2(dp0.x, dp0.z).length() > 50.0 and Vector2(p0.global_position.x, p0.global_position.z).length() > 40.0) and ok
 	await _wait_physics(20)
+	# QA3 #2: Sol's clips run through the Descent (the player's physics step is off), never the bind pose
+	var skel0: Skeleton3D = p0.visual.find_child("Skeleton3D", true, false)
+	var posed := false
+	if skel0 != null:
+		for bi in skel0.get_bone_count():
+			if not skel0.get_bone_pose_rotation(bi).is_equal_approx(skel0.get_bone_rest(bi).basis.get_rotation_quaternion()):
+				posed = true
+				break
+	ok = _check("QA3 #2: Sol is animated during the Descent (%d anim ticks, posed %s, player physics %s)" % [h0.deploy.anim_ticks, posed, p0.is_physics_processing()],
+		p0.mod_anim == null or (h0.deploy.anim_ticks >= 10 and posed and not p0.is_physics_processing())) and ok
 	var uc_poi = null
 	for poi in h0.pois:
 		if poi.type == "undercroft":

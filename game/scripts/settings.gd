@@ -83,6 +83,9 @@ static var aim_assist := true # soft-lock onto the nearest enemy when striking
 static var hints := true
 static var touch_size := 1.0 # 0.7..1.4
 static var touch_opacity := 0.85 # 0.2..1
+## On-screen touch controls are OFF by default everywhere (owner: a Steam game, mouse / keyboard /
+## pad first). Hidden toggle, not in the Options panel; ?touch or --touch also turns them on.
+static var touch_controls := false
 # ---------------------------------------------------------------- audio
 static var volume := {"Master": 0.9, "Music": 0.7, "SFX": 0.8, "Voice": 0.9} # linear 0..1
 static var subtitles := true # AUDIO: dialogue subtitles
@@ -117,7 +120,7 @@ const SPEC := {
 	"mouse_sensitivity": ["controls", "f", 0.2, 3.0], "pad_sensitivity": ["controls", "f", 0.2, 3.0],
 	"touch_sensitivity": ["controls", "f", 0.2, 3.0], "invert_y": ["controls", "b"], "camera_shake": ["controls", "f", 0.0, 1.0],
 	"aim_assist": ["controls", "b"], "hints": ["controls", "b"], "touch_size": ["controls", "f", 0.7, 1.4],
-	"touch_opacity": ["controls", "f", 0.2, 1.0],
+	"touch_opacity": ["controls", "f", 0.2, 1.0], "touch_controls": ["controls", "b"],
 	"subtitles": ["audio", "b"], "mute_unfocused": ["audio", "b"],
 	"subtitle_size": ["access", "i", 0, 3], "subtitle_bg": ["access", "b"], "colorblind": ["access", "i", 0, 3],
 	"reduce_flashing": ["access", "b"], "reduce_motion": ["access", "b"], "toggle_sprint": ["access", "b"], "hold_crouch": ["access", "b"],

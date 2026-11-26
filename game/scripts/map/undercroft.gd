@@ -1284,6 +1284,9 @@ func _process(delta: float) -> void:
 
 func _set_inside(on: bool) -> void:
 	inside = on
+	var au := get_node_or_null("/root/Audio")
+	if au != null and au.has_method("set_crypt"):
+		au.set_crypt(on) # QA3 #9: the crypt's drone-and-drip bed, and no street rain down here
 	var p = main.player
 	if on:
 		_hidden.clear()
