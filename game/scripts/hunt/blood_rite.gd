@@ -116,7 +116,7 @@ static func on_dashed(prog, _dir: Vector3) -> void:
 		var at: Vector3 = p.global_position
 		var main = prog.main
 		HFx.puff(main, at + Vector3(0, 1.0, 0), Color(0.7, 0.02, 0.05), 6, 0.15, 1.2)
-		var wm := weakref(main) # QA3 #16: never capture a node a timer can outlive
+		var wm: WeakRef = weakref(main) # QA3 #16: never capture a node a timer can outlive
 		main.get_tree().create_timer(0.45, false).timeout.connect(func():
 			var main2 = wm.get_ref()
 			if main2 == null or main2.fx == null or main2.player == null:
@@ -131,7 +131,7 @@ static func on_attacked(prog, combo: int, fwd: Vector3) -> void:
 		return
 	var main = prog.main
 	var mult: float = prog.stat("echo_cut")
-	var wm := weakref(main)
+	var wm: WeakRef = weakref(main)
 	main.get_tree().create_timer(0.3, false).timeout.connect(func():
 		var main2 = wm.get_ref()
 		if main2 != null:

@@ -445,7 +445,7 @@ func enemy_bark(e: Node3D) -> void:
 
 ## A positional one-shot `delay` seconds from now, following a node if it is still around.
 func _later_on(delay: float, n: Node3D, name: String, db: float) -> void:
-	var wr := weakref(n) # QA3 #16: a captured node freed before the timer fired logged "Lambda capture ... freed"
+	var wr: WeakRef = weakref(n) # QA3 #16: a captured node freed before the timer fired logged "Lambda capture ... freed"
 	get_tree().create_timer(delay, false).timeout.connect(func():
 		var nn = wr.get_ref()
 		if nn != null and nn.is_inside_tree():
