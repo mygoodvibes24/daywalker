@@ -1,6 +1,11 @@
 # Quality Loop
 
-The owner's bar: **compete with Elden Ring** in look, animation, action and gameplay. Every change to the game goes through this loop until the critic scores every category 10/10, or until a category hits a documented hard ceiling.
+The owner's bar, per area:
+- **Realism and atmosphere** (visuals, characters, presentation): **Until Dawn**.
+- **Animation and action movement** (character animation, combat): the **Blade film**: aggressive, fluid, two-handed sword work, kicks and martial-arts flair.
+- **Gameplay and features** (loop, systems, UI): **Elden Ring Nightreign**.
+
+Target platform: **Steam** (desktop, mouse/keyboard/gamepad). The web build stays as the test build; on-screen touch controls are off by default (`?touch` brings them back). Every change to the game goes through this loop until the critic scores every category 10/10, or until a category hits a documented hard ceiling.
 
 ## The cycle
 1. **Fix round:** fix agents work in parallel, each owning its own files. They may split work into sub-agents, and they report to the coordinator. The coordinator merges, runs the smoke test, pushes, and confirms the CI browser render check passed and the site deployed.
@@ -34,3 +39,7 @@ The owner's bar: **compete with Elden Ring** in look, animation, action and game
 | R0 (prototype) | 3 | – | 4 | – | 0 | – | 7 | 5 | 6 | 4 |
 | R1 | 5 | 5 | 5 | 6 | 6 | 4 | 5 | 6 | 3 | 5 |
 | R2 | 5.5 | 5.5 | 6 | 6.5 | 6.5 | 6 | 6 | 6 | 5 | 6 |
+| R3 (old Elden Ring bar, for comparison) | 6 | 6.5 | 7 | 7 | 7.5 | 6.5 | 6 | 6.5 | 6 | 6.5 |
+| **R3** (owner's bar: Until Dawn / Blade / Nightreign, Steam desktop) | 5.5 | 5.5 | 6.5 | 6.5 | 7 | 6.5 | 5 | 6.5 | 6.5 | 6 |
+
+From R3 on, the bar is: **Until Dawn** for realism and atmosphere (Visuals, Characters' look, Story), **the Blade films** for animation and action movement (Characters' motion, Combat feel), and **Elden Ring Nightreign** for gameplay and features (Loop, Combat systems, UI). The target is Steam desktop (mouse and keyboard plus gamepad); phone touch UI is not scored.
