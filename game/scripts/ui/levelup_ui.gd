@@ -37,6 +37,7 @@ func _ready() -> void:
 	var panel := S.panel(26)
 	panel.custom_minimum_size = Vector2(860, 0)
 	center.add_child(panel)
+	preload("res://scripts/ui/fit_view.gd").attach(panel) # QA3 #1: fit any viewport (phones)
 	var stack := VBoxContainer.new()
 	panel.add_child(stack)
 	_build_rank_view(stack)

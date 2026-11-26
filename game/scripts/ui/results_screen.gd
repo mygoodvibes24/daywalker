@@ -33,6 +33,7 @@ func _ready() -> void:
 	var panel := S.panel(30)
 	panel.custom_minimum_size = Vector2(620, 0)
 	center.add_child(panel)
+	preload("res://scripts/ui/fit_view.gd").attach(panel) # QA3 #1: fit any viewport (phones)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	panel.add_child(v)
