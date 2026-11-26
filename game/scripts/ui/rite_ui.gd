@@ -126,6 +126,7 @@ func _card(i: int, id: String, r: Dictionary) -> Button:
 	box.offset_bottom = -14
 	box.add_theme_constant_override("separation", 8)
 	b.add_child(box)
+	b.clip_contents = true
 	var key := S.label("%d" % (i + 1), 14, S.GOLD_DIM)
 	key.name = "Key"
 	box.add_child(key)
@@ -137,14 +138,18 @@ func _card(i: int, id: String, r: Dictionary) -> Button:
 	if ars != null and String(ars.tname) in r.get("types", []): # the Arsenal: suits the blade in hand
 		tag_text += "  ·  SUITS YOUR %s" % String(ars.wtype.get("label", "")).to_upper()
 	var tag := S.label(tag_text, 13, S.GOLD_DIM)
+	tag.name = "Tag"
 	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tag.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART # QA3 #7: the long "SUITS YOUR ..." tag was clipped
 	box.add_child(tag)
 	var n := S.title(String(r.name), 26)
+	n.name = "Name"
 	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(n)
 	box.add_child(S.rule())
 	var d := S.label(String(r.desc), 17, S.TEXT)
+	d.name = "Desc"
 	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	d.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(d)
@@ -152,7 +157,38 @@ func _card(i: int, id: String, r: Dictionary) -> Button:
 		(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.pressed.connect(_pick.bind(id))
+	_fit_card.call_deferred(b)
 	return b
+
+
+## QA3 #7: every label wraps inside the card; if the text still runs taller than the card,
+## step the body and name fonts down until it fits.
+func _fit_card(b: Button) -> void:
+	if not is_instance_valid(b):
+		return
+	var box := b.get_child(0) as VBoxContainer
+	var d := box.get_node("Desc") as Label
+	var n := box.get_node("Name") as Label
+	var room := b.size.y - 30.0
+	for i in 8:
+		box.size = Vector2(b.size.x - 36.0, 0.0)
+		if box.get_combined_minimum_size().y <= room:
+			break
+		d.add_theme_font_size_override("font_size", maxi(d.get_theme_font_size("font_size") - 1, 12))
+		n.add_theme_font_size_override("font_size", maxi(n.get_theme_font_size("font_size") - 1, 20))
+
+
+## Smoke test: does every card's text sit inside its card?
+func text_fits() -> bool:
+	for b in buttons:
+		var box := (b as Control).get_child(0) as Control
+		if box.get_combined_minimum_size().x > b.size.x - 30.0 or box.get_combined_minimum_size().y > b.size.y - 24.0:
+			return false
+		for l in box.find_children("*", "Label", true, false):
+			var r: Rect2 = (l as Control).get_global_rect()
+			if r.end.x > b.get_global_rect().end.x + 0.5 or r.position.x < b.get_global_rect().position.x - 0.5:
+				return false
+	return true
 
 
 func armed() -> bool:

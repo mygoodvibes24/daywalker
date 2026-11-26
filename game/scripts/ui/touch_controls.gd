@@ -104,7 +104,7 @@ func _process(_delta: float) -> void:
 	pad.visible = active
 	# PERF: redraw only when something changed (a touch, the layout settings), not every frame
 	if active:
-		var k := Vector3(Settings.touch_size, Settings.touch_opacity, pad.size.x + pad.size.y * 10000.0)
+		var k := Vector3(Settings.touch_size, Settings.touch_opacity + (10.0 if map_open() else 0.0), pad.size.x + pad.size.y * 10000.0)
 		if k != _draw_key:
 			_draw_key = k
 			pad.modulate.a = Settings.touch_opacity
@@ -127,8 +127,23 @@ func _button_center(b: Dictionary) -> Vector2:
 	return sz + p
 
 
+## QA3 #6: while the map is up only MAP and II stay (the action buttons covered its legend).
+const MAP_BUTTONS := ["map", "pause"]
+
+
+func map_open() -> bool:
+	var h = _main.get("hunt") if _main != null else null
+	return h != null and h.get("map_screen") != null and h.map_screen.is_open()
+
+
+func shown(b: Dictionary) -> bool:
+	return not map_open() or b.id in MAP_BUTTONS
+
+
 func _hit(pos: Vector2) -> Dictionary:
 	for b in buttons:
+		if not shown(b):
+			continue
 		if pos.distance_to(_button_center(b)) <= b.r * _k() * 1.2:
 			return b
 	return {}
@@ -267,6 +282,8 @@ func _draw_pad() -> void:
 	pad.draw_circle(base + stick_vec * sr, 30.0 * kk, Color(0.75, 0.08, 0.1, a + 0.2))
 	var pressed_ids := held.values()
 	for b in buttons:
+		if not shown(b):
+			continue
 		var c := _button_center(b)
 		var on: bool = b.id in pressed_ids or (b.toggle and sprint_on) or (b.id == "lock" and _main != null and _main.player.get("lock_target") != null) \
 			or (b.id == "crouch" and _main != null and _main.player.get("crouched") == true)
