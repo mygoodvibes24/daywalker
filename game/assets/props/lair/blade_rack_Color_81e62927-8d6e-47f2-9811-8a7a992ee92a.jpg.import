@@ -17,7 +17,7 @@ dest_files=["res://.godot/imported/blade_rack_Color_81e62927-8d6e-47f2-9811-8a7a
 
 compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.85
+compress/lossy_quality=0.75
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0

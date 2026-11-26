@@ -1201,6 +1201,7 @@ func _build_lights() -> void:
 		[hall_root, Vector3(7.4, -7.4, 17.3), Color(1.0, 0.08, 0.05), 1.8, 6.5],
 		[hall_root, Vector3(7.4, -6.9, 30.4), warm, 1.3, 6.5],
 		[hall_root, Vector3(0.0, -4.4, 36.4), Color(0.5, 0.58, 1.0), 0.9, 11.0],
+		[hall_root, Vector3(0.0, -5.8, 23.6), warm, 1.1, 10.0], # QA3 #10: a soft fill over the duel floor
 	]
 	for d in defs:
 		var l := OmniLight3D.new()

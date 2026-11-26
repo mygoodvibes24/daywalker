@@ -23,21 +23,25 @@ func run(t: SceneTree, m, chk: Callable) -> bool:
 	check = chk
 	var ok := true
 	var root := tree.root
-	var f0 := root.content_scale_factor
-	# QA3 #1: a phone-short canvas (the real phone is ~1288x537; headless gives 955x537)
-	root.content_scale_factor = float(root.size.y) / 537.0
-	await tree.process_frame
+	# QA3 #1: a phone-landscape canvas (1288x537 logical): the Coat runs inside a SubViewport that size
 	var inv = main.inventory_ui
+	var home: Node = inv.get_parent()
+	var sv := SubViewport.new()
+	sv.size = Vector2i(1288, 537)
+	sv.disable_3d = true
+	root.add_child(sv)
+	inv.reparent(sv, false)
+	await tree.process_frame
 	inv.open()
 	for i in 4:
 		await tree.process_frame
-	var vp := inv.btn_x.get_viewport_rect()
+	var vp: Rect2 = inv.btn_x.get_viewport_rect()
 	var close_btn: Button = null
 	for b in inv.find_children("*", "Button", true, false):
 		if (b as Button).text == "Close":
 			close_btn = b
 	ok = _ok("QA3 #1: on a %dx%d canvas the Coat fits (scale %.2f) with X and Close on screen" % [vp.size.x, vp.size.y, inv.panel.scale.x],
-		vp.size.y <= 540.0 and _inside(inv.btn_x, vp) and close_btn != null and _inside(close_btn, vp) and _inside(inv.panel, vp.grow(1.0))) and ok
+		vp.size == Vector2(1288, 537) and inv.panel.scale.x < 1.0 and _inside(inv.btn_x, vp) and close_btn != null and _inside(close_btn, vp) and _inside(inv.panel, vp.grow(1.0))) and ok
 	inv.btn_x.pressed.emit()
 	await tree.process_frame
 	ok = _ok("QA3 #1: the corner X closes the Coat and unpauses", not inv.is_open() and not tree.paused) and ok
@@ -50,7 +54,8 @@ func run(t: SceneTree, m, chk: Callable) -> bool:
 	await tree.process_frame
 	await tree.process_frame
 	ok = _ok("QA3 #1: a tap outside the panel closes the Coat", not inv.is_open() and not tree.paused) and ok
-	root.content_scale_factor = f0
+	inv.reparent(home, false)
+	sv.queue_free()
 	await tree.process_frame
 	# owner: no on-screen touch controls unless asked for (?touch / --touch / hidden toggle)
 	var touch = root.get_node_or_null("Touch")

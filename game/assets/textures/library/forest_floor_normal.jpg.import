@@ -17,7 +17,7 @@ dest_files=["res://.godot/imported/forest_floor_normal.jpg-8c63e9b1c5c20f81f509d
 
 compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.9
+compress/lossy_quality=0.72
 compress/hdr_compression=1
 compress/normal_map=1
 compress/channel_pack=0

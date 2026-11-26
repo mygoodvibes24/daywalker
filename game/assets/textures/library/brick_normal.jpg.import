@@ -17,7 +17,7 @@ dest_files=["res://.godot/imported/brick_normal.jpg-5084f93c6eb77b4df493c620a1b1
 
 compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.9
+compress/lossy_quality=0.72
 compress/hdr_compression=1
 compress/normal_map=1
 compress/channel_pack=0

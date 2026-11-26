@@ -17,7 +17,7 @@ dest_files=["res://.godot/imported/mud_normal.jpg-bb23d3e882d685dfe135fe6f705560
 
 compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.85
+compress/lossy_quality=0.7
 compress/hdr_compression=1
 compress/normal_map=1
 compress/channel_pack=0

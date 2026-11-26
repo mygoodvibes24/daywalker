@@ -17,7 +17,7 @@ dest_files=["res://.godot/imported/angel_NormalGL_18ceb336-f8b6-4c48-985f-7d6186
 
 compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.9
+compress/lossy_quality=0.8
 compress/hdr_compression=1
 compress/normal_map=1
 compress/channel_pack=0

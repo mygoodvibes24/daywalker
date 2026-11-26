@@ -2191,7 +2191,8 @@ func _rite_checks(m) -> bool:
 	await process_frame
 	await process_frame
 	await process_frame
-	ok = _check("QA3 #7: every Rite card's text wraps inside its card", h.rite_ui.text_fits()) and ok
+	var fit_r: String = h.rite_ui.fit_report()
+	ok = _check("QA3 #7: every Rite card's text wraps inside its card (%s)" % ("fits" if fit_r == "" else fit_r), fit_r == "") and ok
 	h.rite_ui._pick(offer[1]) # a mashed press right as it opens
 	ok = _check("the Rite ignores a click in its first moment", h.rite_ui.is_open() and m.progression.rites.is_empty()) and ok
 	h.rite_ui.armed_at = 0
@@ -2377,7 +2378,7 @@ func _budget_checks(m) -> bool:
 	var ms = m.hunt.map_screen
 	var b0: int = ms.bakes
 	ms.open()
-	var vp := ms.get_viewport()
+	var vp: Viewport = ms.get_viewport()
 	var off3d: bool = vp.disable_3d
 	for i in 3:
 		ms._refresh() # three live redraws, no re-bake while nothing changed

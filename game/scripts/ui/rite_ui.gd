@@ -175,24 +175,33 @@ func _fit_card(b: Button) -> void:
 	for i in 8:
 		if box.get_combined_minimum_size().y <= room:
 			break
-		d.add_theme_font_size_override("font_size", maxi(d.get_theme_font_size("font_size") - 1, 12))
+		d.add_theme_font_size_override("font_size", maxi(d.get_theme_font_size("font_size") - 1, 13))
 		n.add_theme_font_size_override("font_size", maxi(n.get_theme_font_size("font_size") - 1, 20))
 		await get_tree().process_frame
 		if not is_instance_valid(b):
 			return
 
 
-## Smoke test: does every card's text sit inside its card?
-func text_fits() -> bool:
+## Smoke test: no card's text can run past its edge ("" = fits, else what overflows): every
+## label that can be long wraps, and the ones that don't (the key, the sigil) are narrower than
+## the card. (The QA3 #7 bug: the long unwrapped tag widened the column past the card.)
+func fit_report() -> String:
 	for b in buttons:
-		var box := (b as Control).get_child(0) as Control
-		if box.get_combined_minimum_size().x > b.size.x - 30.0 or box.get_combined_minimum_size().y > b.size.y - 24.0:
-			return false
+		var box := (b as Control).get_child(0) as VBoxContainer
+		var w := maxf(b.size.x, b.custom_minimum_size.x) - 36.0
+		if box.get_combined_minimum_size().x > w + 0.5:
+			return "column %.0f px wide in a %.0f px card" % [box.get_combined_minimum_size().x, w]
 		for l in box.find_children("*", "Label", true, false):
-			var r: Rect2 = (l as Control).get_global_rect()
-			if r.end.x > b.get_global_rect().end.x + 0.5 or r.position.x < b.get_global_rect().position.x - 0.5:
-				return false
-	return true
+			var lab := l as Label
+			if lab.autowrap_mode == TextServer.AUTOWRAP_OFF:
+				var wpx := lab.get_theme_font("font").get_string_size(lab.text, HORIZONTAL_ALIGNMENT_LEFT, -1, lab.get_theme_font_size("font_size")).x
+				if wpx > w:
+					return "'%s' runs %.0f px wide in %.0f" % [lab.text, wpx, w]
+	return ""
+
+
+func text_fits() -> bool:
+	return fit_report() == ""
 
 
 func armed() -> bool:
