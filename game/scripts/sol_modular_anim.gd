@@ -416,7 +416,8 @@ func update(delta: float, s: Dictionary) -> void:
 				tree.set("parameters/%s/request" % ("actA" if i == 0 else "actB"), AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
 	if wrist != null:
 		wrist.amount = move_toward(wrist.amount, 0.0 if (move_playing() or dead or not armed) else 1.0, delta * (12.0 if move_playing() or not armed else 3.0))
-	# the two-handed grip: on while a move plays (not a kick) or standing ready; off to run, jump,
+	# the two-handed grip: on while a move plays (not a kick: the arms swing free); between moves the
+	# clips carry the weapon in the right hand alone (their rest poses hold it out of the left hand's reach); off to
 	# take a hit, or with the hand empty (the relaxed arm and the draw reach own the arms then)
 	_hit_free = maxf(_hit_free - delta, 0.0)
 	if grip_ik != null:
@@ -427,7 +428,5 @@ func update(delta: float, s: Dictionary) -> void:
 		if two_hand and grip_ready and armed and not relaxed and not dead and _hit_free <= 0.0 and relax < 0.01 and crouch < 0.5:
 			if playing:
 				want_grip = 0.0 if _free_move else 1.0
-			elif speed < 2.6 and air < 0.3:
-				want_grip = 1.0
 		grip = move_toward(grip, want_grip, delta * (GRIP_IN if want_grip > grip else GRIP_OUT))
 		grip_ik.weight = grip
