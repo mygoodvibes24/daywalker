@@ -50,6 +50,8 @@ const SFX := {
 	"pounce_whoosh": ["sfx/pounce_whoosh"],
 	"lunge_whoosh": ["sfx/vampire_lunge_whoosh"],
 	"body_fall": ["sfx/body_fall"],
+	# a kick landing (round 5, items/arsenal.gd _kick_impact): a thud and a dull slap, made from land_thud / body_fall
+	"kick_impact": ["sfx/kick_impact_1", "sfx/kick_impact_2"],
 }
 const MUSIC := {
 	"menu": "music/menu_lair",
