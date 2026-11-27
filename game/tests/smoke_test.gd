@@ -544,6 +544,41 @@ func _coat_checks(main) -> bool:
 	var still_motion: float = sim.motion_amount()
 	ok = _check("coat bones swing when running (%.3f rad vs %.3f standing)" % [run_max, still], run_max > still + 0.12) and ok
 	ok = _check("coat settles after stopping (%.3f rad, cloth %.3f m/s, was %.2f)" % [settled, still_motion, run_motion], absf(settled - still) < 0.06 and still_motion < run_motion * 0.06) and ok
+	# owner bug: walking played a step and then another sound. One clean footstep per foot plant:
+	# each step clip holds one hit, and the steps follow the feet (one per swap of the planted foot).
+	var audio = root.get_node("Audio")
+	var was_unl: bool = audio.unlocked
+	audio.unlocked = true
+	var clip_ok := true
+	for c in ["step_wet_1", "step_wet_2"]:
+		var st: AudioStream = load("res://assets/audio/sfx/%s.ogg" % c)
+		clip_ok = clip_ok and st != null and st.get_length() < 0.45
+	var skel: Skeleton3D = p.model_root.get_node_or_null("Skeleton3D") if p.model_root != null else null
+	var lf := skel.find_bone("LeftFoot") if skel != null else -1
+	var rf := skel.find_bone("RightFoot") if skel != null else -1
+	var steps0: int = audio.steps_played
+	var swaps := 0
+	var lead := 0
+	_pad_axis(JOY_AXIS_LEFT_Y, -1.0)
+	for i in 30: await physics_frame # get up to speed
+	steps0 = audio.steps_played
+	for i in 150:
+		await physics_frame
+		if lf >= 0 and rf >= 0:
+			var dy := skel.get_bone_global_pose(lf).origin.y - skel.get_bone_global_pose(rf).origin.y
+			var d := -1 if dy < -0.025 else (1 if dy > 0.025 else lead)
+			if d != lead and lead != 0:
+				swaps += 1
+			lead = d
+	_pad_axis(JOY_AXIS_LEFT_Y, 0.0)
+	var steps: int = audio.steps_played - steps0
+	for i in 60: await physics_frame
+	var idle_steps: int = audio.steps_played
+	for i in 60: await physics_frame
+	idle_steps = audio.steps_played - idle_steps
+	audio.unlocked = was_unl
+	ok = _check("one footstep per foot plant (%d steps for %d plants in 2.5 s, single-hit clips %s, %d standing)" % [steps, swaps, clip_ok, idle_steps],
+		clip_ok and swaps >= 3 and absi(steps - swaps) <= 1 and idle_steps == 0) and ok
 	# with the idle clip frozen too, the cloth comes fully to rest
 	p.mod_anim.tree.active = false
 	p.set_physics_process(false) # a truly still body: no floor-snap creep on the terrain slope while the cloth settles

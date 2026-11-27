@@ -101,6 +101,9 @@ var _thunder_t := 25.0
 var _calm_t := 99.0
 var _poll_t := 0.0
 var _step_t := 0.0
+var _step_lead := 0 # which foot is down: -1 left, 1 right, 0 unknown (foot-plant footsteps)
+var _step_gap := 0.0 # seconds since the last footstep
+var steps_played := 0 # smoke test: footsteps heard
 var _unlock_poll_t := 0.0
 var _music_check_t := 0.0
 var _last_play := {} # name -> msec, to stop machine-gun repeats
@@ -508,20 +511,61 @@ func _music_watchdog(dt: float) -> void:
 	set_music(want, 0.8)
 
 
+## One footstep per foot plant. With Sol's rig the plant is read off the skeleton: the step sounds
+## when the other foot drops below the one that was down (a few cm of hysteresis, so a foot sliding
+## or a stance shuffle can't trigger a second one). Owner bug: walking played a step and then another
+## sound, as the old step clips held two or three splashes each and a fixed timer fired them out of
+## time with the feet. Without a skeleton (the primitive fallback) a speed-based timer stands in.
+const STEP_HYST := 0.025 # m one foot must sit below the other before it counts as planted
+const STEP_MIN_GAP := 0.16 # s between footsteps at most
+
+
 func _footsteps(dt: float) -> void:
 	var p = world.get("player")
+	_step_gap += dt
 	if p == null or p.dead or world.get_tree().paused or not p.is_on_floor():
 		_step_t = 0.0
+		_step_lead = 0
 		return
 	var v: Vector3 = p.velocity
 	var spd := Vector2(v.x, v.z).length()
+	var skel := _player_skeleton(p)
+	if skel != null:
+		var lf := skel.find_bone("LeftFoot")
+		var rf := skel.find_bone("RightFoot")
+		if lf >= 0 and rf >= 0:
+			var dy := skel.get_bone_global_pose(lf).origin.y - skel.get_bone_global_pose(rf).origin.y
+			var down := _step_lead
+			if dy < -STEP_HYST:
+				down = -1
+			elif dy > STEP_HYST:
+				down = 1
+			if down != _step_lead:
+				var was := _step_lead
+				_step_lead = down
+				if was != 0 and spd >= 1.5 and _step_gap >= STEP_MIN_GAP:
+					_play_step(spd)
+			return
 	if spd < 1.5:
 		_step_t = 0.0
 		return
 	_step_t -= dt
 	if _step_t <= 0.0:
 		_step_t = clampf(2.6 / spd, 0.2, 0.55)
-		play("step", -13.0 if spd < 9.0 else -10.0, 0.12)
+		_play_step(spd)
+
+
+func _play_step(spd: float) -> void:
+	_step_gap = 0.0
+	steps_played += 1
+	play("step", -13.0 if spd < 9.0 else -10.0, 0.12)
+
+
+func _player_skeleton(p: Node) -> Skeleton3D:
+	var m = p.get("model_root")
+	if m is Node3D and is_instance_valid(m):
+		return (m as Node3D).get_node_or_null("Skeleton3D") as Skeleton3D
+	return null
 
 
 ## The crypt: no rain down there, a drone-and-drip bed instead.
