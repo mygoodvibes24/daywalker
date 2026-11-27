@@ -655,6 +655,8 @@ func _physics_process(delta: float) -> void:
 		var to: Vector3 = player.global_position - global_position
 		to.y = 0.0
 		var dist := to.length()
+		if absf(player.global_position.y - global_position.y) > 2.4:
+			dist = maxf(dist, attack_range + 4.6) # MANOR HOOK: Sol on another storey: path up (or down) to him, never swing through the floor
 		var look := to
 		if windup_t > 0.0:
 			look = strike_dir # committed: the strike goes where he was

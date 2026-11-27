@@ -38,6 +38,12 @@ static func draw(ci: CanvasItem, type: String, c: Vector2, s: float, col: Color,
 			ci.draw_colored_polygon(pts, fill)
 			for k in 3:
 				ci.draw_rect(Rect2(c + Vector2(-s * 0.5 + k * s * 0.16, -s * 0.05 + k * s * 0.27), Vector2(s * 1.0 - k * s * 0.32, s * 0.13)), ink)
+		"manor": # a pedimented house on columns (map/manor_poi.gd)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.95, -s * 0.3), c + Vector2(0, -s * 0.95), c + Vector2(s * 0.95, -s * 0.3)]), fill)
+			ci.draw_rect(Rect2(c + Vector2(-s * 0.8, -s * 0.3), Vector2(s * 1.6, s * 0.18)), fill)
+			for k in 4:
+				ci.draw_rect(Rect2(c + Vector2(-s * 0.72 + k * s * 0.44, -s * 0.12), Vector2(s * 0.16, s * 0.75)), fill)
+			ci.draw_rect(Rect2(c + Vector2(-s * 0.85, s * 0.63), Vector2(s * 1.7, s * 0.18)), fill)
 		"arena": # a crimson crown of spikes
 			var pts := PackedVector2Array()
 			for i in 10:

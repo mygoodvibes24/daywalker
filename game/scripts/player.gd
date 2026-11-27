@@ -113,6 +113,7 @@ var model_root: Node3D # the instanced sol_modular.scn (null on the primitive fa
 ## but never draws, swings, parries, bites or locks on; the sword stays on his back.
 var peaceful := false
 var cam_arm := 4.8
+var arm_cap := 0.0 # MANOR HOOK: indoors (map/manor.gd) the camera arm is held this short (0 = off)
 var no_jump := false # LAIR: pad A uses a station when one is in reach, so it doesn't jump then # the camera arm's resting length (the lair's low vault wants it shorter)
 # ---- stamina (round 3, G4): light and fast. Dashes, sprinting, swings and the parry spend it; it comes
 # back after STAMINA_DELAY at stamina_regen/s. Spent to zero he is EXHAUSTED: no sprint, dash or swing
@@ -1688,6 +1689,8 @@ func _process(delta: float) -> void:
 	if lock_target != null and _lock_valid(lock_target):
 		var br = lock_target.get("body_radius")
 		arm = 5.3 + (clampf(float(br) * 0.9, 0.0, 1.6) if br != null else 0.0) # a boss: pull out to frame him
+	if arm_cap > 0.0:
+		arm = minf(arm, arm_cap) # MANOR HOOK
 	spring.spring_length = lerpf(spring.spring_length, 2.7 if finisher_t > 0.0 else arm, (7.0 if finisher_t > 0.0 else 3.0) * delta)
 	_camera_obstruction()
 	if dead:

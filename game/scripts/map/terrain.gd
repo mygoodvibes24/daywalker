@@ -297,12 +297,18 @@ static func build() -> void:
 ## plane follow him underground. Empty (the default) everywhere else and at any other time.
 static var under_rect := Rect2()
 static var under_y := 0.0
+## MANOR HOOK (map/manor.gd): while Sol is inside Belle Rive, ground height inside the house is
+## the floor he stands on (either storey), so loot and motes land on it.
+static var manor_rect := Rect2()
+static var manor_y := 0.0
 
 
 ## Ground height at (x, z), on the same triangles as the collision shape and the meshes.
 static func height_at(x: float, z: float) -> float:
 	if under_rect.has_area() and under_rect.has_point(Vector2(x, z)):
 		return under_y # UNDERCROFT HOOK
+	if manor_rect.has_area() and manor_rect.has_point(Vector2(x, z)):
+		return manor_y # MANOR HOOK
 	if not _built:
 		build()
 	var gx := (x - ORIGIN) / STEP
