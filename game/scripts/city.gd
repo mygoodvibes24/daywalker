@@ -19,6 +19,7 @@ const Wilds = preload("res://scripts/map/wilds.gd")
 const Cemetery = preload("res://scripts/map/cemetery.gd")
 const Terrain = preload("res://scripts/map/terrain.gd")
 const UndercroftStair = preload("res://scripts/map/undercroft_stair.gd") # UNDERCROFT HOOK: the walkable well stair
+const ClockTower = preload("res://scripts/map/clock_tower.gd") # LANDMARKS HOOK: the climbable clock tower
 const SEED := 1859
 const ATLAS_COLS := 4.0
 const ATLAS_ROWS := 5.0
@@ -1355,6 +1356,9 @@ func build() -> void:
 				continue # the cathedral takes these two blocks
 			if consumed.has(Vector2i(i, j)):
 				continue
+			if Vector2i(i, j) == ClockTower.CELL:
+				ClockTower.build(self) # LANDMARKS HOOK: the tower takes this block
+				continue
 			var span := 1
 			if j in LONG_BLOCK_J and not (j == -3 and (i == -1 or i == 0)):
 				span = 2 # (behind the cathedral the z = -40 street stays: it's its back lane)
@@ -1469,6 +1473,8 @@ func _settle_on_terrain() -> void:
 	for a in poi_anchors:
 		a.pos = Vector3(a.pos.x, height_at(a.pos.x, a.pos.z), a.pos.z)
 	for s in cache_spots:
+		if s.get("fixed", false):
+			continue # LANDMARKS HOOK: a chest up a building keeps its height
 		s.pos = Vector3(s.pos.x, height_at(s.pos.x, s.pos.z) + 0.1, s.pos.z)
 
 

@@ -449,7 +449,7 @@ func _build_caches() -> void:
 				# the mote above each (and the compass) still finds them from afar
 				(mi as MeshInstance3D).visibility_range_end = CACHE_DRAW_RANGE
 				(mi as MeshInstance3D).visibility_range_end_margin = 5.0
-		caches.append({"node": root, "lid": lid, "glow": glow, "pos": s.pos, "opened": false, "coffin": coffin})
+		caches.append({"node": root, "lid": lid, "glow": glow, "pos": s.pos, "opened": false, "coffin": coffin, "high": s.get("fixed", false)})
 
 
 func nearest_cache(pos: Vector3, max_d: float = CACHE_RANGE):
@@ -458,6 +458,8 @@ func nearest_cache(pos: Vector3, max_d: float = CACHE_RANGE):
 	for c in caches:
 		if c.opened:
 			continue
+		if c.get("high", false) and absf(c.pos.y - pos.y) > 1.6:
+			continue # LANDMARKS HOOK: the clock tower's chest is only for whoever stands beside it
 		var d: float = Vector2(c.pos.x - pos.x, c.pos.z - pos.z).length()
 		if d < bd:
 			bd = d
@@ -479,7 +481,9 @@ func open_cache(c: Dictionary) -> void:
 	var n := 1 + (1 if rng.randf() < 0.3 + prog.stat("loot_luck") * 0.5 else 0)
 	for k in n:
 		var side: Vector3 = c.node.global_transform.basis.x * (1.0 if k == 0 else -1.0)
-		spawn_item(ItemDB.random_item(rng, night, main.is_full_moon(), luck), c.pos + side * 1.1)
+		var entry := spawn_item(ItemDB.random_item(rng, night, main.is_full_moon(), luck), c.pos + side * 1.1)
+		if c.get("high", false) and entry.has("node"):
+			entry.node.global_position.y = c.pos.y + 0.1 # LANDMARKS HOOK: on the tower floor, not the street
 	main.hud.popup("THE " + ("COFFIN" if c.coffin else "CRATE") + " GIVES UP ITS SECRETS")
 	Audio.play("loot_pickup", 0.0, 0.0) # AUDIO HOOK
 	roll_clothing("cache")
