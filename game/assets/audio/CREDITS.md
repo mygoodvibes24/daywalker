@@ -37,6 +37,7 @@ Generated on Higgsfield (7.4 credits), processed as above.
 - **SFX (Mirelo):** boss_slam (decay envelope and low boost added), boss_swipe, blood_bolt, boss_blink, curfew_drone (crossfaded into a 3 s loop), manhole_clank (+19 dB, it came back very quiet).
 - **Made with ffmpeg:** the Mirelo `parry_clang` and `land_thud` generations came back near silent (peaks at -30 and -35 dB), so `parry_clang` is `sword_hit_1` pitched up 25% with three decaying steel partials (2.35, 3.72, 5.23 kHz), and `land_thud` is the low end (below 260 Hz) of `boss_slam`, cut to 0.6 s.
 - **Made with ffmpeg (round 5, the kicks):** `kick_impact_1` is `land_thud` (boosted, bass +6 dB) under the first 0.25 s of `sword_hit_1` low-passed at 900 Hz, 0.45 s; `kick_impact_2` is `body_fall` under `sword_hit_2` low-passed at 700 Hz, 0.4 s. Both peak-limited to -0.4 dB.
+- **Synthesised with ffmpeg (VFX round):** `heartbeat` is two low sine thumps (55/38 Hz, then 68/45 Hz, 0.27 s apart) low-passed at 180 Hz; `metal_ring` is four inharmonic steel partials (2.09, 3.27, 4.47, 6.01 kHz) decaying over 1.3 s on a short noise transient; `pill_pop` is a 6 ms noise click, a 1.75 kHz plastic tick and a soft 240 Hz swallow, 0.45 s.
 
 ## Round 3 additions (2026-11-18/19)
 Generated on Higgsfield (9.9 credits; job ids in `docs/assets_r3/LEDGER.md`, prompts in `docs/assets_r3/audio_manifest.json`).
