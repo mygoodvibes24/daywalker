@@ -4,7 +4,7 @@ extends Node3D
 ## MICRO_POIS), so the walk from camp to camp has something on it. No enemies and no colliders
 ## (nothing for the navmesh to care about): one [E] interaction, one reward, then it goes dark.
 ##   cache   - a smuggler's crate: Tithe and usually a find
-##   captive - someone tied to a post: cut them loose for two Blood Vials and a little Tithe
+##   captive - someone kneeling bound at a post (captive.gd): cut them loose for two Blood Vials and a little Tithe
 ##   fridge  - a humming cooler of bagged blood: heal 50 and ease the hunger
 ##   shrine  - a street shrine: +8 max blood for the rest of the Hunt
 ## The props are a handful of primitives merged into one draw per material, faded out by
@@ -99,27 +99,31 @@ func _ready() -> void:
 	match type:
 		"cache":
 			Dressing.crate(self, Vector3(0.9, 0, -0.5), 0.7, 0.4, false)
-			_p(U.box(Vector3(1.1, 0.6, 0.75)), m.wood_dark, Vector3(0, 0.3, 0))
-			_p(U.box(Vector3(1.14, 0.06, 0.08)), m.iron, Vector3(0, 0.45, 0.36))
-			lid = Node3D.new()
-			lid.name = "Lid"
-			lid.position = Vector3(0, 0.6, -0.375)
-			add_child(lid)
-			U.part(lid, U.box(Vector3(1.12, 0.1, 0.77)), m.wood, Vector3(0, 0.05, 0.375))
-			U.part(lid, U.box(Vector3(0.12, 0.12, 0.08)), m.gold, Vector3(0, 0.0, 0.77))
+			if ResourceLoader.exists(Loot.CHEST):
+				# gear round: the generated chest; its hinged lid is the "lid" (kept out of the merge)
+				var chest := (load(Loot.CHEST) as PackedScene).instantiate() as Node3D
+				chest.name = "Chest"
+				add_child(chest)
+				lid = chest
+			else:
+				_p(U.box(Vector3(1.1, 0.6, 0.75)), m.wood_dark, Vector3(0, 0.3, 0))
+				_p(U.box(Vector3(1.14, 0.06, 0.08)), m.iron, Vector3(0, 0.45, 0.36))
+				lid = Node3D.new()
+				lid.name = "Lid"
+				lid.position = Vector3(0, 0.6, -0.375)
+				add_child(lid)
+				U.part(lid, U.box(Vector3(1.12, 0.1, 0.77)), m.wood, Vector3(0, 0.05, 0.375))
+				U.part(lid, U.box(Vector3(0.12, 0.12, 0.08)), m.gold, Vector3(0, 0.0, 0.77))
 		"captive":
-			_p(U.cyl(0.08, 0.1, 2.2), m.wood, Vector3(0, 1.1, -0.25))
-			lid = Node3D.new()
-			lid.name = "Lid"
-			add_child(lid)
-			var cloth := U.mat(Color(0.32, 0.28, 0.24), 0.95)
-			var skin := U.mat(Color(0.45, 0.32, 0.25), 0.6)
-			U.part(lid, U.capsule(0.2, 0.75), cloth, Vector3(0, 0.55, 0), Vector3(0.25, 0, 0)) # kneeling torso
-			U.part(lid, U.sphere(0.13), skin, Vector3(0, 1.05, 0.08))
-			U.part(lid, U.box(Vector3(0.38, 0.16, 0.55)), cloth, Vector3(0, 0.12, 0.12)) # folded legs
-			U.part(lid, U.box(Vector3(0.3, 0.06, 0.06)), U.mat(Color(0.9, 0.88, 0.85)), Vector3(0, 1.08, 0.18)) # gag
-			for y in [0.45, 0.7]:
-				_p(U.cyl(0.24, 0.24, 0.04), U.mat(Color(0.4, 0.3, 0.15), 0.95), Vector3(0, y, -0.15))
+			# gear round: the textured civilian kneeling at the post, bound and gagged (captive.gd)
+			_p(U.cyl(0.075, 0.095, 2.0), m.wood_dark, Vector3(0, 1.0, -0.32))
+			_p(U.box(Vector3(0.5, 0.08, 0.5)), m.wood, Vector3(0, 0.04, -0.32), Vector3(0, 0.4, 0)) # the post's foot
+			var cap := Captive.new()
+			cap.name = "Captive"
+			add_child(cap)
+			lid = cap
+			if main != null and main.get("player") != null:
+				cap.player_ref = main.player
 			Dressing.candle_cluster(self, Vector3(0.7, 0, 0.5))
 		"fridge":
 			var white := U.mat(Color(0.75, 0.74, 0.7), 0.4, 0.3)
@@ -196,11 +200,8 @@ func use() -> bool:
 			main.loot.spawn_item(ItemDB.make("blood_vial", ItemDB.COMMON, 2), pos + Vector3(0.6, 0, 0.9))
 			main.loot.spawn_motes(pos + Vector3(0, 1.0, 0), int(round(20 * (1.0 + prog.stat("tithe_mult")))))
 			main.hud.popup("FREED  ·  \"Take these. Don't let them find me again.\"")
-			if lid != null:
-				var tw := create_tween()
-				tw.tween_property(lid, "position:y", 0.35, 0.25)
-				tw.tween_property(lid, "position", lid.position + Vector3(0, 0.35, 6.0), 0.9)
-				tw.tween_callback(lid.hide)
+			if lid is Captive:
+				(lid as Captive).free_captive(p)
 		"fridge":
 			p.heal(50.0)
 			p.hunger = maxf(p.hunger - 40.0, 0.0)
@@ -224,5 +225,10 @@ func use() -> bool:
 func _swing(to: float, prop: String) -> void:
 	if lid == null:
 		return
+	var target: Node3D = lid
+	if lid.has_node("LidPivot"): # the chest: its lid opens backwards about the hinge
+		target = lid.get_node("LidPivot")
+		prop = "rotation:x"
+		to = -1.7
 	var tw := create_tween()
-	tw.tween_property(lid, prop, to, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(target, prop, to, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)

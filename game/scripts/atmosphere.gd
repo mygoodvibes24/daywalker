@@ -392,11 +392,16 @@ func update_lighting(d: float, night: float, full_moon: bool) -> void:
 	if cone_mat != null:
 		cone_mat.set_shader_parameter("strength", practical)
 	if rim != null:
-		# halved in round 2: at full strength the leather coat read silver
-		rim.light_energy = lerpf(2.5, 0.4, d)
-		rim.light_color = Color(0.62, 0.74, 1.0).lerp(Color(1.0, 0.9, 0.8), d)
-		fill.light_energy = lerpf(0.8, 0.15, d)
-		fill.light_color = Color(0.9, 0.85, 0.8)
+		# halved in round 2: at full strength the leather coat read silver. QA3 #10: Sol still read
+		# as a black silhouette at night and in the crypt, so the camera-side fill (it lights only
+		# Sol: SOL_LIGHT_LAYER) carries more at night, and the crypt gets its own warm key
+		var crypt: bool = main != null and main.get("depths") != null and main.depths.get("inside") == true
+		var lq: int = int(load("res://scripts/settings.gd").light_quality)
+		rim.light_energy = 1.6 if crypt else lerpf(2.5, 0.4, d)
+		rim.light_color = Color(1.0, 0.72, 0.45) if crypt else Color(0.62, 0.74, 1.0).lerp(Color(1.0, 0.9, 0.8), d)
+		fill.light_energy = (2.0 if crypt else lerpf(1.7, 0.15, d)) * (0.8 if lq == 0 else 1.0)
+		fill.light_color = Color(1.0, 0.84, 0.7) if crypt else Color(0.9, 0.85, 0.8)
+		fill.visible = lq > 0 or night > 0.3 or crypt # Very Low by day: the rim alone
 	rain.set_light(d)
 
 

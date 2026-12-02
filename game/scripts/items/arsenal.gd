@@ -73,6 +73,15 @@ var _sweep_hit: Dictionary = {}
 var _recent := {} # enemy -> msec of its last hit (shockwaves skip what the blade just hit)
 var _in_proc := false
 var _hang_t := 0.0
+# the kicks (round 5): kick_pressed() picks a route (arsenal_moves.gd DEFAULT_KICKS)
+const KICK_BUFFER := 0.25
+var kick_buffer_t := 0.0
+var cut_buffer_t := 0.0 # attack pressed during a kick: the kick into a cut, once the kick has landed
+var kick_t := 0.0 # > 0: a second kick (the roundhouse) or an attack (the kick into a cut) chains
+var _last_kick := ""
+var kick_count := 0 # kicks performed (smoke test)
+var kick_hits := 0 # enemies a kick has struck (smoke test)
+var guard_breaks := 0 # kicks that caught a wind-up (smoke test)
 
 # VFX
 var _sprays: Array[CPUParticles3D] = []
@@ -111,7 +120,33 @@ const ART_MOUSE := MOUSE_BUTTON_XBUTTON2
 const ART_PAD := JOY_BUTTON_DPAD_UP
 
 
+## "kick" (round 5): F on the keyboard (F only drinks at the Undercroft's blood bank, where Sol is
+## peaceful and cannot kick) and D-pad Right on a pad (every face button, shoulder, trigger and stick
+## click is taken; like D-pad Up for the art, Right only doubled the left stick, so it leaves
+## move_right). The mouse has no free button left: kicks are a keyboard / pad verb.
+const KICK_KEY := KEY_F
+const KICK_PAD := JOY_BUTTON_DPAD_RIGHT
+
+
+static func _setup_kick_input() -> void:
+	if InputMap.has_action("kick"):
+		return
+	InputMap.add_action("kick", 0.25)
+	var k := InputEventKey.new()
+	k.physical_keycode = KICK_KEY
+	InputMap.action_add_event("kick", k)
+	var pb := InputEventJoypadButton.new()
+	pb.button_index = KICK_PAD
+	pb.device = -1
+	InputMap.action_add_event("kick", pb)
+	if InputMap.has_action("move_right"):
+		for ev in InputMap.action_get_events("move_right"):
+			if ev is InputEventJoypadButton and ev.button_index == KICK_PAD:
+				InputMap.action_erase_event("move_right", ev)
+
+
 static func _setup_input() -> void:
+	_setup_kick_input()
 	if InputMap.has_action("weapon_art"):
 		return
 	InputMap.add_action("weapon_art", 0.25)
@@ -174,6 +209,13 @@ func attack_pressed() -> bool:
 		return false
 	_press_t = 0.0
 	_press_move = ""
+	# a kick into the blade: attack right after a kick (not the slash's own follow-through)
+	if kick_t > 0.0 and _last_kick != "" and _last_kick != _kick_route("slash") and player.is_on_floor():
+		if not _can_act():
+			cut_buffer_t = KICK_BUFFER + 0.35 # mid-kick: the cut waits for the boot to land
+			return true
+		_kick_cut()
+		return true
 	# the riposte: attack right after a parry, on the parried enemy
 	if riposte_t > 0.0 and riposte_target != null and is_instance_valid(riposte_target) and not riposte_target.dead:
 		var to: Vector3 = riposte_target.global_position - player.global_position
@@ -252,6 +294,22 @@ func _physics_process(delta: float) -> void:
 		if _can_act():
 			art_buffer_t = 0.0
 			art_pressed()
+	# the kick (F / D-pad Right): buffered like the art; the link window runs once Sol can act again
+	if player.attack_cd <= 0.12:
+		kick_t = maxf(kick_t - delta, 0.0)
+	if Input.is_action_just_pressed("kick") and not player.peaceful \
+			and not (Input.is_key_pressed(KICK_KEY) and player.global_position.distance_to(main.lair_pos) < 3.5): # LAIR: no kicks in the lair; F drinks at the blood bank
+		kick_buffer_t = KICK_BUFFER
+	if kick_buffer_t > 0.0:
+		kick_buffer_t -= delta
+		if _can_act() and player.dash_t <= 0.0:
+			kick_buffer_t = 0.0
+			kick_pressed()
+	if cut_buffer_t > 0.0:
+		cut_buffer_t -= delta
+		if _can_act() and kick_t > 0.0 and player.is_on_floor():
+			cut_buffer_t = 0.0
+			_kick_cut()
 	_route_holds(delta)
 	_plunge_tick()
 	_tick_events(delta)
@@ -310,6 +368,99 @@ func art_pressed() -> bool:
 	perform(String(a.move), null, String(a.fx))
 	_show_title(String(a.name).to_upper())
 	return true
+
+
+## The kick into a cut: the leaping two-handed cut down after a kick.
+func _kick_cut() -> void:
+	kick_t = 0.0
+	var ks := _kick_route("slash")
+	_last_kick = ks
+	perform(ks)
+
+
+## The kick routes of the equipped type (its own "kicks", else arsenal_moves.gd DEFAULT_KICKS).
+func _kick_route(k: String) -> String:
+	var table: Dictionary = wtype.get("kicks", ArsenalMoves.DEFAULT_KICKS)
+	return String(table.get(k, ArsenalMoves.DEFAULT_KICKS.get(k, "kick_push")))
+
+
+## The kick button (round 5, the Blade bar): every weapon kicks, drawn or sheathed.
+##   in the air / sprinting          the flying kick
+##   again inside KICK_LINK          the jumping roundhouse
+##   after 2+ hits of the chain      the spinning heel ("slash, slash, kick")
+##   otherwise                       the push kick (breaks a guard, knocks back)
+## Attack inside KICK_LINK after a kick is the kick into a cut (attack_pressed).
+func kick_pressed() -> bool:
+	var p = player
+	if p.dead or p.peaceful or not _can_act() or p.bite_t > 0.0:
+		return false
+	if p.exhausted and p.frenzy_t <= 0.0:
+		return false
+	var name := ""
+	var air: bool = not p.is_on_floor()
+	if air:
+		name = _kick_route("air")
+	elif p.sprinting:
+		name = _kick_route("sprint")
+	elif kick_t > 0.0 and _last_kick == _kick_route("kick"):
+		name = _kick_route("double")
+	elif p.combo >= 2 and p.combo_t > 0.0:
+		name = _kick_route("finish")
+	else:
+		name = _kick_route("kick")
+	if not SolMoves.has_move(name):
+		return false
+	p.set_crouch(false)
+	p.calm_t = 0.0
+	perform(name)
+	if air:
+		_hang_t = 0.2
+		p.velocity.y = maxf(p.velocity.y, 1.5)
+	_last_kick = name
+	kick_t = ArsenalMoves.KICK_LINK
+	kick_count += 1
+	Audio.play("lunge_whoosh", -6.0, 0.12) # AUDIO HOOK: the leg cutting the air
+	return true
+
+
+## A kick connects: the impact (thud, grit, a small hop), the knockback and the guard break.
+## `winding`: the enemy was winding up an attack when the boot landed (read before take_hit, which
+## cancels the wind-up).
+func _kick_impact(e, dir: Vector3, m: Dictionary, winding: bool) -> void:
+	kick_hits += 1
+	var big: bool = m.has("stagger_all") or float(m.get("push", 0.0)) >= 16.0
+	Audio.play_at("kick_impact", e.global_position, 2.0 if big else 0.0, 0.1) # AUDIO HOOK
+	_spray(e.global_position + Vector3(0, 1.0, 0), dir + Vector3(0, 0.3, 0), Color(0.3, 0.27, 0.25), 12 if big else 8)
+	main.rumble(0.7, 1.0 if big else 0.8, 0.16)
+	if big:
+		HFx.shockwave(main, e.global_position + Vector3(0, 0.1, 0), 1.3, Color(0.55, 0.5, 0.45), 0.3) # dust off the street
+	if e.dead:
+		return
+	var boss: bool = e.has_method("parry_open")
+	var reel := 0.0
+	if winding and m.has("reel"):
+		reel = float(m.reel) # caught winding up: the guard breaks
+	if m.has("stagger_all") and not boss:
+		reel = maxf(reel, float(m.stagger_all))
+	if reel > 0.0 and not e.staggered:
+		player._stagger_enemy(e, reel)
+		_shove(e, dir, m) # the stagger settles the body: the boot still sends it
+		if winding:
+			guard_breaks += 1
+			_show_title("GUARD BREAK")
+			Audio.play_at("parry_clang", e.global_position, -6.0, 0.1) # AUDIO HOOK
+			player.shake = maxf(player.shake, 0.55)
+			main.set_slowmo(0.04, 0.2) # the freeze that sells it
+
+
+## Knockback of a move's "push" (m/s) and "pop" (m/s up): the kicks, and the two-handed finishers.
+func _shove(e, dir: Vector3, m: Dictionary) -> void:
+	if e.dead or e.has_method("parry_open") or e.get("knockback") == null or not m.has("push"):
+		return
+	var flat := Vector3(dir.x, 0.0, dir.z)
+	e.knockback = (flat.normalized() if flat.length() > 0.01 else player._forward()) * float(m.push)
+	if e.get("velocity") != null and m.has("pop"):
+		e.velocity.y = maxf(e.velocity.y, float(m.pop))
 
 
 func _on_parried(e) -> void:
@@ -404,7 +555,8 @@ func perform(name: String, target = null, fx := "") -> void:
 	_performing = false
 	p.special_move.emit(name)
 	_schedule(m, rate, fx, target, false)
-	Audio.play("sword_swing", 1.5 if finisher or fx != "" else -1.0, 0.12) # AUDIO HOOK
+	if not m.get("kick", false): # a kick whooshes in kick_pressed
+		Audio.play("sword_swing", 1.5 if finisher or fx != "" else -1.0, 0.12) # AUDIO HOOK
 	if fx in ["slam", "flurry", "rush"]:
 		Audio.play("lunge_whoosh", -2.0, 0.1) # AUDIO HOOK
 	if _chain != null:
@@ -547,7 +699,10 @@ func strike(m: Dictionary, mult: float, target = null, is_art := false) -> int:
 ## Damage one enemy from an Arsenal strike (through take_hit and the hit_enemy signal, like the blade).
 func _deal(e, dmg: float, dir: Vector3, m: Dictionary = {}) -> void:
 	var hd: float = dmg * player._vs_mult(e)
+	var kick: bool = m.get("kick", false)
+	var winding: bool = kick and (player._winding_up(e) or (e.has_method("parry_open") and e.parry_open()))
 	e.take_hit(hd, dir)
+	_shove(e, dir, m)
 	_recent[e] = Time.get_ticks_msec()
 	if m.has("bleed"):
 		_add_bleed(e, float(m.bleed))
@@ -555,6 +710,9 @@ func _deal(e, dmg: float, dir: Vector3, m: Dictionary = {}) -> void:
 		e.velocity.y = float(m.launch)
 		e.knockback = dir * 4.0
 	player.hit_enemy.emit(e, hd)
+	if kick:
+		_kick_impact(e, dir, m, winding) # a boot, not a blade: thud, knockback, guard break
+		return
 	Audio.play_at("sword_hit", e.global_position, 2.0 if m.has("crit") else 0.0) # AUDIO HOOK
 
 
@@ -983,7 +1141,8 @@ func _process(delta: float) -> void:
 	if player == null or _trails.is_empty():
 		_update_hud()
 		return
-	var active: bool = player.mod_anim != null and player.mod_anim.move_playing() and not player.dead
+	var active: bool = player.mod_anim != null and player.mod_anim.move_playing() and not player.dead \
+			and not bool(SolMoves.move(player.move_name).get("kick", false)) # a kick leaves no blade trail
 	var k := vfx_amount()
 	var col: Color = wtype.get("trail", Color(0.8, 0.85, 1.0))
 	if player.frenzy_t > 0.0:

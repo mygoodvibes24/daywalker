@@ -103,6 +103,10 @@ var arena_radius := 0.0
 var enraged := false
 var is_field_boss := false
 var intro_t := 0.0
+## Owner's music rule: the hip-hop boss theme starts only once the fight is really on (Sol inside
+## the arena / close to it after the intro, or a blow lands either way), never on a wake at range.
+const FIGHT_RANGE := 10.0
+var fighting := false
 
 var visual: Node3D
 var rigs: Array = [] # [{model, skel, bone, wolf, torso, anim, strikes}]
@@ -323,6 +327,8 @@ func _physics_process(delta: float) -> void:
 	_update_bolts(delta)
 	var p = main.player
 	var hv := Vector3.ZERO
+	if not fighting and not dormant and p != null and not p.dead and _sol_in_fight(p):
+		_engage_fight()
 	if intro_t > 0.0:
 		intro_t -= delta
 		howl_b = 1.0
@@ -363,9 +369,32 @@ func wake() -> void:
 	anim_lock_t = 0.8
 	if director != null:
 		director.on_boss_woke(self)
+	# no music change on the wake itself: a guardian stirring at 15 m keeps the street music
+
+
+## Is Sol in the fight? Inside the arena (night bosses), or within FIGHT_RANGE of a field boss
+## once it is awake (and past the night boss's intro, if he is outside the arena).
+func _sol_in_fight(p) -> bool:
+	var d: float = p.global_position.distance_to(global_position)
+	if arena_radius > 0.0 and not is_field_boss:
+		var off: Vector3 = p.global_position - arena_center
+		off.y = 0.0
+		return off.length() <= arena_radius + 2.0 or (intro_t <= 0.0 and d < FIGHT_RANGE)
+	return d < FIGHT_RANGE
+
+
+## The fight is on: the boss music starts (Audio.set_boss / engage watch `fighting`).
+func _engage_fight() -> void:
+	if fighting or dead:
+		return
+	fighting = true
 	var a := get_node_or_null("/root/Audio")
-	if is_field_boss and a != null:
+	if a == null:
+		return
+	if is_field_boss:
 		a.engage(self, "boss") # AUDIO HOOK: the shared boss track while the guardian fights
+	else:
+		a._update_context() # a night boss: Audio.set_boss(true, id, self) was waiting on this
 
 
 func _clamp_arena() -> void:
@@ -560,6 +589,7 @@ func _impact(p) -> void:
 
 
 func _hurt(p, dmg: float) -> void:
+	_engage_fight()
 	p.take_damage(dmg * dmg_mult, self) # a dash in progress turns this into a perfect dodge
 
 
@@ -692,6 +722,7 @@ func take_hit(amount: float, _dir: Vector3) -> void:
 		return
 	if dormant:
 		wake()
+	_engage_fight()
 	hp -= amount
 	flash_t = 0.12
 	if not enraged and hp <= max_hp * 0.5 and hp > 0.0:

@@ -6,7 +6,7 @@ extends RefCounted
 
 const ROWS := [
 	["# Movement", "", ""],
-	["Move", "W A S D / arrows", "Left stick (D-pad left / right)"],
+	["Move", "W A S D / arrows", "Left stick (D-pad left)"],
 	["Camera", "Mouse", "Right stick"],
 	["Walk (stick: tilt part way)", "Alt / Z (toggle)", "Tilt the left stick part way"],
 	["Sprint", "Shift", "LT (hold)"],
@@ -22,6 +22,7 @@ const ROWS := [
 	["Lock on / off (flick to switch target)", "Q / middle mouse", "R3"],
 	["Blood Dash (3 charges, costs stamina)", "Right mouse / K", "B / Circle"],
 	["Weapon Art (each weapon type its own)", "V / mouse side button 2", "D-pad Up"],
+	["Kick (knocks back; breaks a guard mid wind-up)", "F", "D-pad Right"],
 	["# Special combos", "", ""],
 	["Chain finisher", "Attack, attack, HOLD attack", "X, X, hold X"],
 	["Blood Chain (spends 12 blood)", "Weapon Art right after the 3rd hit", "D-pad Up right after the 3rd hit"],
@@ -29,13 +30,18 @@ const ROWS := [
 	["Sprint heavy", "Sprint + hold attack", "LT + hold X"],
 	["Jump cut / Plunge", "Attack in the air / hold it", "X in the air / hold it"],
 	["Riposte", "Attack right after a parry", "X right after a parry"],
+	["# Kicks (every weapon)", "", ""],
+	["Kick, cut (a leaping cut down)", "F, then attack", "D-pad Right, then X"],
+	["Roundhouse", "F, F", "D-pad Right twice"],
+	["Spinning heel finisher", "Attack, attack, F", "X, X, D-pad Right"],
+	["Flying kick", "F while sprinting or in the air", "D-pad Right while sprinting or in the air"],
 	["Bite a staggered enemy", "E", "Y / Triangle"],
 	["# System", "", ""],
 	["Pause menu", "Esc", "Back (inside the Coat)"],
 	["Restart after death", "R", "Start / Options"],
 	["# World", "", ""],
 	["Interact / take loot", "E", "Y / Triangle"],
-	["Drink bagged blood (Undercroft)", "F", "LB"],
+	["Drink bagged blood (Undercroft)", "F (at the blood bank)", "LB"],
 	["Quick-use slots 1 / 2", "1 / 2", "LB / RB"],
 	["Rain on / off", "T", "Back / Share (outside a Hunt)"],
 	["# The Hunt", "", ""],
@@ -49,4 +55,4 @@ const ROWS := [
 	["Drop", "X / Delete", "X / Square"],
 ]
 
-const NOTES := "Interact and Bite share a button: next to a staggered enemy, Bite wins.\nLB drinks bagged blood when you are at the Undercroft, otherwise it quick-uses slot 1.\nControllers: Xbox, PlayStation and Switch Pro. Press any button to wake one in a browser."
+const NOTES := "Interact and Bite share a button: next to a staggered enemy, Bite wins.\nF kicks in the street; at the Undercroft's blood bank it drinks.\nLB drinks bagged blood when you are at the Undercroft, otherwise it quick-uses slot 1.\nControllers: Xbox, PlayStation and Switch Pro. Press any button to wake one in a browser."

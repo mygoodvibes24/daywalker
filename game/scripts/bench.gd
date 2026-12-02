@@ -371,7 +371,7 @@ static func _ms_dict(d: Dictionary, n: int, floor := 0.005) -> Dictionary:
 
 func _finish() -> void:
 	_release_all()
-	var out := {"segments": results, "tier": _tier_name(), "web": OS.has_feature("web"), "renderer": str(ProjectSettings.get_setting_with_override("rendering/renderer/rendering_method")),
+	var out := {"segments": results, "tier": _tier_name(), "web": OS.has_feature("web"), "renderer": running_renderer(), # QA3 #15: the renderer actually running
 		"seconds": (Time.get_ticks_msec() - _t_start) / 1000.0}
 	var js := JSON.stringify(out)
 	print("BENCH_RESULT " + js)
@@ -386,3 +386,15 @@ func _tier_name() -> String:
 	if st != null and st.has_method("tier_name"):
 		return st.tier_name()
 	return "?"
+
+
+## QA3 #15: the renderer that is really running (4.3 has no getter): a --rendering-method override,
+## else no RenderingDevice means the GL Compatibility renderer (always so on the web).
+static func running_renderer() -> String:
+	var args := OS.get_cmdline_args()
+	var i := args.find("--rendering-method")
+	if i >= 0 and i + 1 < args.size():
+		return args[i + 1]
+	if RenderingServer.get_rendering_device() == null:
+		return "gl_compatibility"
+	return str(ProjectSettings.get_setting_with_override("rendering/renderer/rendering_method"))

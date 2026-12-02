@@ -131,7 +131,7 @@ func run(t: SceneTree, c: Callable) -> bool:
 	lair.panel._rack_pick("ronin_katana") # bought (50) and carried
 	await _frames(5)
 	var carried: bool = String(p.weapon_item.get("id", "")) == "ronin_katana" and p.sheath != null and p.sheath.mount_name == "hip"
-	ok = _ok("choosing a blade at the rack changes what Sol carries (katana at the hip, %d -> %d Sunmarks)" % [marks0, int(Meta.data.sunmarks)],
+	ok = _ok("choosing a blade at the rack changes what Sol carries (katana at the hip, %d -> %d Sunmarks; carrying %s at %s)" % [marks0, int(Meta.data.sunmarks), p.weapon_item.get("id", ""), p.sheath.mount_name if p.sheath else "-"],
 		carried and Meta.data.start_blade == "ronin_katana" and int(Meta.data.sunmarks) == marks0 - 50 and lair.rooms.rack_root.get_child_count() >= 1) and ok
 	lair.panel._rack_pick("marrow_silver")
 	await _frames(3)
@@ -163,6 +163,32 @@ func run(t: SceneTree, c: Callable) -> bool:
 	ok = _ok("the outfit's health reaches Sol (max blood %.0f with the duster)" % mhp, mhp > 100.0) and ok
 	var saved = JSON.parse_string(FileAccess.get_file_as_string(Meta.path))
 	ok = _ok("owned clothes and the outfit are saved", saved is Dictionary and "hunter_duster" in saved.get("clothes", []) and saved.get("outfit", {}).get("coat", "") == "hunter_duster") and ok
+	# selecting (highlighting) item B shows B: name and stats in the detail pane, the stats with it, and
+	# Sol trying it on in the mirror; backing out puts back what he wears
+	lair.panel._slot("hat")
+	await _frames(2)
+	var worn_hat: String = Meta.outfit().hat
+	var b_id := "preacher_hat" if worn_hat != "preacher_hat" else "flat_cap"
+	var b_row: Button = lair.panel.rows.get(b_id)
+	var hat_before := _hat_sig(p)
+	if b_row != null:
+		b_row.grab_focus()
+	await _frames(3)
+	var bd := W.get_def(b_id)
+	var shows_b: bool = lair.panel.detail.text.contains(String(bd.name)) and lair.panel.detail.text.contains(W.mods_line(b_id)) \
+		and lair.panel.stats_head.text.contains(String(bd.name).to_upper()) and lair.panel.selected == b_id
+	var tried_on: bool = _hat_sig(p) != hat_before and Meta.outfit().hat == worn_hat
+	var worn_marked: bool = lair.panel.rows.get(worn_hat) != null and lair.panel.rows[worn_hat].text.begins_with("[WORN]")
+	# the mouse: hovering item C focuses it (one highlight) and the pane follows
+	var c_id := "undertaker_bowler" if b_id != "undertaker_bowler" else "flat_cap"
+	lair.panel.rows[c_id].mouse_entered.emit()
+	await _frames(2)
+	var hover_follows: bool = lair.panel.selected == c_id and lair.panel.detail.text.contains(String(W.get_def(c_id).name)) and lair.panel.rows[c_id].has_focus()
+	lair.panel.close()
+	await _frames(2)
+	var reverted: bool = _hat_sig(p) == hat_before and Meta.outfit().hat == worn_hat
+	ok = _ok("wardrobe: selecting %s shows its name and stats in the detail pane, Sol tries it on, the worn %s stays marked; hover follows; Back reverts (%s %s %s %s %s)" % [b_id, worn_hat, shows_b, tried_on, worn_marked, hover_follows, reverted],
+		shows_b and tried_on and worn_marked and hover_follows and reverted) and ok
 	lair.panel.close()
 	await _frames(20)
 	# the budget, from the walking camera at several spots and from every station framing
@@ -199,6 +225,12 @@ func _worst(w: Dictionary, e: Dictionary) -> void:
 	w.draws = maxi(w.draws, int(e.draws))
 	w.tris = maxi(w.tris, int(e.tris))
 	w.lights = maxi(w.lights, int(e.get("lights", 0)))
+
+
+## Which hat Sol's model shows right now (the outfit last applied to the model).
+static func _hat_sig(p) -> String:
+	var m: Node = p.model_root
+	return String(m.get_meta("outfit", {}).get("hat", "")) + ":" + str(m.find_child("OutfitHat", true, false).get_child_count()) if m != null else ""
 
 
 ## A short signature of what a slot looks like on Sol's model right now.

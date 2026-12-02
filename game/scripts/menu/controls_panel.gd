@@ -58,6 +58,7 @@ func _init() -> void:
 	back_button.pressed.connect(func(): back.emit())
 	col.add_child(back_button)
 	first_focus = back_button
+	preload("res://scripts/ui/fit_view.gd").attach(self) # QA3 #1: fit a phone's viewport
 	visibility_changed.connect(func():
 		if is_visible_in_tree():
 			back_button.grab_focus.call_deferred())

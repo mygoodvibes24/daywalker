@@ -5,6 +5,7 @@ extends CanvasLayer
 signal closed
 
 const S = preload("res://scripts/ui/ui_style.gd")
+const FitView = preload("res://scripts/ui/fit_view.gd")
 const ItemDB = preload("res://scripts/items/item_db.gd")
 const SLOT := 72
 const BIG := 96
@@ -27,6 +28,8 @@ var hint_lbl: Label
 var btn_equip: Button
 var btn_use: Button
 var btn_drop: Button
+var btn_x: Button # the always-visible corner close (QA3 #1)
+var panel: PanelContainer
 var sel_where := "bag"
 var sel_idx := 0
 
@@ -38,13 +41,17 @@ func _ready() -> void:
 	root = Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(root)
-	root.add_child(S.dim_backdrop())
+	var dim := S.dim_backdrop()
+	dim.gui_input.connect(_on_backdrop_input) # a tap / click outside the panel closes the Coat
+	root.add_child(dim)
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(center)
-	var panel := S.panel(20)
+	panel = S.panel(20)
 	panel.custom_minimum_size = Vector2(1220, 600)
 	center.add_child(panel)
+	FitView.attach(panel) # QA3 #1: scale to fit a phone (1288x537) so Close is always on screen
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 10)
 	panel.add_child(col)
@@ -69,6 +76,17 @@ func _ready() -> void:
 	header_lbl = S.label("", 20, S.GOLD)
 	header_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(header_lbl)
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(18, 0)
+	head.add_child(gap)
+	btn_x = S.button("X", 22)
+	btn_x.name = "CloseX"
+	btn_x.tooltip_text = "Close the Coat"
+	btn_x.focus_mode = Control.FOCUS_NONE
+	btn_x.custom_minimum_size = Vector2(52, 52) # a thumb-sized target in the top corner
+	btn_x.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	btn_x.pressed.connect(close)
+	head.add_child(btn_x)
 	col.add_child(S.rule())
 	var body := HBoxContainer.new()
 	body.add_theme_constant_override("separation", 20)
@@ -461,10 +479,20 @@ func close() -> void:
 		return
 	visible = false
 	get_tree().paused = false
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	preload("res://scripts/ui/ui_style.gd").recapture_mouse() # QA3 #14
 	main.player.block_attack()
 	main.progression.save()
 	closed.emit()
+
+
+func _on_backdrop_input(event: InputEvent) -> void:
+	if not visible:
+		return
+	var tap: bool = (event is InputEventMouseButton and event.pressed and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT) \
+		or (event is InputEventScreenTouch and event.pressed)
+	if tap:
+		get_viewport().set_input_as_handled()
+		close.call_deferred()
 
 
 ## Leave the Coat for the pause menu.

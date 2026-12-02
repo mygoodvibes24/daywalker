@@ -17,7 +17,7 @@ dest_files=["res://.godot/imported/blade_rack_NormalGL_81e62927-8d6e-47f2-9811-8
 
 compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.9
+compress/lossy_quality=0.8
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0

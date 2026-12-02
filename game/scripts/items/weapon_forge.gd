@@ -15,6 +15,11 @@ const FAMILIES := ["katana", "daggers", "greatsword", "halberd", "scythe", "hamm
 ## How far the striking end reaches from the grip (m), for the slash trail (arsenal.gd).
 const TIP := {"katana": 0.82, "daggers": 0.37, "greatsword": 1.5, "halberd": 1.4, "scythe": 1.05, "hammer": 0.72, "whip": 1.6,
 	"saber": 1.0, "cane": 1.1, "longblade": 1.05, "cleaver": 0.8, "machete": 0.8, "kukri": 0.8}
+## The second grip of the two-handed families (round 5, sol_grip_ik.gd): where the LEFT fist's tunnel
+## centre goes on the hilt or shaft, in metres along the weapon's Z (negative: toward the pommel / butt).
+## A "GripL" Marker3D marks it on the built weapon. The blades leave a fist's width below the right
+## hand; the polearms and the hammer spread the hands down the shaft.
+const GRIP2 := {"katana": -0.125, "greatsword": -0.14, "halberd": -0.46, "scythe": -0.42, "hammer": -0.27}
 
 static var _mesh := {}
 static var _mat := {}
@@ -164,6 +169,48 @@ static func shaft(parent: Node3D, z0: float, z1: float, r: float, m: Material, r
 
 const RING := Vector3(PI / 2.0, 0, 0) # a cylinder turned onto Z
 
+## Gear round: generated models for the families (Tripo, tools/build_gear_assets.gd), already in this
+## frame (grip socket at the origin, the striking end +Z, the edge +Y). The two-handers carry a
+## "GripL" marker where the left hand closes. Families without one keep the procedural build below;
+## the whip always does (its chain is simulated link by link).
+const MODELS := {
+	"katana": "res://assets/gear/weapon_katana.scn",
+	"greatsword": "res://assets/gear/weapon_greatsword.scn",
+	"scythe": "res://assets/gear/weapon_scythe.scn",
+	"hammer": "res://assets/gear/weapon_hammer.scn",
+	"daggers": "res://assets/gear/weapon_daggers.scn",
+}
+static var _model_mats := {}
+
+
+## The generated weapon, tinted toward its rarity (Hallowed and Eclipse steel glows faintly), or null.
+static func build_model(fam: String, r: int, left := false) -> Node3D:
+	var path := String(MODELS.get(fam, ""))
+	if path == "" or not ResourceLoader.exists(path):
+		return null
+	var root := (load(path) as PackedScene).instantiate() as Node3D
+	root.name = "WeaponVisualL" if left else "WeaponVisual"
+	if left and fam == "daggers":
+		root.scale = Vector3(-1, 1, 1) # the left-hand twin, mirrored
+	var mi := root.get_node_or_null("Mesh") as MeshInstance3D
+	if mi != null and mi.mesh != null:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var key := "%s_%d" % [fam, r]
+		if not _model_mats.has(key):
+			var base := mi.mesh.surface_get_material(0) as StandardMaterial3D
+			var m := base.duplicate() as StandardMaterial3D
+			if r > ItemDB.COMMON:
+				m.albedo_color = Color.WHITE.lerp(ItemDB.RARITY_COLORS[r], 0.02 + 0.012 * r)
+			if r >= ItemDB.RARE:
+				m.emission_enabled = true
+				m.emission = ItemDB.RARITY_COLORS[r] * (0.025 if r == ItemDB.RARE else 0.05)
+			m.rim_enabled = true # the steel stays readable from the follow camera
+			m.rim = 0.25
+			m.rim_tint = 0.6
+			_model_mats[key] = m
+		mi.material_override = _model_mats[key]
+	return root
+
 
 ## The weapon for an Arsenal item, tinted by rarity (Hallowed and Eclipse steel glows faintly, and the
 ## affinity colours the edge from Blooded up); `left` names the left-hand twin.
@@ -171,6 +218,9 @@ static func build(inst: Dictionary, left := false) -> Node3D:
 	var d := ItemDB.get_def(inst.get("id", "marrow_silver"))
 	var fam: String = d.get("family", "katana")
 	var r := int(inst.get("r", 0))
+	var modelled := build_model(fam, r, left)
+	if modelled != null:
+		return modelled
 	var look: Dictionary = ItemDB.BLADE_LOOK.get(fam, ItemDB.BLADE_LOOK.saber)
 	var steel_c: Color = look.col
 	if r > ItemDB.COMMON:
@@ -246,4 +296,9 @@ static func build(inst: Dictionary, left := false) -> Node3D:
 				link.name = "Link%d" % i
 				if i == WhipChain.LINKS - 1:
 					link.mesh = blade_mesh(0.16, 0.05, 0.014, 0.0, 0.5, 1.0, -0.06, 5) # the barbed tip
+	if GRIP2.has(fam) and not left:
+		var g := Marker3D.new()
+		g.name = "GripL"
+		g.position = Vector3(0, 0, float(GRIP2[fam]))
+		root.add_child(g)
 	return root

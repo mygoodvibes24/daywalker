@@ -3,7 +3,8 @@ extends CanvasLayer
 ## right, and round buttons for attack (hold for the charged slash), Blood Dash, jump,
 ## bite / take, parry, a sprint toggle, crouch (tap to crouch, tap again to stand), the Coat, the map
 ## and pause. A stick pushed part way walks; all the way runs. Shown only on touch
-## devices (or with --touch / ?touch), and only while Sol is in play.
+## when asked for (?touch / --touch, or the hidden Settings.touch_controls toggle; OFF by default on
+## every platform, a touch screen included: this is a Steam game first), and only while Sol is in play.
 ##
 ## In menus (the title screen, the hub, the Coat, pause, results...) touches stay emulated
 ## as mouse clicks so every Button works by tapping. In play that emulation is switched off,
@@ -33,7 +34,7 @@ func _ready() -> void:
 	layer = 50 # over the HUD (1), the Hunt HUD (5) and the map, under the menus' own layers
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var args := OS.get_cmdline_user_args()
-	enabled = DisplayServer.is_touchscreen_available() or "--touch" in args or _url_flag("touch")
+	enabled = "--touch" in args or _url_flag("touch") or Settings.touch_controls
 	if "--notouch" in args or _url_flag("notouch"):
 		enabled = false
 	font = preload("res://scripts/ui/ui_style.gd").serif()

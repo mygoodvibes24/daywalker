@@ -57,6 +57,23 @@ const CUTS := {
 	# Double_Blade_Spin: a 2 m lunging flurry, right 0.45 / spin 0.85 / left 1.35 / right 1.55 s; the
 	# crouched hold after 1.8 s is cut off
 	"double_spin": [["dspin", 0.2, 1.9, false], ["dspin_a", 0.25, 1.1, false], ["dspin_b", 1.0, 1.85, false]],
+	# two-handed swings and kicks (round 5, docs/animation_reference/README.md; arsenal_moves.gd KICKS)
+	# Attack (4): both hands on the hilt, raised overhead 0.3-0.85 s, the chop lands at 1.10 s
+	"th_overhead": [["th_overhead", 0.0, 2.2, false], ["th_chop", 0.7, 1.9, false]],
+	# Charged_Upward_Slash (221): a low-to-high cut through a full turn, the rising strike at 1.08 s
+	"th_rising": [["th_rising", 0.4, 2.6, false]],
+	# Weapon_Combo (199): a 2 m advancing three-cut combo, hits at 0.60 (rising), 1.30 (down) and 2.25 s
+	"th_combo": [["th_c1", 0.2, 1.05, false], ["th_c2", 1.0, 1.85, false], ["th_c3", 1.85, 2.8, false]],
+	# Two_Handed_Parry (149): a high two-handed guard
+	"th_parry": [["parry_2h", 0.0, 1.37, false]],
+	# Spartan_Kick (206): the push kick, the foot lands at 0.62 s
+	"kick_push": [["kick_push", 0.0, 1.35, false]],
+	# Roundhouse_Kick (207): a jumping roundhouse, the foot lands at 1.50 s
+	"kick_round": [["kick_round", 0.45, 2.2, false]],
+	# Step_Step_Turn_Kick (399): a spinning back kick, the heel lands at 1.62 s (the two steps in are cut)
+	"kick_spin": [["kick_spin", 0.85, 2.03, false]],
+	# Weapon_Combo_1 (202): cuts, a flying kick (1.92 s), then a leaping cut down to the street (2.50 s)
+	"kick_combo": [["kick_fly", 1.55, 2.3, false], ["kick_slam", 2.2, 3.45, false]],
 }
 const LOOPED := ["idle", "run", "sprint", "stance", "walk", "crouch_idle", "crouch_walk"] # (the last three: clips to buy, see docs/animation_reference/README.md)
 ## Sol's standing idle: Idle_02 (a calm, grounded breathing stance, 1.9 s loop) replaced the rig's own

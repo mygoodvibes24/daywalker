@@ -116,12 +116,14 @@ static func on_dashed(prog, _dir: Vector3) -> void:
 		var at: Vector3 = p.global_position
 		var main = prog.main
 		HFx.puff(main, at + Vector3(0, 1.0, 0), Color(0.7, 0.02, 0.05), 6, 0.15, 1.2)
+		var wm: WeakRef = weakref(main) # QA3 #16: never capture a node a timer can outlive
 		main.get_tree().create_timer(0.45, false).timeout.connect(func():
-			if not is_instance_valid(main) or main.fx == null or main.player == null:
+			var main2 = wm.get_ref()
+			if main2 == null or main2.fx == null or main2.player == null:
 				return
-			var dmg: float = 30.0 * main.player.damage_mult()
-			main.fx.damage_area(at, 3.2, dmg)
-			HFx.shockwave(main, at, 3.2, Color(1.0, 0.05, 0.1), 0.35))
+			var dmg: float = 30.0 * main2.player.damage_mult()
+			main2.fx.damage_area(at, 3.2, dmg)
+			HFx.shockwave(main2, at, 3.2, Color(1.0, 0.05, 0.1), 0.35))
 
 
 static func on_attacked(prog, combo: int, fwd: Vector3) -> void:
@@ -129,9 +131,11 @@ static func on_attacked(prog, combo: int, fwd: Vector3) -> void:
 		return
 	var main = prog.main
 	var mult: float = prog.stat("echo_cut")
+	var wm: WeakRef = weakref(main)
 	main.get_tree().create_timer(0.3, false).timeout.connect(func():
-		if is_instance_valid(main):
-			echo_cut(main, fwd, mult))
+		var main2 = wm.get_ref()
+		if main2 != null:
+			echo_cut(main2, fwd, mult))
 
 
 ## The Fourth Cut: a phantom blade strikes a cone in front of Sol.

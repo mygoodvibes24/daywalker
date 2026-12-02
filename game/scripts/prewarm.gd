@@ -59,6 +59,8 @@ static func warm_resources(main_) -> int:
 			_keep.append(load(p))
 	var tree: SceneTree = main_.get_tree()
 	var audio = tree.root.get_node_or_null("Audio") if tree != null else null
+	if audio != null and audio.has_method("crypt_stream"):
+		audio.crypt_stream() # build the crypt's synthesised bed now, not as Sol walks in
 	if audio != null and audio.has_method("stream") and audio.get("SFX") is Dictionary:
 		for name in audio.SFX:
 			for path in audio.SFX[name]:

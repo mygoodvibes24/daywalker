@@ -128,3 +128,13 @@ static func dim_backdrop() -> ColorRect:
 	r.color = Color(0.0, 0.0, 0.0, 0.72)
 	r.set_anchors_preset(Control.PRESET_FULL_RECT)
 	return r
+
+
+## Take the mouse back for play when a menu closes. In a browser, pointer lock needs a user
+## gesture: a keyboard or pad close (Esc, Tab, B) would log "A user gesture is required to request
+## Pointer Lock" (QA3 #14), so there the lock waits for the next click ("CLICK TO TAKE THE HUNT").
+static func recapture_mouse() -> void:
+	if OS.has_feature("web") and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		return
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED

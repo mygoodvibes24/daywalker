@@ -44,6 +44,9 @@ var _cam: Camera3D
 var _saved_tod := 0.3
 var _card: PanelContainer
 var _card_tw: Tween
+var _card_line: Label # QA3 #5: the card collapses to this one line under the phase line
+const CARD_FULL_S := 4.0 # seconds the full card stays up before it collapses
+const CARD_LINE_S := 24.0 # then the one-line reminder lingers this long
 
 
 func _ready() -> void:
@@ -187,6 +190,9 @@ func _build_intro() -> void:
 func _process(delta: float) -> void:
 	if _card != null and is_instance_valid(_card):
 		_card.visible = not _card_hidden() # never through the map or a menu (QA2 #12)
+		_fit_card()
+	if _card_line != null and is_instance_valid(_card_line):
+		_card_line.visible = not _card_hidden()
 	if not playing:
 		return
 	var dt := delta / maxf(Engine.time_scale, 0.01)
@@ -295,6 +301,8 @@ func _hud_visible(on: bool) -> void:
 func night_card(heading: String, def: Dictionary, mod: Dictionary = {}) -> void:
 	if _card != null and is_instance_valid(_card):
 		_card.queue_free()
+	if _card_line != null and is_instance_valid(_card_line):
+		_card_line.queue_free()
 	_card = S.panel(14)
 	_card.anchor_left = 0.5
 	_card.anchor_right = 0.5
@@ -335,6 +343,25 @@ func night_card(heading: String, def: Dictionary, mod: Dictionary = {}) -> void:
 		md.custom_minimum_size = Vector2(470, 0)
 		v.add_child(md)
 	_card.modulate.a = 0.0
+	# the collapsed form: one small line under the phase line, clear of Sol
+	var line := String(def.get("name", ""))
+	var hh := heading.split("·")[0].strip_edges()
+	if hh != "":
+		line = hh + "  ·  " + line
+	if not mod.is_empty():
+		line += "   ◆ " + String(mod.get("name", ""))
+	_card_line = S.label(line, 15, MS.BONE, 4)
+	_card_line.name = "CardLine"
+	_card_line.anchor_left = 0.5
+	_card_line.anchor_right = 0.5
+	_card_line.offset_left = -400
+	_card_line.offset_right = 400
+	_card_line.offset_top = 92 # under the phase line (70)
+	_card_line.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_card_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_card_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_card_line.modulate.a = 0.0
+	_root.add_child(_card_line)
 	if _card_tw != null and _card_tw.is_valid():
 		_card_tw.kill()
 	_card_tw = create_tween()
@@ -343,9 +370,31 @@ func night_card(heading: String, def: Dictionary, mod: Dictionary = {}) -> void:
 		wait = float(main.hud.announce_t) # the centre announcement goes first
 	if wait > 0.0:
 		_card_tw.tween_interval(wait + 0.2)
-	_card_tw.tween_property(_card, "modulate:a", 1.0, 0.6)
-	_card_tw.tween_interval(7.5)
-	_card_tw.tween_property(_card, "modulate:a", 0.0, 1.2)
+	_card_tw.tween_property(_card, "modulate:a", 1.0, 0.5)
+	_card_tw.tween_interval(CARD_FULL_S)
+	_card_tw.tween_property(_card, "modulate:a", 0.0, 0.5)
+	_card_tw.tween_property(_card_line, "modulate:a", 1.0, 0.4)
+	_card_tw.tween_interval(CARD_LINE_S)
+	_card_tw.tween_property(_card_line, "modulate:a", 0.0, 1.2)
+
+
+## QA3 #5: the full card never reaches down to Sol (about 0.7 of the screen height in the follow
+## camera): it shrinks on a short screen (a phone's 537 logical px) to end above 0.6 of it.
+func _fit_card() -> void:
+	var sz := _card.size
+	if sz.y <= 1.0:
+		return
+	var vh := _root.size.y if _root.size.y > 0.0 else 720.0
+	var k := clampf((vh * 0.6 - _card.offset_top) / sz.y, 0.6, 1.0)
+	_card.pivot_offset = Vector2(sz.x * 0.5, 0.0)
+	if not is_equal_approx(_card.scale.x, k):
+		_card.scale = Vector2(k, k)
+
+
+## Smoke test: the card has collapsed to its one line.
+func card_collapsed() -> bool:
+	return _card_line != null and is_instance_valid(_card_line) and _card_line.modulate.a > 0.5 \
+		and (_card == null or not is_instance_valid(_card) or _card.modulate.a < 0.05)
 
 
 func _card_hidden() -> bool:
@@ -360,6 +409,8 @@ func card_text() -> String:
 	var out := []
 	for l in _card.find_children("*", "Label", true, false):
 		out.append((l as Label).text)
+	if _card_line != null and is_instance_valid(_card_line):
+		out.append(_card_line.text)
 	return " | ".join(out)
 
 

@@ -20,7 +20,7 @@ dest_files=["res://.godot/imported/fishing_boat_2.jpg-3c723dccd66d20608ce8037e8b
 
 compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.9
+compress/lossy_quality=0.8
 compress/hdr_compression=1
 compress/normal_map=1
 compress/channel_pack=0

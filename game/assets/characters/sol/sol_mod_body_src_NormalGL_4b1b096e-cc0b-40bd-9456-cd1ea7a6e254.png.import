@@ -17,7 +17,7 @@ dest_files=["res://.godot/imported/sol_mod_body_src_NormalGL_4b1b096e-cc0b-40bd-
 
 compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.9
+compress/lossy_quality=0.8
 compress/hdr_compression=1
 compress/normal_map=1
 compress/channel_pack=0

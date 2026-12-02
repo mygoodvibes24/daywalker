@@ -32,6 +32,12 @@ var begin_button: Button
 var slot := "coat" # the wardrobe's open slot
 var rows := {} # id -> Button (tests)
 var stats_box: VBoxContainer
+var stats_head: Label
+## The row the player has highlighted (focus, mouse hover or the d-pad): the detail pane, the stats and
+## the mirror's try-on follow it. Worn / carried pieces stay marked in the list ([WORN], gold frame).
+var selected := ""
+var _previewing := false
+var _focus_after := "" # the row just bought / worn / carried: focused after the rebuild # the mirror shows a piece (or the rack a blade) that is not the one worn
 
 
 func _init() -> void:
@@ -72,7 +78,9 @@ func open(k: String, side: String) -> void:
 func close() -> void:
 	if not visible:
 		return
+	_end_preview() # backing out without wearing it: Sol goes back to what he wears
 	visible = false
+	selected = ""
 	closed.emit()
 
 
@@ -81,6 +89,9 @@ func rebuild() -> void:
 	var f := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
 	if f != null and f is Button and is_ancestor_of(f):
 		keep_focus = String((f as Button).get_meta("key", ""))
+	if _focus_after != "":
+		keep_focus = _focus_after # what was just chosen, so the try-on shows it, not the old highlight
+		_focus_after = ""
 	for c in get_children():
 		remove_child(c)
 		c.queue_free()
@@ -166,22 +177,86 @@ func _list() -> VBoxContainer:
 	return v
 
 
-func _row(parent: Control, text: String, key: String, color: Color, cb: Callable, disabled := false, info := "") -> Button:
+## A list row. `locked` rows (not owned and not affordable / found only in a Hunt) stay focusable, so
+## the mouse, keys and pad can all read their details; pressing one only plays a refusal. The mouse
+## hovering a row also focuses it, so the highlighted row, the detail pane and the try-on never
+## disagree (round 5 bug: hover and focus were two highlights, and the pane showed whichever moved last).
+func _row(parent: Control, text: String, key: String, color: Color, cb: Callable, locked := false, info := "", worn := false) -> Button:
 	var b := S.button(text, 15)
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	b.add_theme_color_override("font_color", color)
-	b.disabled = disabled
+	b.add_theme_color_override("font_color", color.darkened(0.25) if locked else color)
 	b.set_meta("key", key)
-	b.pressed.connect(cb)
-	if info != "" and detail != null:
-		b.focus_entered.connect(func(): detail.text = info)
-		b.mouse_entered.connect(func(): detail.text = info)
+	b.set_meta("info", info)
+	b.set_meta("locked", locked)
+	if locked:
+		b.add_theme_stylebox_override("normal", S.box(Color(0.05, 0.04, 0.04, 0.9), Color(0.25, 0.2, 0.18), 1, 2, 10))
+	if worn:
+		# the worn / carried piece: a crimson frame that stays when another row is highlighted
+		b.add_theme_stylebox_override("normal", S.box(Color(0.22, 0.05, 0.05), S.GOLD, 2, 2, 10))
+	b.pressed.connect(func():
+		if bool(b.get_meta("locked", false)):
+			Audio.play("ui_click", -12.0, 0.0)
+			return
+		cb.call())
+	b.focus_entered.connect(_select.bind(key))
+	b.mouse_entered.connect(func():
+		if b.is_inside_tree() and b.focus_mode != Control.FOCUS_NONE and not b.has_focus():
+			b.grab_focus())
 	parent.add_child(b)
 	rows[key] = b
-	if first_focus == null and not disabled:
+	if first_focus == null and not locked:
 		first_focus = b
 	return b
+
+
+## A row was highlighted: show its piece in the detail pane, its stats, and (wardrobe / rack) on Sol.
+func _select(key: String) -> void:
+	selected = key
+	var b: Button = rows.get(key)
+	if b == null or not is_instance_valid(b):
+		return
+	if detail != null and is_instance_valid(detail):
+		detail.text = String(b.get_meta("info", ""))
+	match kind:
+		"mirror":
+			if W.get_def(key).is_empty():
+				return
+			var o := Meta.outfit()
+			o[slot] = key
+			var worn := String(Meta.outfit().get(slot, "")) == key
+			if stats_box != null and is_instance_valid(stats_box):
+				fill_stats(stats_box, W.outfit_mods(o), true, {} if worn else Meta.outfit_mods())
+			if stats_head != null and is_instance_valid(stats_head):
+				stats_head.text = ("WHAT THE OUTFIT GIVES" if worn else "WITH THE %s" % String(W.get_def(key).name).to_upper()) + "  ·  " + str(int(Meta.ensure().sunmarks)) + " " + Cfg.META_NAME
+			_try_on(o, not worn)
+		"rack":
+			if ItemDB.get_def(key).is_empty():
+				return
+			var carried := String(Meta.ensure().start_blade) == key and Meta.owns_blade(key)
+			if hub != null and hub.has_method("preview_blade"):
+				hub.preview_blade(ItemDB.make(key) if not carried else Meta.start_blade())
+				_previewing = not carried
+
+
+## The mirror's try-on: Sol wears `o` (the highlighted piece in its slot) until it is worn or the
+## panel closes.
+func _try_on(o: Dictionary, preview: bool) -> void:
+	if hub != null and hub.has_method("preview_outfit"):
+		hub.preview_outfit(o)
+	_previewing = preview
+
+
+func _end_preview() -> void:
+	if not _previewing:
+		return
+	_previewing = false
+	if hub == null:
+		return
+	if kind == "mirror" and hub.has_method("preview_outfit"):
+		hub.preview_outfit(Meta.outfit())
+	elif kind == "rack" and hub.has_method("preview_blade"):
+		hub.preview_blade(Meta.start_blade())
 
 
 func _detail_label() -> void:
@@ -204,8 +279,10 @@ func _rack() -> void:
 		var t := "%s%s   ·   %s" % ["[CARRIED]  " if carried else "", ItemDB.display_name(inst), ItemDB.weapon_line(inst)]
 		if not owned:
 			t += "   —   %d %s" % [e.price, Cfg.META_NAME]
-		_row(list, t, e.id, S.GOLD if carried else (S.TEXT if owned else S.TEXT_DIM), _rack_pick.bind(e.id),
-			not owned and int(d.sunmarks) < int(e.price), ItemDB.describe(inst))
+		var b := _row(list, t, e.id, S.GOLD if carried else (S.TEXT if owned else S.TEXT_DIM), _rack_pick.bind(e.id),
+			not owned and int(d.sunmarks) < int(e.price), ItemDB.describe(inst), carried)
+		if carried:
+			first_focus = b
 	col.add_child(detail)
 	detail.text = ItemDB.describe(Meta.start_blade())
 
@@ -217,6 +294,8 @@ func _rack_pick(id: String) -> void:
 	elif not Meta.buy_blade(id):
 		return
 	Audio.play("ui_click", -3.0, 0.0)
+	_previewing = false
+	_focus_after = id
 	changed.emit("blade")
 	rebuild()
 
@@ -238,7 +317,7 @@ func _bench() -> void:
 	for i in d.armoury.size():
 		var inst: Dictionary = d.armoury[i]
 		var on: bool = i in d.loadout
-		_row(list, ("[WORN]  " if on else "") + _charm_text(inst), "charm_%d" % i, ItemDB.RARITY_COLORS[inst.r], _toggle.bind(i), false, ItemDB.describe(inst))
+		_row(list, ("[WORN]  " if on else "") + _charm_text(inst), "charm_%d" % i, ItemDB.RARITY_COLORS[inst.r], _toggle.bind(i), false, ItemDB.describe(inst), on)
 	list.add_child(_head("NIA'S CONTACTS  ·  buy with " + Cfg.META_NAME))
 	var shown := 0
 	for e in Cfg.ARMOURY_SHOP:
@@ -311,13 +390,14 @@ func _mirror() -> void:
 				dis = true
 			c = c.darkened(0.35)
 		var info := "%s  (%s)\n%s\n%s" % [d.name, W.RARITY_NAMES[int(d.r)], d.desc, W.mods_line(id)]
-		var b := _row(list, t, id, S.GOLD if on else c, _wear.bind(id), dis, info)
+		var b := _row(list, t, id, S.GOLD if on else c, _wear.bind(id), dis, info, on)
 		if on:
 			first_focus = b
 	col.add_child(detail)
 	var wd := W.get_def(String(worn.get(slot, "")))
 	detail.text = "%s  (%s)\n%s\n%s" % [wd.get("name", ""), W.RARITY_NAMES[int(wd.get("r", 0))], wd.get("desc", ""), W.mods_line(String(worn.get(slot, "")))]
-	col.add_child(_head("WHAT THE OUTFIT GIVES  ·  " + str(int(Meta.ensure().sunmarks)) + " " + Cfg.META_NAME))
+	stats_head = _head("WHAT THE OUTFIT GIVES  ·  " + str(int(Meta.ensure().sunmarks)) + " " + Cfg.META_NAME)
+	col.add_child(stats_head)
 	stats_box = VBoxContainer.new()
 	stats_box.add_theme_constant_override("separation", 0)
 	col.add_child(stats_box)
@@ -328,7 +408,9 @@ func _mirror() -> void:
 
 
 ## Stat rows: label and value, green for a gain, red for a trade-off. Static: the Coat uses it too.
-static func fill_stats(box: Container, mods: Dictionary, show_zero := false) -> void:
+## With `base` (the outfit as worn), each changed value also shows the change it makes: a try-on reads
+## as "Speed +5%  (+3%)".
+static func fill_stats(box: Container, mods: Dictionary, show_zero := false, base := {}) -> void:
 	for c in box.get_children():
 		box.remove_child(c)
 		c.queue_free()
@@ -350,10 +432,16 @@ static func fill_stats(box: Container, mods: Dictionary, show_zero := false) -> 
 		var c := S.TEXT_DIM
 		if absf(v) >= 0.0001:
 			c = Color(0.45, 0.95, 0.5) if W.is_good(k, v) else Color(1.0, 0.42, 0.38)
+		if not base.is_empty():
+			var dv := v - float(base.get(k, 0.0))
+			if absf(dv) >= 0.0001:
+				txt += ("  (%+d%%)" % int(round(dv * 100.0))) if row[2] else ("  (%+d)" % int(round(dv)))
+				c = Color(0.45, 0.95, 0.5) if W.is_good(k, dv) else Color(1.0, 0.42, 0.38)
 		grid.add_child(S.label(txt, 14, c, 3))
 
 
 func _slot(s: String) -> void:
+	_end_preview()
 	slot = s
 	if hub != null and hub.has_method("frame_slot"):
 		hub.frame_slot(s)
@@ -367,6 +455,8 @@ func _wear(id: String) -> void:
 	elif not Meta.buy_cloth(id):
 		return
 	Audio.play("ui_click", -3.0, 0.0)
+	_previewing = false
+	_focus_after = id
 	changed.emit("outfit")
 	rebuild()
 
