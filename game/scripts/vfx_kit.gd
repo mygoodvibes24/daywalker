@@ -486,13 +486,13 @@ func _make_emitter(preset: String) -> CPUParticles3D:
 			m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 			m.cull_mode = BaseMaterial3D.CULL_DISABLED
 			p.particle_flag_align_y = true
-			p.lifetime = 0.38
+			p.lifetime = 0.3
 			p.spread = 70.0
-			p.initial_velocity_min = 5.0
-			p.initial_velocity_max = 13.0
-			p.gravity = Vector3(0, -11.0, 0)
-			p.damping_min = 4.0
-			p.damping_max = 9.0
+			p.initial_velocity_min = 3.5
+			p.initial_velocity_max = 9.0
+			p.gravity = Vector3(0, -12.0, 0)
+			p.damping_min = 6.0
+			p.damping_max = 12.0
 			p.scale_amount_min = 0.6
 			p.scale_amount_max = 1.5
 			ramp.set_color(0, Color(1.0, 0.97, 0.85, 1.0))
@@ -652,7 +652,7 @@ func _burst(preset: String, pos: Vector3, dir: Vector3, c: Color, spread := -1.0
 	p.flatness = flat
 	var base := {"sparks": 70.0, "mist": 35.0, "embers": 60.0, "debris": 50.0}
 	p.spread = spread if spread >= 0.0 else float(base[preset])
-	var vb := {"sparks": [5.0, 13.0], "mist": [0.8, 2.6], "embers": [1.0, 3.5], "debris": [3.5, 7.5]}
+	var vb := {"sparks": [3.5, 9.0], "mist": [0.8, 2.6], "embers": [1.0, 3.5], "debris": [3.5, 7.5]}
 	p.initial_velocity_min = vb[preset][0] * vel
 	p.initial_velocity_max = vb[preset][1] * vel
 	p.visible = true
@@ -910,8 +910,8 @@ static func art_nova(m, at: Vector3, radius: float) -> void:
 	var silver := Color(0.72, 0.84, 1.0)
 	var g := Vector3(at.x, _ground(at) + 0.08, at.z)
 	var flat := Basis(Vector3.RIGHT, -PI / 2.0)
-	k._sprite(FLAT, M_RING, Transform3D(flat, g), Color(silver.r, silver.g, silver.b, 0.9), 0.5, Vector3.ONE * 0.4, Vector3.ONE * radius, 1.2, 0.05)
-	k._sprite(FLAT, M_RING, Transform3D(flat, g + Vector3(0, 0.02, 0)), Color(0.85, 0.9, 1.0, 0.55), 0.38, Vector3.ONE * 0.3, Vector3.ONE * radius * 0.62, 1.0, 0.07)
+	k._sprite(FLAT, M_RING, Transform3D(flat, g), Color(silver.r, silver.g, silver.b, 0.95), 0.55, Vector3.ONE * 0.4, Vector3.ONE * radius, 2.4, 0.05)
+	k._sprite(FLAT, M_RING, Transform3D(flat, g + Vector3(0, 0.02, 0)), Color(0.85, 0.9, 1.0, 0.6), 0.4, Vector3.ONE * 0.3, Vector3.ONE * radius * 0.62, 2.0, 0.07)
 	k._sprite(PILLAR, M_PILLAR, Transform3D(Basis(), g + Vector3(0, 0.25, 0)), Color(silver.r, silver.g, silver.b, 0.35), 0.45, Vector3(0.4, 0.5, 0.4), Vector3(radius, 0.35, radius), 0.8)
 	k._sprite(FLASH, M_STAR, Transform3D(Basis(), at), Color(0.85, 0.92, 1.0, 0.9), 0.2, Vector3.ONE * 0.3, Vector3.ONE * 1.1 * _flash_k(), 1.0)
 	k._burst("sparks", g + Vector3(0, 0.4, 0), Vector3.UP * 0.15, silver, 180.0, 1.3, 0.92)
