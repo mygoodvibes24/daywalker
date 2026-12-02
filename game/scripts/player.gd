@@ -1424,6 +1424,8 @@ func _strike(name: String, target) -> void:
 		if d < reach and (d < 0.9 or fwd.dot(to / d) > arc):
 			var hd: float = dmg * _vs_mult(e)
 			e.take_hit(hd, to.normalized() if d > 0.01 else fwd)
+			if m.has("push") and arsenal != null:
+				arsenal._shove(e, to.normalized() if d > 0.01 else fwd, m) # the two-handed finishers send them
 			hit_enemy.emit(e, hd)
 			_on_blow_landed()
 			hit = true

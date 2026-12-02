@@ -48,9 +48,9 @@ const MOVES := {
 		"dmg": 1.35, "reach": 3.4, "arc": 0.1, "cd": 0.32, "lock": 0.3, "shake": 0.2, "stop": 0.07, "delay": true, "stamina": 16.0},
 	"gs2": {"clip": "th_c2", "from": 0.08, "to": 0.75, "hit": 0.3, "speed": 1.05, "lunge": 0.6, "poise": 1.2,
 		"dmg": 1.35, "reach": 3.4, "arc": 0.1, "cd": 0.32, "lock": 0.3, "shake": 0.2, "stop": 0.07, "delay": true, "stamina": 16.0},
-	"gs3": {"clip": "th_chop", "from": 0.0, "to": 1.0, "hit": 0.4, "speed": 1.0, "lunge": 0.5, "poise": 1.5, "aoe": 2.2,
+	"gs3": {"clip": "th_chop", "from": 0.0, "to": 1.0, "hit": 0.4, "speed": 1.0, "lunge": 0.5, "poise": 1.5, "aoe": 2.2, "push": 9.0,
 		"dmg": 2.4, "reach": 3.6, "arc": 0.1, "cd": 0.5, "lock": 0.45, "shake": 0.38, "stop": 0.12, "delay": true, "stamina": 24.0},
-	"gs_charged": {"knock": true, "clip": "th_overhead", "from": 0.35, "to": 1.95, "hit": 1.1, "speed": 1.0, "lunge": 0.6, "heavy": true, "aoe": 2.4,
+	"gs_charged": {"knock": true, "clip": "th_overhead", "from": 0.35, "to": 1.95, "hit": 1.1, "speed": 1.0, "lunge": 0.6, "heavy": true, "aoe": 2.4, "push": 12.0, "pop": 3.0,
 		"dmg": 3.4, "reach": 3.8, "cd": 0.6, "lock": 1.0, "shake": 0.45, "stop": 0.14, "delay": true, "stamina": 32.0},
 	# ------------------------------------------------------------ halberd: reach and thrusts
 	"hb1": {"clip": "thrust", "from": 0.25, "to": 0.9, "hit": 0.45, "speed": 1.45, "lunge": 0.8,
@@ -76,9 +76,9 @@ const MOVES := {
 		"dmg": 1.3, "reach": 2.9, "cd": 0.3, "lock": 0.3, "shake": 0.2, "stop": 0.07, "delay": true, "stamina": 16.0},
 	"hm2": {"clip": "th_c3", "from": 0.15, "to": 0.85, "hit": 0.43, "speed": 1.05, "lunge": 0.45, "poise": 1.2,
 		"dmg": 1.3, "reach": 2.9, "cd": 0.3, "lock": 0.3, "shake": 0.2, "stop": 0.07, "delay": true, "stamina": 16.0},
-	"hm3": {"clip": "hammer", "from": 0.75, "to": 1.57, "hit": 1.25, "speed": 1.2, "lunge": 0.5, "poise": 1.8, "aoe": 2.6,
+	"hm3": {"clip": "hammer", "from": 0.75, "to": 1.57, "hit": 1.25, "speed": 1.2, "lunge": 0.5, "poise": 1.8, "aoe": 2.6, "push": 10.0,
 		"dmg": 2.6, "reach": 3.1, "cd": 0.55, "lock": 0.5, "shake": 0.45, "stop": 0.13, "delay": true, "stamina": 26.0},
-	"hm_charged": {"knock": true, "clip": "th_overhead", "from": 0.35, "to": 1.95, "hit": 1.1, "speed": 1.05, "lunge": 0.5, "heavy": true, "poise": 2.0, "aoe": 3.2,
+	"hm_charged": {"knock": true, "clip": "th_overhead", "from": 0.35, "to": 1.95, "hit": 1.1, "speed": 1.05, "lunge": 0.5, "heavy": true, "poise": 2.0, "aoe": 3.2, "push": 14.0, "pop": 4.0,
 		"dmg": 3.4, "reach": 3.2, "cd": 0.6, "lock": 1.1, "shake": 0.5, "stop": 0.15, "delay": true, "stamina": 34.0},
 	# ------------------------------------------------------------ chain-whip: mid range lashes
 	"wh1": {"clip": "slash", "from": 0.12, "to": 0.62, "hit": 0.32, "speed": 1.5, "lunge": 0.2,
@@ -181,7 +181,7 @@ const MOVES := {
 
 	# ============================================================ kicks (round 5: the kick button, arsenal.gd kick_pressed)
 	# every weapon type kicks. "kick": true frees both arms (sol_modular_anim.gd lets the two-handed grip go)
-	# and makes the strike an impact: the kick sound, "push" (m/s of knockback), "reel" (s of stagger on an
+	# and makes the strike an impact: the kick sound, "push" (m/s of knockback; the two-handed finishers carry one too, arsenal.gd _shove), "reel" (s of stagger on an
 	# enemy caught winding up: the guard break; "stagger_all" staggers whatever it hits), "pop" (a small hop)
 	"kick_push": {"clip": "kick_push", "from": 0.22, "to": 1.2, "hit": 0.62, "speed": 1.3, "lunge": 0.55, "kick": true,
 		"push": 13.0, "reel": 1.8, "pop": 2.5, "poise": 3.0,
@@ -196,7 +196,7 @@ const MOVES := {
 		"push": 18.0, "reel": 2.0, "pop": 4.0, "poise": 3.5,
 		"dmg": 1.0, "reach": 2.8, "arc": 0.2, "cd": 0.4, "lock": 0.55, "shake": 0.42, "stop": 0.13, "stamina": 18.0, "title": "FLYING KICK"},
 	# a kick into the blade: the leaping cut down to the street (Weapon_Combo_1's ender, both hands)
-	"kick_slash": {"clip": "kick_slam", "from": 0.0, "to": 1.2, "hit": 0.3, "speed": 1.2, "lunge": 1.4, "poise": 1.8, "aoe": 1.8,
+	"kick_slash": {"clip": "kick_slam", "from": 0.0, "to": 1.2, "hit": 0.3, "speed": 1.2, "lunge": 1.4, "poise": 1.8, "aoe": 1.8, "push": 10.0,
 		"dmg": 2.2, "reach": 3.2, "arc": 0.1, "cd": 0.45, "lock": 0.6, "shake": 0.42, "stop": 0.13, "stamina": 18.0, "title": "KICK, CUT"},
 }
 
