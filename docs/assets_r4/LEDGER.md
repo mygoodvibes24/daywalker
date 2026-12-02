@@ -186,3 +186,28 @@ check that the barks are aggressive without sounding cartoonish. If a single lin
 
 `game/tests/smoke_test.gd` now checks that every Sol line loads an Ogg Vorbis stream between 0.5 and 6 s
 long (24 lines).
+
+# Gear round: outfit, weapon and loot models, Sol's calm idle fidget
+
+Approved by the owner: 58 credits at most. Ten Tripo text-to-3D meshes (`tripo_3d`, textured + PBR, standard,
+face_limit 5000, 5 credits each, each preflighted) and one `3d_rigging` clip on Sol's body (8 credits).
+**Spent: 58.00** (balance 71.24 before, 13.24 after, confirmed with `balance`). No retries.
+
+| # | Piece | Model | Credits | Job id | Result |
+|---|---|---|---|---|---|
+| 1 | Wide-brim hunter's hat | tripo_3d | 5 | 358bd42f-f151-427e-89cd-0d8ba45a3c6a | ok: `hat_wide.scn` |
+| 2 | Undertaker's bowler | tripo_3d | 5 | a3d88d86-d4f2-4e02-8a1c-2f2bc58da5a9 | ok: `hat_bowler.scn` (squashed to 0.78 height in the fit) |
+| 3 | Docker's flat cap | tripo_3d | 5 | a54523a4-c59f-4a27-804c-4c54d4b4c231 | ok: `hat_cap.scn` |
+| 4 | Katana | tripo_3d | 5 | cd5b3cb3-b31c-4eac-8add-864b47e7fedd | ok: `weapon_katana.scn` (short-bladed proportions) |
+| 5 | Greatsword | tripo_3d | 5 | e4da5a48-8a4c-40ac-89ad-0c8aa9a8a11e | ok: `weapon_greatsword.scn` (+ GripL marker) |
+| 6 | Halberd | tripo_3d | 5 | 2f696f8d-fe20-4829-8213-9751c1f0fcb5 | **unusable**: two crossed polearms fused into one mesh. Not retried (the cap). The procedural halberd stays. |
+| 7 | Scythe | tripo_3d | 5 | fbce71d9-6157-4a07-9c8c-5098075807f3 | ok: `weapon_scythe.scn` (+ GripL) |
+| 8 | War hammer | tripo_3d | 5 | e7be2f9c-85f5-403f-9371-cd3934e57c65 | ok: `weapon_hammer.scn` (+ GripL) |
+| 9 | Silver stake (twin daggers, mirrored for the left hand) | tripo_3d | 5 | cd6b2c39-16e7-44a8-8890-fbf752fd4631 | ok: `weapon_daggers.scn` |
+| 10 | Smuggler's loot chest | tripo_3d | 5 | 3e4d1d8e-9ca8-435b-a5a1-c272fabc9942 | ok: `prop_chest.scn`, the lid split off on a hinge |
+| 11 | Sol's calm idle fidget: Idle_3 (library 243, a weight shift, the head still), Sol's body GLB, 1.88 m | 3d_rigging | 8 | 6d3cebd5-e4a3-420e-8b6b-c32c1ef1430f | ok: `sol_mod_anim_idle_fidget.glb`, clip `idle_fidget` in `sol_modular.scn` |
+
+Processing: `game/tools/build_gear_assets.gd` re-orients each mesh (weapons: the principal axis onto +Z with the
+striking end out, the edge onto +Y; hats: the crown's opening at the origin), scales it to size and cuts the
+textures to 512 px JPEG imported Lossy (WebP), about 30-45 KB a map. The GLB sources stay out of the repo. Result
+URLs: `https://d8j0ntlcm91z4.cloudfront.net/user_3M3cbVYOpQkCAbZXwwBloXVahos/hf_<date>_<time>_<job id>.glb`.

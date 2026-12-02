@@ -37,7 +37,9 @@ Negative prompt:
   8 credits each): Cautious_Crouch_Walk_Forward_inplace (library id 616, job b775afe7-e189-41cb-92fc-440fbf727756)
   as the crouch walk (`sol_mod_anim_crouch_walk.glb`) and CrouchLookAroundBow (library id 258, job
   21f86dc5-baf8-46bc-8421-4acc24d8c376) as the crouch idle (`sol_mod_anim_crouch_idle.glb`; its bow arms are
-  replaced at load time, see `scripts/sol_locomotion.gd`).
+  replaced at load time, see `scripts/sol_locomotion.gd`). On 2026-12-02 Idle_3 (library id 243, job
+  6d3cebd5-e4a3-420e-8b6b-c32c1ef1430f, 8 credits) was added as the calm long-idle fidget (`idle_fidget`); the
+  look-around `idle_look` is no longer played (`scripts/sol_neck_limit.gd` limits the neck).
 - **What ships:** `sol_modular.scn` and the four `sol_sword_*.scn` scenes, plus the extracted texture maps
   (`sol_mod_*_Color/NormalGL/ORM_*`; VRAM compressed, 2048 px max for body, head and coat, 1024 px for the hands
   and swords). The runtime loads nothing else: the `.glb` files are build sources and are excluded from exports.
