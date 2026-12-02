@@ -11,7 +11,6 @@ Requests from the owner's playtests that aren't built yet, in the order they'll 
   - The wardrobe menu shows the item you've selected.
   - The idle look-around that twists the neck is replaced.
   - Better captive models and loot pickup visuals.
-- **Belle Rive manor (bayou).** Enterable two-storey plantation house with loot, a guard and a locked room.
 
 ## Next, in this order
 0. **Wardrobe coats (owner, high priority).** The coats on show in the wardrobe, such as the duster, must be the real coat Sol wears, not a stand-in. Make each coat variant a better 3D model that moves like his coat (driven by the coat cloth sim), on Sol and on display.
