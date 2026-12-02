@@ -100,6 +100,7 @@ func _initialize() -> void:
 	ok = await _fall_checks(main) and ok
 	ok = await _special_checks(main) and ok
 	ok = await _undercroft_checks(main) and ok
+	ok = await load("res://tests/manor_checks.gd").new().run(self, main, _check) and ok # Belle Rive (map/manor.gd)
 	ok = await _audio_checks(main) and ok
 	ok = await _asset_r3_checks(main) and ok
 	ok = await _perf_checks(main) and ok
@@ -2278,7 +2279,7 @@ func _micro_checks(m) -> bool:
 	for mp in h.micros:
 		types[mp.type] = mp
 		for poi in h.pois:
-			if poi.type != "undercroft" and mp.distance_to(poi.global_position) < Cfg.MICRO_CLEAR - 0.5:
+			if poi.type not in ["undercroft", "manor"] and mp.distance_to(poi.global_position) < Cfg.MICRO_CLEAR - 0.5:
 				spaced = false
 	ok = _check("micro-POIs fill the roads between the sites (%d, types %s)" % [h.micros.size(), ", ".join(types.keys())], h.micros.size() >= 8 and types.size() == 4) and ok
 	ok = _check("micro-POIs keep clear of the big sites", spaced) and ok
@@ -2418,6 +2419,11 @@ func _hunt_checks() -> bool:
 	for poi in h0.pois:
 		if poi.type == "undercroft":
 			uc_poi = poi
+	var mn_poi = null
+	for poi in h0.pois:
+		if poi.type == "manor":
+			mn_poi = poi
+	ok = _check("the Hunt map shows Belle Rive (a combat site on the plantation house)", mn_poi != null and mn_poi.is_combat() and mn_poi.def.has("color") and mn_poi.distance_to(Vector3(185, 0, -174)) < 0.1) and ok
 	ok = _check("the Hunt map shows the Undercroft Depths (a combat site on the plaza well)", uc_poi != null and uc_poi.is_combat() and not uc_poi.cleared and uc_poi.distance_to(Vector3.ZERO) < 1.0) and ok
 	h0.deploy.finish()
 	p0.hp = 1e9
@@ -2504,7 +2510,7 @@ func _hunt_checks() -> bool:
 	var with_enemies := 0
 	var types := {}
 	for poi in h.pois:
-		if poi.type == "undercroft":
+		if poi.type in ["undercroft", "manor"]:
 			continue # the Undercroft Depths: registered on the plaza well, not a generated site
 		types[poi.type] = true
 		if poi.is_combat() and poi.total_alive() > 0:

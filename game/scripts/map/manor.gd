@@ -1561,7 +1561,7 @@ func _physics_process(delta: float) -> void:
 	var p = main.player
 	# free roam has no director: the house runs its own guard
 	if main.get("hunt") == null and poi != null and is_instance_valid(poi):
-		var budget := maxi(0, 6 - int(main.living_enemies()))
+		var budget := maxi(1, 8 - int(main.living_enemies()))
 		poi.tick(delta, p.global_position, budget)
 	_interact(p)
 
