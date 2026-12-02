@@ -530,7 +530,11 @@ func _coat_checks(main) -> bool:
 	# no long-idle fidget (the look-around after 12 s standing) during these timed windows
 	if p.mod_anim != null:
 		p.mod_anim.still_t = -60.0
-		p.mod_anim.tree.set("parameters/fidget/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT)
+		p.mod_anim.calm_t = -60.0
+		if p.mod_anim.neck != null:
+			p.mod_anim.neck.idle = 0.0
+		if p.mod_anim._has_fidget:
+			p.mod_anim.tree.set("parameters/fidget/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT)
 	# owner bug: walking played a step and then another sound. One clean footstep per foot plant:
 	# each step clip holds one hit, and the steps follow the feet (one per swap of the planted foot).
 	var audio = root.get_node("Audio")
@@ -953,6 +957,22 @@ func _locomotion_checks(main) -> bool:
 		and absf(cw_rate - Loco.clip_rate("crouch_walk", Loco.CROUCH_SPEED)) < 0.01 and ma.crouch_pose.amount < 0.001 \
 		and ma.lib.get_animation("crouch_idle").has_meta("unbowed")) and ok
 	ok = _check("crouched and still: the standing look-around fidget waits (%.1f s)" % ma.still_t, ma.still_t < 0.01 and not ma.fidgeting) and ok
+	# GEAR: the neck. The look-around clip is retired; NeckLimit keeps neck + head inside natural limits
+	# through the crouch idle (the worst retargeted clip) and the calm idle's glances.
+	var nl = ma.neck
+	var neck_ok: bool = nl != null and nl.get_parent() is Skeleton3D
+	var worst_t := 0.0
+	var worst_s := 0.0
+	if nl != null:
+		nl.record = true
+		for k in 90:
+			await physics_frame
+			worst_t = maxf(worst_t, nl.last_max_twist)
+			worst_s = maxf(worst_s, nl.last_max_swing)
+		nl.record = false
+	ok = _check("neck: no look-around fidget clip (%s), NeckLimit on the skeleton, twist %.0f / swing %.0f deg max (limits %.0f / %.0f)" % [ma.FIDGET_CLIP if ma._has_fidget else "none", worst_t, worst_s, rad_to_deg(nl.TWIST_MAX[1]) if nl else 0.0, rad_to_deg(nl.SWING_MAX[1]) if nl else 0.0],
+		neck_ok and not (ma._has_fidget and (ma.bt.get_node("fidget_clip") as AnimationNodeAnimation).animation == "idle_look") \
+		and worst_t <= rad_to_deg(nl.TWIST_MAX[1]) + 0.5 and worst_s <= rad_to_deg(nl.SWING_MAX[1]) + 0.5) and ok
 	var HCfg = load("res://scripts/hunt/hunt_config.gd")
 	var HDir = load("res://scripts/hunt/hunt_director.gd")
 	var hd = HDir.new()

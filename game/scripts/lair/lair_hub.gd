@@ -154,6 +154,19 @@ func _apply_loadout() -> void:
 	player.apply_outfit(Meta.outfit())
 
 
+## The wardrobe's try-on: Sol wears `outfit` in the mirror (the stats are not touched; only wearing
+## it changes them). The panel calls it with the worn outfit again when the player backs out.
+func preview_outfit(outfit: Dictionary) -> void:
+	player.apply_outfit(outfit)
+
+
+## The rack's try-on: the highlighted blade in Sol's scabbard; the carried one comes back on close.
+func preview_blade(item: Dictionary) -> void:
+	if String(player.weapon_item.get("id", "")) == String(item.get("id", "")):
+		return
+	player.set_weapon_visual(item)
+
+
 func _on_changed(what: String) -> void:
 	match what:
 		"blade":
