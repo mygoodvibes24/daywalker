@@ -99,6 +99,7 @@ func _initialize() -> void:
 	ok = await load("res://tests/arsenal_checks.gd").new().run(self, main, _check) and ok # the Arsenal (round 4)
 	ok = await load("res://tests/kick_checks.gd").new().run(self, main, _check) and ok # kicks and two-handed swings (round 5)
 	ok = await load("res://tests/r4_ui_checks.gd").new().run(self, main, _check) and ok # QA round 3 fixes
+	ok = await load("res://tests/vfx_checks.gd").new().run(self, main, _check) and ok # the VFX kit, Blood Tablets and Capsules
 	ok = await _fall_checks(main) and ok
 	ok = await _special_checks(main) and ok
 	ok = await _undercroft_checks(main) and ok

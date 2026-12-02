@@ -146,6 +146,9 @@ func _enemy_key(e: Node) -> String:
 	return "moon_wolf" if e.max_hp >= 150.0 else "werewolf"
 
 
+const TABLET_DROP := 0.12 # chance a kill that dropped nothing else drops a Blood Tablet (1 in 5 a Capsule)
+
+
 func on_enemy_killed(e: Node, drained: bool) -> void:
 	var prog = main.progression
 	var pos: Vector3 = e.global_position
@@ -157,6 +160,8 @@ func on_enemy_killed(e: Node, drained: bool) -> void:
 	if rng.randf() < chance:
 		var inst := ItemDB.random_item(rng, not main.is_day(), main.is_full_moon(), prog.stat("loot_luck"))
 		spawn_item(inst, pos + Vector3(rng.randf_range(-0.6, 0.6), 0, rng.randf_range(-0.6, 0.6)))
+	elif rng.randf() < TABLET_DROP * (1.0 + prog.stat("loot_luck")): # blood on them: a Tablet, now and then a Capsule
+		spawn_item(ItemDB.make("blood_capsule" if rng.randf() < 0.2 else "blood_tablet"), pos + Vector3(rng.randf_range(-0.6, 0.6), 0, rng.randf_range(-0.6, 0.6)))
 	prog.on_kill(e)
 
 

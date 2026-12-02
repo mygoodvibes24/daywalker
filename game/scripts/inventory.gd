@@ -8,6 +8,7 @@ signal equipment_changed # the stat-affecting slots changed (blade / charms)
 signal item_used(inst: Dictionary)
 
 const ItemDB = preload("res://scripts/items/item_db.gd")
+const Vfx = preload("res://scripts/vfx_kit.gd")
 const BAG_SIZE := 24
 const STARTER := "marrow_silver"
 
@@ -16,6 +17,15 @@ var bag: Array = [] # item instances, packed (no holes)
 var weapon: Dictionary = {}
 var charms: Array = [{}, {}, {}]
 var quick: Array = [{}, {}]
+## A Blood Capsule in progress (VFX round): {inst, use, total, over, healed, t, phase "use" | "heal"}.
+## "use" is the hand-to-mouth beat (the capsule is only spent when it is swallowed); "heal" pays
+## `total` out over `over` seconds. A hit in either phase stops it (a hit during "use" keeps the capsule).
+var dose := {}
+var doses_done := 0 # capsules swallowed (smoke test)
+var doses_broken := 0 # capsule uses a hit interrupted (smoke test)
+var _pill_ik: Node # sol_draw_ik.gd on the LEFT arm: the hand-to-mouth gesture
+var _gesture_t := 0.0
+var _gesture_len := 0.0
 
 
 func _init() -> void:
@@ -70,6 +80,21 @@ func add(inst: Dictionary) -> bool:
 	bag.append(inst)
 	changed.emit()
 	return true
+
+
+## A supply from the workbench: onto an empty quick slot if there is one, else stacked / the bag.
+func add_supply(inst: Dictionary) -> bool:
+	for i in quick.size():
+		if not quick[i].is_empty() and quick[i].id == inst.id and quick[i].r == inst.r:
+			quick[i].n += int(inst.n)
+			changed.emit()
+			return true
+	for i in quick.size():
+		if quick[i].is_empty():
+			quick[i] = inst.duplicate()
+			changed.emit()
+			return true
+	return add(inst)
 
 
 ## Equip / assign the bag item at index i. Blades swap with the current blade,
@@ -142,7 +167,9 @@ func unequip(slot_kind: String, idx: int = 0) -> bool:
 
 
 ## Quick-use in the field: 1 / 2 on the keyboard, LB / RB on a controller.
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_tick_dose(delta)
+	_tick_gesture(delta)
 	if main == null or not main.started or main.game_over or main.menu_open():
 		return
 	for i in quick.size():
@@ -199,6 +226,12 @@ func _consume(inst: Dictionary) -> bool:
 				if main.hud != null:
 					main.hud.popup("ALREADY AT FULL BLOOD")
 				return false
+			if d.has("over"): # a Blood Capsule: the gesture first, spent when swallowed (_tick_dose)
+				return _start_dose(inst, d)
+			_gesture(0.32)
+			if d.family == "tablet":
+				Audio.play("pill_pop", -4.0, 0.08) # AUDIO HOOK
+			Vfx.heal_wisp(main, 0.9)
 			p.heal(ItemDB.heal_amount(inst))
 			p.hunger = clampf(p.hunger + d.get("hunger", 0.0), 0.0, 100.0)
 			if main.hud != null:
@@ -211,6 +244,118 @@ func _consume(inst: Dictionary) -> bool:
 	inst.n -= 1
 	item_used.emit(inst)
 	return true
+
+
+# ---------------------------------------------------------------- the Blood Capsule
+func _start_dose(inst: Dictionary, d: Dictionary) -> bool:
+	if not dose.is_empty():
+		if main.hud != null:
+			main.hud.popup("STILL SWALLOWING")
+		return false
+	var p = main.player
+	dose = {"inst": inst, "use": float(d.get("use_time", 0.5)), "total": ItemDB.heal_amount(inst), "over": float(d.over),
+		"hunger": float(d.get("hunger", 0.0)), "healed": 0.0, "t": 0.0, "phase": "use", "hurt0": float(p.since_hurt)}
+	_gesture(float(dose.use) + 0.15)
+	p.attack_cd = maxf(p.attack_cd, float(dose.use)) # both hands busy for the beat
+	Audio.play("pill_pop", -2.0, 0.05) # AUDIO HOOK
+	return true
+
+
+## A hit since the last frame? player.gd's since_hurt only grows, and drops to 0 on a hit that lands.
+func _hit_since(p) -> bool:
+	var h := float(p.since_hurt)
+	var hit := h < float(dose.hurt0) - 0.0001
+	dose.hurt0 = h
+	return hit
+
+
+func _tick_dose(delta: float) -> void:
+	if dose.is_empty() or main == null or main.player == null:
+		return
+	var p = main.player
+	dose.t += delta
+	if p.dead or _hit_since(p):
+		if dose.phase == "use":
+			doses_broken += 1
+			if main.hud != null:
+				main.hud.popup("CAPSULE DROPPED  ·  the hit knocked it from your hand")
+			_gesture_t = 0.0
+		else:
+			doses_broken += 1
+			if main.hud != null:
+				main.hud.popup("THE SERUM IS CUT SHORT  +%d" % roundi(dose.healed))
+		Vfx.heal_stop(main)
+		dose = {}
+		return
+	if dose.phase == "use":
+		if dose.t >= dose.use: # swallowed: spend it, start the slow heal
+			var inst: Dictionary = dose.inst
+			inst.n -= 1
+			if inst.n <= 0:
+				var qi := quick.find(inst)
+				if qi >= 0:
+					quick[qi] = {}
+				else:
+					var bi := bag.find(inst)
+					if bi >= 0:
+						bag.remove_at(bi)
+			item_used.emit(inst)
+			changed.emit()
+			doses_done += 1
+			p.hunger = clampf(p.hunger + float(dose.hunger), 0.0, 100.0)
+			dose.phase = "heal"
+			dose.t = 0.0
+			Vfx.heal_wisp(main, float(dose.over))
+			if main.hud != null:
+				main.hud.popup("BLOOD CAPSULE  +%d over %.1f s" % [roundi(dose.total), float(dose.over)])
+		return
+	var step: float = minf(float(dose.total) / float(dose.over) * delta, float(dose.total) - float(dose.healed))
+	p.heal(step)
+	dose.healed += step
+	if dose.healed >= dose.total - 0.001:
+		dose = {}
+
+
+## The hand-to-mouth gesture: a two-bone IK on Sol's LEFT arm (sol_draw_ik.gd, mirrored) that brings the
+## hand to his mouth and back over `seconds`. Made once per body; nothing runs at weight 0.
+func _gesture(seconds: float) -> void:
+	var p = main.player if main != null else null
+	if p == null or p.get("visual") == null:
+		return
+	if _pill_ik == null or not is_instance_valid(_pill_ik):
+		var sk := (p.visual as Node).find_child("Skeleton3D", true, false) as Skeleton3D
+		if sk == null:
+			return
+		_pill_ik = load("res://scripts/sol_draw_ik.gd").new()
+		_pill_ik.name = "PillIK"
+		_pill_ik.upper_name = "LeftArm"
+		_pill_ik.lower_name = "LeftForeArm"
+		_pill_ik.hand_name = "LeftHand"
+		_pill_ik.pole = Vector3(0.6, -0.55, 0.35) # the elbow out to his left and down
+		sk.add_child(_pill_ik) # last on the skeleton: over the grip IK for the beat
+	_gesture_len = seconds
+	_gesture_t = seconds
+
+
+func _tick_gesture(delta: float) -> void:
+	if _pill_ik == null or not is_instance_valid(_pill_ik):
+		return
+	if _gesture_t <= 0.0:
+		_pill_ik.weight = 0.0
+		return
+	_gesture_t = maxf(_gesture_t - delta, 0.0)
+	var f := 1.0 - _gesture_t / maxf(_gesture_len, 0.01)
+	_pill_ik.weight = clampf(sin(PI * clampf(f * 1.15, 0.0, 1.0)) * 1.25, 0.0, 1.0) # up fast, hold, down
+	var sk: Skeleton3D = _pill_ik.get_skeleton()
+	if sk == null:
+		return
+	var hb := sk.find_bone("Head")
+	if hb < 0:
+		return
+	var head: Transform3D = sk.global_transform * sk.get_bone_global_pose(hb)
+	var p = main.player
+	var fwd: Vector3 = p._forward() if p.has_method("_forward") else Vector3.FORWARD
+	_pill_ik.target = Transform3D(Basis(), head.origin + fwd * 0.12 - Vector3(0, 0.1, 0))
 
 
 ## Remove the bag item at i and return it (the caller drops it in the world).
@@ -246,6 +391,7 @@ func to_dict() -> Dictionary:
 
 func from_dict(d: Dictionary) -> void:
 	reset()
+	dose = {}
 	if d.is_empty():
 		return
 	bag = []

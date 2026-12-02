@@ -402,7 +402,7 @@ func _make_sprite(kind: int) -> Dictionary:
 	add_child(mi)
 	allocs += 2
 	return {"mi": mi, "mat": m, "t": 0.0, "life": 0.0, "s0": Vector3.ONE, "s1": Vector3.ONE, "a0": 1.0, "follow": null,
-		"off": Vector3.ZERO, "hold": false, "spin": 0.0, "basis": Basis(), "vel": Vector3.ZERO, "c": Color.WHITE}
+		"off": Vector3.ZERO, "hold": false, "mode": 0, "thick": 0.12, "spin": 0.0, "basis": Basis(), "vel": Vector3.ZERO, "c": Color.WHITE}
 
 
 func _build_emitters() -> void:
@@ -615,6 +615,8 @@ func _sprite(kind: int, mode: int, xf: Transform3D, c: Color, life: float, s0: V
 	s.off = xf.origin - (follow.global_position if follow != null else Vector3.ZERO)
 	s.spin = 0.0
 	s.hold = false
+	s.mode = mode
+	s.thick = thick
 	s.vel = Vector3.ZERO
 	mi.global_transform = Transform3D(xf.basis.scaled(s0), xf.origin)
 	mi.visible = true
@@ -1141,13 +1143,19 @@ func screen_energy(cam: Camera3D) -> float:
 				continue
 			var xf := mi.global_transform
 			var r := maxf(xf.basis.get_scale().x, maxf(xf.basis.get_scale().y, xf.basis.get_scale().z))
-			if kind == FLAT or kind == FLASH or kind == STREAK:
-				r *= 1.0 # the quad is 2 x 2: radius = scale
 			var c: Color = (s.mat as ShaderMaterial).get_shader_parameter("color")
 			var e := float((s.mat as ShaderMaterial).get_shader_parameter("energy"))
-			var lum := (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) * c.a * minf(e, 1.5)
-			# a ring / arc / pillar lights only a fraction of its bounding disc
-			var fill: float = {FLASH: 0.25, FLAT: 0.18, ARC: 0.2, PILLAR: 0.25, STREAK: 0.2}[kind]
+			# blend_add adds src.rgb * src.a, and the shader folds color.a into both: alpha counts twice
+			var lum := (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) * c.a * c.a * minf(e, 1.5)
+			# the share of its bounding disc a sprite lights (mean of a * a over the disc, per shader mode)
+			var fill := 0.2
+			match int(s.mode):
+				M_GLOW: fill = 0.2
+				M_STAR: fill = 0.12
+				M_RING: fill = minf(2.0 * float(s.thick) + 0.02, 1.0)
+				M_ARC: fill = 0.2
+				M_PILLAR: fill = 0.3
+				M_STREAK: fill = 0.15
 			if cam.is_position_behind(xf.origin):
 				continue
 			var cpos := cam.unproject_position(xf.origin)
