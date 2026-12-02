@@ -362,7 +362,9 @@ func col_ramp(a: Vector3, b: Vector3, w: float) -> void:
 	var x := Vector3.UP.cross(z).normalized()
 	var y := z.cross(x).normalized()
 	var t := 0.3
-	col_box((a + b) * 0.5 - y * (t * 0.5 + 0.02), Vector3(w, t, d.length() + 0.3), Basis(x, y, z))
+	# runs on 0.3 m past the foot (under the floor there) and ends a hair above the landing at the
+	# top (a lip of even 2 cm below it stops the walk up)
+	col_box((a + b) * 0.5 - z * 0.15 - y * (t * 0.5) + Vector3(0, 0.03, 0), Vector3(w, t, d.length() + 0.3), Basis(x, y, z))
 
 
 func cam_box(ctr: Vector3, s: Vector3) -> void:

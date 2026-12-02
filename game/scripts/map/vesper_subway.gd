@@ -318,7 +318,7 @@ func _stair() -> void:
 		var ytop := FLOOR + rise * (s + 1) / n
 		G("concrete", "near").box(Vector3(150, (ytop + FLOOR - 0.3) * 0.5, (z0 + z1) * 0.5), Vector3(STAIR_X1 - STAIR_X0 + 0.3, ytop - FLOOR + 0.3, z1 - z0), conc, 8 | 1 | 2, 1.0)
 		G("metal", "near").box(Vector3(150, ytop + 0.01, z0 + 0.04), Vector3(STAIR_X1 - STAIR_X0, 0.02, 0.06), Color(0.5, 0.45, 0.3), 8)
-	col_ramp(Vector3(150, FLOOR, STAIR_BOT_Z), Vector3(150, TOP_Y, STAIR_TOP_Z), STAIR_X1 - STAIR_X0)
+	col_ramp(Vector3(150, FLOOR, STAIR_BOT_Z), Vector3(150, 0.0, STAIR_TOP_Z), STAIR_X1 - STAIR_X0) # the street walks at 0
 	# tiled side walls from the steps up to the street (or the ceiling) and brass handrails
 	for sx in [-1.0, 1.0]:
 		var x: float = OPENING.position.x if sx < 0 else OPENING.end.x
@@ -515,7 +515,7 @@ func _platform() -> void:
 		if t[0].x < 140.5 and t[0].z < -57.5:
 			_tube(t[0], t[1], t[2])
 	# benches against the wall, graffiti, posters, puddles
-	for bz in [-60.0, -48.0, -28.5]:
+	for bz in [-34.0, -48.0, -28.5]:
 		G("wood").box(Vector3(x1 - 0.5, FLOOR + 0.45, bz), Vector3(0.5, 0.06, 2.0), Color(0.55, 0.45, 0.35), 0)
 		G("metal").box(Vector3(x1 - 0.5, FLOOR + 0.22, bz - 0.8), Vector3(0.4, 0.44, 0.06), Color(0.1, 0.1, 0.1), 0)
 		G("metal").box(Vector3(x1 - 0.5, FLOOR + 0.22, bz + 0.8), Vector3(0.4, 0.44, 0.06), Color(0.1, 0.1, 0.1), 0)

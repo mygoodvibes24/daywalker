@@ -56,15 +56,16 @@ func _budget(p) -> Dictionary:
 	return worst
 
 
-func _kill(sp) -> int:
+func _kill(sp, group := "*") -> int:
 	var n := 0
 	for i in 400:
 		var any := false
 		for m in sp.members:
 			var e = m.e
+			if group != "*" and String(m.spec.get("group", "")) != group:
+				continue
 			if is_instance_valid(e) and not e.dead:
 				any = true
-				e.invuln_t = 0.0 if "invuln_t" in e else 0.0
 				e.take_hit(60.0, Vector3.FORWARD)
 		if not any:
 			break
@@ -186,13 +187,14 @@ func _club(p) -> bool:
 	var arm_b: int = d.bones.LeftArm if not d.is_empty() else -1
 	var q0: Quaternion = d.skel.get_bone_pose_rotation(arm_b) if arm_b >= 0 else Quaternion()
 	var u0: int = d.updates if not d.is_empty() else 0
-	await _frames(20)
+	for i in 20:
+		await tree.process_frame
 	var q1: Quaternion = d.skel.get_bone_pose_rotation(arm_b) if arm_b >= 0 else Quaternion()
 	var u1: int = d.updates if not d.is_empty() else 0
 	var all_upd := 0
 	for x in crowd.dancers:
 		all_upd += x.updates
-	ok = _ok("the crowd dances (%d dancers, one updated %d times in 20 frames: staggered; arm moved %.2f rad; no physics bodies)" % [crowd.dancing_count(), u1 - u0, q0.angle_to(q1)],
+	ok = _ok("the crowd dances (%d dancers, one updated %d times in 20 drawn frames: staggered; arm moved %.2f rad; no physics bodies)" % [crowd.dancing_count(), u1 - u0, q0.angle_to(q1)],
 		not d.is_empty() and u1 - u0 >= 5 and u1 - u0 <= 15 and q0.angle_to(q1) > 0.02 and crowd.find_children("*", "PhysicsBody3D", true, false).is_empty()) and ok
 	# the web tier: fewer dancers, and the budget
 	crowd.set_limit(K.WEB_DANCERS)
@@ -236,7 +238,7 @@ func _club(p) -> bool:
 		if x.state == "gone":
 			gone += 1
 	ok = _ok("...and the dancers run up the stair and out (%d gone after 4 s, music playing %s)" % [gone, C.music.playing], gone >= 8 and not C.music.playing) and ok
-	await _kill(C) # the three on the floor (the den's four wait downstairs)
+	await _kill(C, "floor") # the three on the floor (the den's four wait downstairs)
 	# down the VIP stair to the den
 	await _walk(p, [Vector3(186.0, 0, -27.0), Vector3(193.0, 0, -22.0), Vector3(193.0, 0, -18.0), Vector3(193.0, 0, -13.0), Vector3(190.0, 0, -9.0)])
 	await _frames(5)
