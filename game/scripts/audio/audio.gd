@@ -385,6 +385,8 @@ func _update_context() -> void:
 		set_music(dc, 1.2)
 	elif _calm_t < COMBAT_HOLD:
 		set_music("combat", 1.2)
+	elif club:
+		set_music("", 2.0)
 	else:
 		set_music("explore", 3.0)
 
@@ -571,6 +573,11 @@ func _player_skeleton(p: Node) -> Skeleton3D:
 
 
 ## The crypt: no rain down there, a drone-and-drip bed instead.
+## VELVET UNDER HOOK: Sol is inside Sanguine (map/velvet_club.gd): its own loop plays from the
+## DJ booth, so the street's explore music and the rain stay off (a fight still brings the combat track).
+var club := false
+
+
 func set_crypt(on: bool) -> void:
 	crypt = on
 
@@ -637,7 +644,7 @@ func _ambience(dt: float) -> void:
 		_crypt.play()
 	elif not want_crypt and _crypt.playing:
 		_crypt.stop()
-	var want_rain: bool = unlocked and settings.rain and context != "" and not want_crypt
+	var want_rain: bool = unlocked and settings.rain and context != "" and not want_crypt and not club
 	if want_rain and not _rain.playing:
 		var s = stream(SFX.rain_loop[0])
 		if s is AudioStreamOggVorbis:

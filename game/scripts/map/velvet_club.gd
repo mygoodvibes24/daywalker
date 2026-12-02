@@ -34,7 +34,7 @@ const STAIR_Z0 := -33.4
 const STAIR_Z1 := -30.6
 const STAIR_TOP_X := 167.8
 const STAIR_BOT_X := 175.6
-const STAIR_OPEN := Rect2(167.6, -33.4, 6.0, 2.8)
+const STAIR_OPEN := Rect2(167.8, -33.4, 5.8, 2.8) # its west edge is the top step: the way on
 const HALL := Rect2(175.6, -42.0, 22.4, 22.0)
 const DANCE := Rect2(179.5, -37.0, 11.5, 12.0)
 const VIP_X0 := 191.5
@@ -293,12 +293,10 @@ func _lobby() -> void:
 	add_light(root_near, Vector3(170.0, 3.1, -29.4), Color(1.0, 0.65, 0.4), 1.4, 7.0)
 	# brass rails round the stair opening (the stair side towards the lobby)
 	var o := STAIR_OPEN
-	G("gold", "near").beam(Vector3(o.position.x, y + 1.0, o.end.y + 0.05), Vector3(o.end.x, y + 1.0, o.end.y + 0.05), 0.06, 0.06)
-	G("gold", "near").beam(Vector3(o.position.x - 0.05, y + 1.0, o.position.y), Vector3(o.position.x - 0.05, y + 1.0, o.end.y), 0.06, 0.06)
-	for k in 6:
+	G("gold", "near").beam(Vector3(o.position.x + 1.2, y + 1.0, o.end.y + 0.05), Vector3(o.end.x, y + 1.0, o.end.y + 0.05), 0.06, 0.06)
+	for k in range(1, 6):
 		G("gold", "near").cyl(Vector3(o.position.x + k * 1.2, y, o.end.y + 0.05), 0.025, 0.025, 1.0, 6)
 	col_box(Vector3(o.get_center().x + 0.6, y + 0.55, o.end.y + 0.05), Vector3(o.size.x - 1.2, 1.1, 0.1))
-	col_box(Vector3(o.position.x - 0.05, y + 0.55, o.get_center().y), Vector3(0.1, 1.1, o.size.y))
 	_sign("SANGUINE", Vector3(x1 - 0.06, 2.6, -29.0), Vector3(-1, 0, 0), 0.006, Color(1.0, 0.3, 0.6), root_near)
 
 
@@ -726,8 +724,8 @@ func _people() -> void:
 	crowd.add_figure(Vector3(196.0, FLOOR + 0.6, DJ.z), -PI * 0.5, "dj", rng)
 	crowd.add_figure(Vector3(196.6, DEN_Y + 0.08, -9.5), PI * 0.5, "slump", rng)
 	crowd.add_figure(Vector3(183.0, DEN_Y + 0.45, -0.9), PI, "slump", rng)
-	crowd.exit_path = [Vector3(STAIR_BOT_X + 0.6, FLOOR, -32.0), Vector3(STAIR_BOT_X - 0.2, FLOOR, -32.0), Vector3(STAIR_TOP_X, TOP_Y, -32.0),
-		Vector3(169.0, TOP_Y, -30.0), Vector3(166.5, TOP_Y, -30.0), Vector3(163.0, TOP_Y, -30.0)]
+	crowd.exit_path = [Vector3(STAIR_BOT_X + 0.6, FLOOR, -32.0), Vector3(STAIR_BOT_X - 0.2, FLOOR, -32.0), Vector3(STAIR_TOP_X - 0.3, TOP_Y, -32.0),
+		Vector3(167.0, TOP_Y, -30.2), Vector3(165.5, TOP_Y, -30.0), Vector3(162.5, TOP_Y, -30.0)]
 
 
 const WEB_DANCERS := 14
