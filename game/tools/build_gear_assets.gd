@@ -27,11 +27,10 @@ const PIECES := {
 	"hat_cap": {"file": "hat_cap.glb", "kind": "hat", "size": 0.31, "rot": Vector3(0, 0, 0)},
 	"weapon_katana": {"file": "katana.glb", "kind": "weapon", "size": 1.0, "rot": Vector3.ZERO, "grip": 0.22, "tip": "wide"}, # "wide": the curve sweeps the point off the axis,
 	"weapon_greatsword": {"file": "greatsword.glb", "kind": "weapon", "size": 1.85, "rot": Vector3(0, 0, 0), "grip": 0.14, "grip_l": 0.05, "tip": "thin"},
-	"weapon_halberd": {"file": "halberd.glb", "kind": "weapon", "size": 2.3, "rot": Vector3(0, 0, 0), "grip": 0.44, "grip_l": 0.1, "tip": "wide", "largest": true},
 	"weapon_scythe": {"file": "scythe.glb", "kind": "weapon", "size": 1.95, "rot": Vector3(0, 0, 0), "grip": 0.47, "grip_l": 0.08, "tip": "wide"},
 	"weapon_hammer": {"file": "hammer.glb", "kind": "weapon", "size": 1.1, "rot": Vector3(0, 0, 0), "grip": 0.35, "grip_l": 0.08, "tip": "wide"},
 	"weapon_daggers": {"file": "stake.glb", "kind": "weapon", "size": 0.48, "rot": Vector3(0, 0, 0), "grip": 0.2},
-	"prop_chest": {"file": "chest.glb", "kind": "prop", "size": 0.95, "rot": Vector3(0, 0, 0)},
+	"prop_chest": {"file": "chest.glb", "kind": "prop", "size": 1.0, "rot": Vector3(0, -90, 0), "lid": 0.6},
 }
 
 var src := ""
@@ -324,6 +323,50 @@ func _scene(name: String, cfg: Dictionary, path: String) -> void:
 	out_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if String(cfg.kind) != "prop" else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	root.add_child(out_mi)
 	out_mi.owner = root
+	# a prop with a lid: the triangles above `lid` (fraction of the height) move to a "LidPivot" hinged
+	# along the back top edge (-Z), so the game can swing it open
+	if cfg.has("lid"):
+		var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(v.size()))
+		var bb0 := am.get_aabb()
+		var seam := bb0.position.y + bb0.size.y * float(cfg.lid)
+		var body_i := PackedInt32Array()
+		var lid_i := PackedInt32Array()
+		for t in range(0, idx.size(), 3):
+			var cy := (v[idx[t]].y + v[idx[t + 1]].y + v[idx[t + 2]].y) / 3.0
+			var dst := lid_i if cy > seam else body_i
+			dst.append(idx[t])
+			dst.append(idx[t + 1])
+			dst.append(idx[t + 2])
+		var hinge := Vector3(0, seam, bb0.position.z)
+		var lv := v.duplicate()
+		for i in lv.size():
+			lv[i] -= hinge
+		var parts := [[body_i, v], [lid_i, lv]]
+		var meshes := []
+		for pr in parts:
+			var a2 := arr.duplicate()
+			a2[Mesh.ARRAY_INDEX] = pr[0]
+			a2[Mesh.ARRAY_VERTEX] = pr[1]
+			var m2 := ArrayMesh.new()
+			m2.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a2)
+			var st2 := SurfaceTool.new()
+			st2.create_from(m2, 0)
+			st2.generate_tangents()
+			m2 = st2.commit()
+			m2.surface_set_material(0, mat)
+			meshes.append(m2)
+		out_mi.mesh = meshes[0]
+		var piv := Node3D.new()
+		piv.name = "LidPivot"
+		piv.position = hinge
+		root.add_child(piv)
+		piv.owner = root
+		var lid_mi := MeshInstance3D.new()
+		lid_mi.name = "Lid"
+		lid_mi.mesh = meshes[1]
+		piv.add_child(lid_mi)
+		lid_mi.owner = root
+		print("  lid tris ", lid_i.size() / 3, " body tris ", body_i.size() / 3)
 	for k in marks:
 		var mk := Marker3D.new()
 		mk.name = k

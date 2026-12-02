@@ -81,13 +81,13 @@ func _build_ropes() -> void:
 	ropes.append(_part(self, tail, rope, Transform3D(Basis(Vector3.RIGHT, 1.1), POST + Vector3(0, 0.36, 0.13))))
 	var head := _att("Head")
 	var gag := TorusMesh.new()
-	gag.inner_radius = 0.085
-	gag.outer_radius = 0.105
+	gag.inner_radius = 0.07
+	gag.outer_radius = 0.088
 	gag.rings = 16
 	gag.ring_segments = 6
 	var hb := skel.find_bone("Head")
 	var hi := skel.get_bone_global_rest(hb).affine_inverse()
-	var mouth := skel.get_bone_global_rest(hb).origin + Vector3(0, 0.07, 0.01)
+	var mouth := skel.get_bone_global_rest(hb).origin + Vector3(0, 0.06, 0.03)
 	ropes.append(_part(head, gag, cloth, hi * Transform3D(Basis().scaled(Vector3(1.0, 0.7, 1.12)).rotated(Vector3.RIGHT, -0.12), mouth)))
 
 

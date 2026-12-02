@@ -171,7 +171,6 @@ const RING := Vector3(PI / 2.0, 0, 0) # a cylinder turned onto Z
 const MODELS := {
 	"katana": "res://assets/gear/weapon_katana.scn",
 	"greatsword": "res://assets/gear/weapon_greatsword.scn",
-	"halberd": "res://assets/gear/weapon_halberd.scn",
 	"scythe": "res://assets/gear/weapon_scythe.scn",
 	"hammer": "res://assets/gear/weapon_hammer.scn",
 	"daggers": "res://assets/gear/weapon_daggers.scn",
@@ -196,10 +195,10 @@ static func build_model(fam: String, r: int, left := false) -> Node3D:
 			var base := mi.mesh.surface_get_material(0) as StandardMaterial3D
 			var m := base.duplicate() as StandardMaterial3D
 			if r > ItemDB.COMMON:
-				m.albedo_color = Color.WHITE.lerp(ItemDB.RARITY_COLORS[r], 0.06 + 0.03 * r)
+				m.albedo_color = Color.WHITE.lerp(ItemDB.RARITY_COLORS[r], 0.02 + 0.012 * r)
 			if r >= ItemDB.RARE:
 				m.emission_enabled = true
-				m.emission = ItemDB.RARITY_COLORS[r] * (0.05 if r == ItemDB.RARE else 0.11)
+				m.emission = ItemDB.RARITY_COLORS[r] * (0.025 if r == ItemDB.RARE else 0.05)
 			m.rim_enabled = true # the steel stays readable from the follow camera
 			m.rim = 0.25
 			m.rim_tint = 0.6

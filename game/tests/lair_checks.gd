@@ -131,7 +131,7 @@ func run(t: SceneTree, c: Callable) -> bool:
 	lair.panel._rack_pick("ronin_katana") # bought (50) and carried
 	await _frames(5)
 	var carried: bool = String(p.weapon_item.get("id", "")) == "ronin_katana" and p.sheath != null and p.sheath.mount_name == "hip"
-	ok = _ok("choosing a blade at the rack changes what Sol carries (katana at the hip, %d -> %d Sunmarks)" % [marks0, int(Meta.data.sunmarks)],
+	ok = _ok("choosing a blade at the rack changes what Sol carries (katana at the hip, %d -> %d Sunmarks; carrying %s at %s)" % [marks0, int(Meta.data.sunmarks), p.weapon_item.get("id", ""), p.sheath.mount_name if p.sheath else "-"],
 		carried and Meta.data.start_blade == "ronin_katana" and int(Meta.data.sunmarks) == marks0 - 50 and lair.rooms.rack_root.get_child_count() >= 1) and ok
 	lair.panel._rack_pick("marrow_silver")
 	await _frames(3)

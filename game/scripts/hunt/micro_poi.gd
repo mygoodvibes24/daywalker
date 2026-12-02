@@ -99,14 +99,21 @@ func _ready() -> void:
 	match type:
 		"cache":
 			Dressing.crate(self, Vector3(0.9, 0, -0.5), 0.7, 0.4, false)
-			_p(U.box(Vector3(1.1, 0.6, 0.75)), m.wood_dark, Vector3(0, 0.3, 0))
-			_p(U.box(Vector3(1.14, 0.06, 0.08)), m.iron, Vector3(0, 0.45, 0.36))
-			lid = Node3D.new()
-			lid.name = "Lid"
-			lid.position = Vector3(0, 0.6, -0.375)
-			add_child(lid)
-			U.part(lid, U.box(Vector3(1.12, 0.1, 0.77)), m.wood, Vector3(0, 0.05, 0.375))
-			U.part(lid, U.box(Vector3(0.12, 0.12, 0.08)), m.gold, Vector3(0, 0.0, 0.77))
+			if ResourceLoader.exists(Loot.CHEST):
+				# gear round: the generated chest; its hinged lid is the "lid" (kept out of the merge)
+				var chest := (load(Loot.CHEST) as PackedScene).instantiate() as Node3D
+				chest.name = "Chest"
+				add_child(chest)
+				lid = chest
+			else:
+				_p(U.box(Vector3(1.1, 0.6, 0.75)), m.wood_dark, Vector3(0, 0.3, 0))
+				_p(U.box(Vector3(1.14, 0.06, 0.08)), m.iron, Vector3(0, 0.45, 0.36))
+				lid = Node3D.new()
+				lid.name = "Lid"
+				lid.position = Vector3(0, 0.6, -0.375)
+				add_child(lid)
+				U.part(lid, U.box(Vector3(1.12, 0.1, 0.77)), m.wood, Vector3(0, 0.05, 0.375))
+				U.part(lid, U.box(Vector3(0.12, 0.12, 0.08)), m.gold, Vector3(0, 0.0, 0.77))
 		"captive":
 			# gear round: the textured civilian kneeling at the post, bound and gagged (captive.gd)
 			_p(U.cyl(0.075, 0.095, 2.0), m.wood_dark, Vector3(0, 1.0, -0.32))
@@ -218,5 +225,10 @@ func use() -> bool:
 func _swing(to: float, prop: String) -> void:
 	if lid == null:
 		return
+	var target: Node3D = lid
+	if lid.has_node("LidPivot"): # the chest: its lid opens backwards about the hinge
+		target = lid.get_node("LidPivot")
+		prop = "rotation:x"
+		to = -1.7
 	var tw := create_tween()
-	tw.tween_property(lid, prop, to, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(target, prop, to, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)

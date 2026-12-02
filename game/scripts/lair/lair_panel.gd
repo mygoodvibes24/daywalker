@@ -36,7 +36,8 @@ var stats_head: Label
 ## The row the player has highlighted (focus, mouse hover or the d-pad): the detail pane, the stats and
 ## the mirror's try-on follow it. Worn / carried pieces stay marked in the list ([WORN], gold frame).
 var selected := ""
-var _previewing := false # the mirror shows a piece (or the rack a blade) that is not the one worn
+var _previewing := false
+var _focus_after := "" # the row just bought / worn / carried: focused after the rebuild # the mirror shows a piece (or the rack a blade) that is not the one worn
 
 
 func _init() -> void:
@@ -88,6 +89,9 @@ func rebuild() -> void:
 	var f := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
 	if f != null and f is Button and is_ancestor_of(f):
 		keep_focus = String((f as Button).get_meta("key", ""))
+	if _focus_after != "":
+		keep_focus = _focus_after # what was just chosen, so the try-on shows it, not the old highlight
+		_focus_after = ""
 	for c in get_children():
 		remove_child(c)
 		c.queue_free()
@@ -290,6 +294,8 @@ func _rack_pick(id: String) -> void:
 	elif not Meta.buy_blade(id):
 		return
 	Audio.play("ui_click", -3.0, 0.0)
+	_previewing = false
+	_focus_after = id
 	changed.emit("blade")
 	rebuild()
 
@@ -449,6 +455,8 @@ func _wear(id: String) -> void:
 	elif not Meta.buy_cloth(id):
 		return
 	Audio.play("ui_click", -3.0, 0.0)
+	_previewing = false
+	_focus_after = id
 	changed.emit("outfit")
 	rebuild()
 
