@@ -501,22 +501,22 @@ static func cyl(g, base: Vector3, r0: float, r1: float, h: float, sides := 8, ti
 		g.quad(base + d0 * r0, base + d1 * r0, top + d1 * r1, top + d0 * r1, nm, tint, 8.0)
 	if cap and r1 > 0.001:
 		var up := (ax * Vector3.UP).normalized()
-		var c := g.vert(top, up, tint)
+		var c: int = g.vert(top, up, tint)
 		for s in sides:
 			var a0 := TAU * s / sides
 			var a1 := TAU * (s + 1) / sides
-			var i0 := g.vert(top + ax * Vector3(cos(a0), 0, sin(a0)) * r1, up, tint)
-			var i1 := g.vert(top + ax * Vector3(cos(a1), 0, sin(a1)) * r1, up, tint)
+			var i0: int = g.vert(top + ax * Vector3(cos(a0), 0, sin(a0)) * r1, up, tint)
+			var i1: int = g.vert(top + ax * Vector3(cos(a1), 0, sin(a1)) * r1, up, tint)
 			g.tri_i(c, i0, i1, up)
 
 
 ## A quad with explicit UVs (portraits, book rows): a b c d around it, uv rect (u0, v0)-(u1, v1)
 ## mapped a -> (u0, v1), b -> (u1, v1), c -> (u1, v0), d -> (u0, v0).
 static func uv_quad(g, a: Vector3, b: Vector3, c: Vector3, d: Vector3, nrm: Vector3, uv: Rect2, tint := Color.WHITE) -> void:
-	var i0 := g.vert(a, nrm, tint, Vector2(uv.position.x, uv.end.y))
-	var i1 := g.vert(b, nrm, tint, Vector2(uv.end.x, uv.end.y))
-	var i2 := g.vert(c, nrm, tint, Vector2(uv.end.x, uv.position.y))
-	var i3 := g.vert(d, nrm, tint, Vector2(uv.position.x, uv.position.y))
+	var i0: int = g.vert(a, nrm, tint, Vector2(uv.position.x, uv.end.y))
+	var i1: int = g.vert(b, nrm, tint, Vector2(uv.end.x, uv.end.y))
+	var i2: int = g.vert(c, nrm, tint, Vector2(uv.end.x, uv.position.y))
+	var i3: int = g.vert(d, nrm, tint, Vector2(uv.position.x, uv.position.y))
 	g.tri_i(i0, i1, i2, nrm)
 	g.tri_i(i0, i2, i3, nrm)
 
@@ -563,10 +563,10 @@ static func creak_sound(seed: int) -> AudioStreamWAV:
 			x = 1.0
 			# the period drifts like a board bending under weight
 			nextp = i + period * (1.0 + 0.35 * sin(t * 9.0 + seed) + 0.25 * (_h(i, seed, 7) - 0.5))
-		var y1 := x + 2.0 * q1 * cos(w1) * r1[0] - q1 * q1 * r1[1]
+		var y1: float = x + 2.0 * q1 * cos(w1) * r1[0] - q1 * q1 * r1[1]
 		r1[1] = r1[0]
 		r1[0] = y1
-		var y2 := x + 2.0 * q2 * cos(w2) * r2[0] - q2 * q2 * r2[1]
+		var y2: float = x + 2.0 * q2 * cos(w2) * r2[0] - q2 * q2 * r2[1]
 		r2[1] = r2[0]
 		r2[0] = y2
 		var env := sin(PI * pow(t, 0.7)) * (0.7 + 0.3 * sin(t * 31.0))

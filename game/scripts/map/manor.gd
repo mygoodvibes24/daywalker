@@ -146,6 +146,12 @@ func build() -> void:
 	_build_rooms()
 	_build_candles()
 	_flush()
+	var shape := ConcavePolygonShape3D.new()
+	shape.set_faces(floor_faces)
+	var fcs := CollisionShape3D.new()
+	fcs.name = "Floors"
+	fcs.shape = shape
+	col_body.add_child(fcs)
 	_build_chests()
 	_build_locked_door()
 	_build_atmosphere()
@@ -357,7 +363,10 @@ const STRIPS := [[F0 + 0.97, F0 + 1.07, 0.05, "wood"], [C0 - 0.2, C0, 0.1, "plas
 ## its inner face, plaster reveals out to the facade, no casings round the breach).
 func _wall(axis: String, t0: float, t1: float, c: float, th: float, y0: float, y1: float, holes: Array, sides: Array, ext := false, cased := true) -> void:
 	var pieces := []
-	sub_rects(Rect2(t0, y0 - 0.5, t1 - t0, y1 - y0 + 0.5), holes, pieces)
+	var cut := []
+	for h: Rect2 in holes:
+		cut.append(Rect2(h.position.x, h.position.y - 0.04, h.size.x, h.size.y + 0.04))
+	sub_rects(Rect2(t0, y0 - 0.5, t1 - t0, y1 - y0 + 0.5), cut, pieces)
 	for r: Rect2 in pieces:
 		var ctr := wp(axis, r.get_center().x, r.get_center().y, c)
 		_col_box(ctr, Vector3(r.size.x, r.size.y, th) if axis == "x" else Vector3(th, r.size.y, r.size.x))
@@ -390,7 +399,7 @@ func _wall(axis: String, t0: float, t1: float, c: float, th: float, y0: float, y
 				if h.position.x < t0 - 0.01 or h.end.x > t1 + 0.01:
 					continue
 				var g = G("panel", h.position.y + 0.5)
-				var d := fc + s * 0.05
+				var d: float = fc + s * 0.05
 				Kit.abox(g, wp(axis, h.position.x - 0.13, h.position.y, fc), wp(axis, h.position.x, h.end.y + 0.14, d))
 				Kit.abox(g, wp(axis, h.end.x, h.position.y, fc), wp(axis, h.end.x + 0.13, h.end.y + 0.14, d))
 				Kit.abox(g, wp(axis, h.position.x - 0.13, h.end.y, fc), wp(axis, h.end.x + 0.13, h.end.y + 0.16, d + s * 0.02))
@@ -436,7 +445,20 @@ func _build_shell() -> void:
 
 
 # ---------------------------------------------------------------- floors and ceilings
-func _slab(r: Rect2, top: float, th: float, top_mat: String, bot_mat: String, holes: Array, col := true) -> void:
+## Walkable tops that meet other walkable tops go into one trimesh (floor_faces) so the capsule
+## never snags on a seam between boxes; their boxes sit 3 cm lower, for thickness only.
+var floor_faces := PackedVector3Array()
+
+
+func _floor_quad(r: Rect2, y: float) -> void:
+	var a := Vector3(r.position.x, y, r.position.y)
+	var b := Vector3(r.end.x, y, r.position.y)
+	var c := Vector3(r.end.x, y, r.end.y)
+	var d := Vector3(r.position.x, y, r.end.y)
+	floor_faces.append_array([a, b, c, a, c, d])
+
+
+func _slab(r: Rect2, top: float, th: float, top_mat: String, bot_mat: String, holes: Array, col := true, smooth := false) -> void:
 	var pieces := []
 	sub_rects(r, holes, pieces)
 	for q: Rect2 in pieces:
@@ -449,7 +471,10 @@ func _slab(r: Rect2, top: float, th: float, top_mat: String, bot_mat: String, ho
 		if bot_mat != "":
 			var dn := Vector3(0, -th, 0)
 			G(bot_mat, top - th).quad(a + dn, b + dn, c + dn, d + dn, Vector3.DOWN, Color.WHITE, 1.2)
-		if col:
+		if col and smooth:
+			_floor_quad(q, top)
+			_col_box(Vector3(q.get_center().x, top - 0.03 - th * 0.5, q.get_center().y), Vector3(q.size.x, th, q.size.y))
+		elif col:
 			_col_box(Vector3(q.get_center().x, top - th * 0.5, q.get_center().y), Vector3(q.size.x, th, q.size.y))
 	# hole rims: joists and floorboards snapped off
 	var rng := RandomNumberGenerator.new()
@@ -492,10 +517,13 @@ func _build_floors() -> void:
 	for r: Rect2 in [Rect2(-3.2, ZB, 6.4, ZF - ZB), Rect2(X0, ZB, 3.2, 5.95)]:
 		w.quad(Vector3(r.position.x, WATER, r.position.y), Vector3(r.end.x, WATER, r.position.y), Vector3(r.end.x, WATER, r.end.y), Vector3(r.position.x, WATER, r.end.y), Vector3.UP, Color.WHITE, 0.8)
 	# the upper slabs (their undersides are the ground floor's ceilings)
-	_slab(Rect2(X0, ZB, 3.2, ZF - ZB), F1, F1 - C0, "floor_u", "plaster", [HOLE_FLOOR])
-	_slab(Rect2(3.4, ZB, 3.2, ZF - ZB), F1, F1 - C0, "floor_u", "plaster", [])
-	_slab(Rect2(-3.2, -1.3, 6.4, ZF + 1.3), F1, F1 - C0, "floor_u", "plaster", [])
-	_slab(Rect2(1.4, ZB, 1.8, -1.3 - ZB), F1, F1 - C0, "floor_u", "plaster", [])
+	_slab(Rect2(X0, ZB, 3.2, ZF - ZB), F1, F1 - C0, "floor_u", "plaster", [HOLE_FLOOR], true, true)
+	_slab(Rect2(3.4, ZB, 3.2, ZF - ZB), F1, F1 - C0, "floor_u", "plaster", [], true, true)
+	_slab(Rect2(-3.2, -1.3, 6.4, ZF + 1.3), F1, F1 - C0, "floor_u", "plaster", [], true, true)
+	_slab(Rect2(1.4, ZB, 1.8, -1.3 - ZB), F1, F1 - C0, "floor_u", "plaster", [], true, true)
+	# the doorways' thresholds join the trimesh too (the wall pieces under them sit lower)
+	for d in [Rect2(-3.45, 0.3, 0.3, 2.0), Rect2(3.15, 0.3, 0.3, 2.0), Rect2(3.15, -5.5, 0.3, 2.0), Rect2(-6.0, -2.55, 2.0, 0.3), Rect2(-0.8, 2.75, 1.6, 0.5)]:
+		_floor_quad(d, F1)
 	# the upper ceiling, with the two holes the roof fell through (its top is the attic floor)
 	_slab(ROOMS, C1 + 0.25, 0.25, "panel", "plaster", [HOLE_ROOF_HALL, HOLE_ROOF_BED], false)
 	var pieces := []
@@ -527,9 +555,9 @@ func _build_stairs() -> void:
 		G("panel", y).quad(Vector3(-3.2, yp, z0), Vector3(-1.4, yp, z0), Vector3(-1.4, y - 0.05, z0), Vector3(-3.2, y - 0.05, z0), Vector3(0, 0, 1), Color.WHITE, 4.0)
 	# its open side: a panelled face down to the floor (the flight is solid under it)
 	var g = G("panel", F0)
-	var a := g.vert(Vector3(-1.4, F0, za), Vector3.RIGHT, Color.WHITE)
-	var b := g.vert(Vector3(-1.4, F0, zb), Vector3.RIGHT, Color.WHITE)
-	var c := g.vert(Vector3(-1.4, LAND, zb), Vector3.RIGHT, Color.WHITE)
+	var a: int = g.vert(Vector3(-1.4, F0, za), Vector3.RIGHT, Color.WHITE)
+	var b: int = g.vert(Vector3(-1.4, F0, zb), Vector3.RIGHT, Color.WHITE)
+	var c: int = g.vert(Vector3(-1.4, LAND, zb), Vector3.RIGHT, Color.WHITE)
 	g.tri_i(a, b, c, Vector3.RIGHT)
 	Kit.beam(G("wood", F0 + 2.0), Vector3(-1.38, F0 - 0.1, za + 0.1), Vector3(-1.38, LAND - 0.1, zb), 0.06, 0.28)
 	# the landing (solid), its open face toward the hall
@@ -552,8 +580,9 @@ func _build_stairs() -> void:
 	var u = G("plaster", LAND)
 	u.quad(Vector3(-1.4, LAND - 0.35, z2a), Vector3(-1.4, LAND - 0.35, z2b), Vector3(1.4, F1 - 0.35, z2b), Vector3(1.4, F1 - 0.35, z2a), Vector3(0.52, -0.85, 0).normalized(), Color.WHITE, 1.2)
 	G("panel", LAND).quad(Vector3(-1.4, LAND - 0.35, z2b), Vector3(1.4, F1 - 0.35, z2b), Vector3(1.4, F1, z2b), Vector3(-1.4, LAND, z2b), Vector3(0, 0, 1), Color.WHITE, 2.0)
-	_col_convex([Vector3(-1.45, LAND, z2a), Vector3(-1.45, LAND, z2b), Vector3(1.45, F1, z2a), Vector3(1.45, F1, z2b),
-		Vector3(-1.45, LAND - 0.35, z2a), Vector3(-1.45, LAND - 0.35, z2b), Vector3(1.45, F1 - 0.35, z2a), Vector3(1.45, F1 - 0.35, z2b)])
+	# (the ramp reaches the gallery's height a little early and runs on flat over its edge: no lip)
+	_col_convex([Vector3(-1.5, LAND, z2a), Vector3(-1.5, LAND, z2b), Vector3(1.3, F1, z2a), Vector3(1.3, F1, z2b), Vector3(1.75, F1, z2a), Vector3(1.75, F1, z2b),
+		Vector3(-1.5, LAND - 0.35, z2a), Vector3(-1.5, LAND - 0.35, z2b), Vector3(1.75, F1 - 0.35, z2a), Vector3(1.75, F1 - 0.35, z2b)])
 	# balustrades (rail, balusters with gaps, newels) and their colliders
 	_balustrade(Vector3(-1.42, F0, za), Vector3(-1.42, LAND, zb), true)
 	_balustrade(Vector3(-1.42, LAND, zb), Vector3(-1.42, LAND, z2b), false)
@@ -604,15 +633,16 @@ func _build_exterior() -> void:
 		_cyl_col(Vector3(x, 1.1, 7.25), 0.36, 4.4)
 		if x != 1.35:
 			_cyl_col(Vector3(x, F1, 7.25), 0.33, 1.2)
-	_col_aabb(Vector3(-6.95, 5.48, 3.0), Vector3(6.95, F1, 7.55))
+	_col_aabb(Vector3(-6.95, 5.48, 3.0), Vector3(6.95, F1 - 0.03, 7.55))
+	_floor_quad(Rect2(-6.95, 3.0, 13.9, 4.55), F1)
 	_col_aabb(Vector3(-6.95, F1, 7.15), Vector3(6.95, F1 + 1.05, 7.5))
 	for sx in [-1.0, 1.0]:
 		_col_aabb(Vector3(sx * 6.95 - 0.15, F1, 3.0), Vector3(sx * 6.95 + 0.15, F1 + 1.05, 7.5))
 	# the shell's plinth below the floor (outside the walls), so nothing slips under the house
 	_col_aabb(Vector3(-6.95, y0, -8.65), Vector3(6.95, F0 - 0.5, 3.1))
 	# the breach: a rubble ramp from the lawn up to the dining room's floor
-	_col_convex([Vector3(6.6, F0, -7.0), Vector3(6.6, F0, -5.0), Vector3(9.6, -0.12, -7.3), Vector3(9.6, -0.12, -4.7),
-		Vector3(6.6, y0, -7.0), Vector3(6.6, y0, -5.0), Vector3(9.6, y0, -7.3), Vector3(9.6, y0, -4.7)])
+	_col_convex([Vector3(6.3, F0, -7.0), Vector3(6.3, F0, -5.0), Vector3(7.05, F0, -7.0), Vector3(7.05, F0, -5.0), Vector3(9.8, -0.12, -7.3), Vector3(9.8, -0.12, -4.7),
+		Vector3(6.3, y0, -7.0), Vector3(6.3, y0, -5.0), Vector3(9.8, y0, -7.3), Vector3(9.8, y0, -4.7)])
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 404
 	for k in 26:
@@ -1193,7 +1223,7 @@ func open_chest(ch: Dictionary) -> void:
 	last_loot.clear()
 	if main == null or main.loot == null:
 		return
-	var mult := 1.0 + (main.progression.stat("tithe_mult") if main.progression != null else 0.0)
+	var mult: float = 1.0 + (main.progression.stat("tithe_mult") if main.progression != null else 0.0)
 	main.loot.spawn_motes(pos + Vector3(0, 0.9, 0), int(round(loot.tithe * mult)))
 	var k := 0
 	for inst in loot.items:
@@ -1463,7 +1493,7 @@ func contains(p: Vector3) -> bool:
 
 func _process(delta: float) -> void:
 	_t += delta
-	if _main() == null or main.get("player") == null or not main.player.is_inside_tree():
+	if interior == null or _main() == null or main.get("player") == null or not main.player.is_inside_tree():
 		return
 	var p = main.player
 	var cam: Camera3D = p.camera
@@ -1526,7 +1556,7 @@ func _animate(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if _main() == null or main.get("player") == null:
+	if interior == null or _main() == null or main.get("player") == null:
 		return
 	var p = main.player
 	# free roam has no director: the house runs its own guard
