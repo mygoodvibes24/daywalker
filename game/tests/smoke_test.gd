@@ -131,6 +131,27 @@ func _download_checks() -> bool:
 		if FileAccess.file_exists(d):
 			gone = false
 	ok = _check("the retired Sol body and *_rig.scn fallbacks stay deleted", gone) and ok
+	# owner bug: vertex-compressed skinned meshes render shredded in Godot 4.3 ("distorted, like the
+	# rig is messed up"). Every skinned character mesh must stay uncompressed.
+	var bad: Array = []
+	for scn in ["sol/sol_modular", "vampire/vampire_anim", "werewolf/werewolf_anim", "civilian/civilian_anim",
+			"marcus/marcus_anim", "abomination/abomination_anim", "nia/nia"]:
+		var ps = load("res://assets/characters/%s.scn" % scn)
+		if ps == null:
+			continue
+		var inst: Node = ps.instantiate()
+		for mi in inst.find_children("*", "MeshInstance3D", true, false):
+			var m := (mi as MeshInstance3D).mesh as ArrayMesh
+			if m == null or (mi.skin == null and mi.skeleton.is_empty()):
+				continue
+			if scn == "sol/sol_modular" and mi.name == "Mesh":
+				continue # compressed by Godot's GLB importer itself (renders correctly, verified); only re-saved compression breaks skinning
+			for si in m.get_surface_count():
+				if m.surface_get_format(si) & Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES:
+					bad.append("%s:%s" % [scn, mi.name])
+					break
+		inst.free()
+	ok = _check("no skinned character mesh is vertex-compressed %s" % str(bad), bad.is_empty()) and ok
 	return ok
 
 

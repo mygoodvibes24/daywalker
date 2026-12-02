@@ -35,7 +35,12 @@ func _compress(path: String) -> void:
 		for s in m.get_surface_count():
 			if (m.surface_get_format(s) & Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES) == 0:
 				need = true
-		if not need or m.get_blend_shape_count() > 0:
+		# NEVER skinned meshes: Godot 4.3 renders compressed skinned meshes shredded (owner bug:
+		# Sol and every enemy looked "distorted, like the weights or rig are messed up").
+		var skinned := (mi as MeshInstance3D).skin != null or not (mi as MeshInstance3D).skeleton.is_empty()
+		for s in m.get_surface_count():
+			skinned = skinned or m.surface_get_arrays(s).size() > Mesh.ARRAY_BONES and m.surface_get_arrays(s)[Mesh.ARRAY_BONES] != null
+		if not need or skinned or m.get_blend_shape_count() > 0:
 			done[m] = m
 			continue
 		var out := ArrayMesh.new()
