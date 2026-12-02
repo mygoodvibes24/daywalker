@@ -14,6 +14,7 @@ Requests from the owner's playtests that aren't built yet, in the order they'll 
 - **Belle Rive manor (bayou).** Enterable two-storey plantation house with loot, a guard and a locked room.
 
 ## Next, in this order
+0. **Wardrobe coats (owner, high priority).** The coats on show in the wardrobe, such as the duster, must be the real coat Sol wears, not a stand-in. Make each coat variant a better 3D model that moves like his coat (driven by the coat cloth sim), on Sol and on display.
 1. **Better VFX:** sword clashes, special powers and moves, power-ups, getting hit.
 2. **Blood capsules and blood tablets:** healing items you can carry and use.
 3. **Velvet Mile underground.** Stairs down at the Vesper Line station into an underground subway area. A nightclub in the Velvet Mile you can walk into, with dancers.
@@ -22,6 +23,9 @@ Requests from the owner's playtests that aren't built yet, in the order they'll 
 6. **Vehicles.** The parked car models don't look good yet; they need better models.
 7. **Main menu.** Continue, Load Game and New Game (save slots).
 8. **Begin the Hunt cutscene.** Sol tightens his boots, straightens his jacket, puts on his shades and leaves the bunker, then cut to the spawn area.
+
+## Rules learned
+- Never vertex-compress skinned meshes. It shreds characters in Godot 4.3. `tools/compress_char_meshes.gd` skips them, and the smoke test guards it.
 
 ## After that
 - QA round 4, then critic round 4, then the next fix round. The loop runs until 10/10 or a documented ceiling.
