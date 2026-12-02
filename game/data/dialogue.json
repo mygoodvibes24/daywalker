@@ -44,6 +44,10 @@
   "keeper": {
    "name": "OLD AMOS",
    "color": "#b8a98a"
+  },
+  "watchman": {
+   "name": "LIONEL, NIGHT WATCH",
+   "color": "#9fb8dc"
   }
  },
  "lines": [
@@ -785,6 +789,96 @@
    "audio": "",
    "duration": 6.0,
    "priority": 1,
+   "cooldown": 0
+  },
+  {
+   "id": "watch_hi_1",
+   "speaker": "watchman",
+   "category": "npc",
+   "text": "Door's open. Come in out of the damp, I don't bite. Can't say the same for what's out there.",
+   "audio": "",
+   "duration": 6.66,
+   "priority": 1,
+   "cooldown": 50
+  },
+  {
+   "id": "watch_hi_2",
+   "speaker": "watchman",
+   "category": "npc",
+   "text": "Saw you on camera two. Come on in, the coffee's terrible but it's hot.",
+   "audio": "",
+   "duration": 5.45,
+   "priority": 1,
+   "cooldown": 50
+  },
+  {
+   "id": "watch_1",
+   "speaker": "watchman",
+   "category": "npc",
+   "text": "Easy now. I've seen what you are on those monitors. Long as you're not here for the graves, we're good.",
+   "audio": "",
+   "duration": 7.27,
+   "priority": 2,
+   "cooldown": 0
+  },
+  {
+   "id": "watch_2",
+   "speaker": "watchman",
+   "category": "npc",
+   "text": "Camera four keeps showing the Vasseur vault standing open. I lock it every night. Every night it's open again.",
+   "audio": "",
+   "duration": 7.65,
+   "priority": 2,
+   "cooldown": 0
+  },
+  {
+   "id": "watch_3",
+   "speaker": "watchman",
+   "category": "npc",
+   "text": "Amos digs one fresh every evening. Says it's for whoever needs it before dawn. He hasn't been wrong yet.",
+   "audio": "",
+   "duration": 7.32,
+   "priority": 2,
+   "cooldown": 0
+  },
+  {
+   "id": "watch_4",
+   "speaker": "watchman",
+   "category": "npc",
+   "text": "The crows go quiet right before the pale ones come over the north wall. You hear that silence, you move.",
+   "audio": "",
+   "duration": 7.32,
+   "priority": 2,
+   "cooldown": 0
+  },
+  {
+   "id": "watch_5",
+   "speaker": "watchman",
+   "category": "npc",
+   "text": "That clock tower up in the Quarter stopped at midnight in '89. They say something nests up in the works now. Something keeps a strongbox up top.",
+   "audio": "",
+   "duration": 9.52,
+   "priority": 2,
+   "cooldown": 0
+  },
+  {
+   "id": "watch_6",
+   "speaker": "watchman",
+   "category": "npc",
+   "text": "When the Curfew comes in red from the edges, don't get caught on the wrong side of it. I watched a man try.",
+   "audio": "",
+   "duration": 7.48,
+   "priority": 2,
+   "cooldown": 0
+  },
+  {
+   "id": "watch_gift",
+   "speaker": "watchman",
+   "category": "npc",
+   "text": "Here. Coroner's spares. Keeps a body on its feet till sunrise. Don't tell my supervisor.",
+   "audio": "",
+   "duration": 6.44,
+   "priority": 2,
    "cooldown": 0
   }
  ]
