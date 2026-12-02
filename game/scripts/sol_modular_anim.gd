@@ -28,6 +28,7 @@ const SolStrafe = preload("res://scripts/sol_strafe.gd")
 const SolLoco = preload("res://scripts/sol_locomotion.gd")
 const SolArmPose = preload("res://scripts/sol_arm_pose.gd")
 const SolCrouchPose = preload("res://scripts/sol_crouch_pose.gd")
+const SolNeckLimit = preload("res://scripts/sol_neck_limit.gd")
 
 var tree: AnimationTree
 var bt: AnimationNodeBlendTree
@@ -47,7 +48,16 @@ var _slot := 1
 var _slot_left := [0.0, 0.0] # seconds of the move left in each slot
 var _has_stance := false
 var _has_fidget := false
-const FIDGET_AFTER := 12.0 # seconds standing still (out of combat) before the look-around fidget
+## Gear round (the owner: "that look-around animation when he's idle makes his neck move weird"): the
+## retargeted look-around clip (idle_look) is retired. The long-idle fidget is a calm bought clip
+## ("idle_fidget": a weight shift, no head turn) when installed; the NeckLimit modifier (sol_neck_limit.gd)
+## clamps every clip's neck and head to natural ranges and adds the calm idle (breath, weight shift, a
+## small eased glance) after CALM_AFTER s standing still.
+const FIDGET_CLIP := "idle_fidget"
+const FIDGET_AFTER := 14.0 # seconds standing still (out of combat) before the fidget clip
+const CALM_AFTER := 2.5 # seconds standing still before the procedural calm idle eases in
+var neck: Node # sol_neck_limit.gd
+var calm_t := 0.0
 var still_t := 0.0
 var fidgeting := false
 var arm_pose: Node # sol_arm_pose.gd: the relaxed right arm while sheathed
@@ -122,9 +132,9 @@ func setup(model: Node) -> bool:
 	var prev := "air"
 	# the old look-around idle as a rare fidget after FIDGET_AFTER s standing still (round 2: the calm
 	# Idle_02 breathing stance is the idle now)
-	_has_fidget = lib.has_animation("idle_look")
+	_has_fidget = lib.has_animation(FIDGET_CLIP)
 	if _has_fidget:
-		bt.add_node("fidget_clip", _clip("idle_look"))
+		bt.add_node("fidget_clip", _clip(FIDGET_CLIP))
 		var fo := AnimationNodeOneShot.new()
 		fo.fadein_time = 0.6
 		fo.fadeout_time = 0.7
@@ -190,6 +200,9 @@ func setup(model: Node) -> bool:
 		arm_pose.name = "ArmPose"
 		skel.add_child(arm_pose)
 		skel.move_child(arm_pose, 2) # before DrawIK: the reach starts from the relaxed arm
+		neck = SolNeckLimit.new()
+		neck.name = "NeckLimit"
+		skel.add_child(neck) # last: it limits the final pose
 	tree.set("parameters/life/transition_request", "alive")
 	return true
 
@@ -362,14 +375,18 @@ func update(delta: float, s: Dictionary) -> void:
 	combat = move_toward(combat, want, delta * 3.0)
 	tree.set("parameters/combat/blend_amount", combat)
 	# the long-idle fidget: only standing still, out of combat, no move playing
+	var calm := speed < 0.2 and not in_air and not in_combat and not move_playing() and not dead and not crouching and crouch < 0.01
+	calm_t = calm_t + delta if calm else 0.0
+	if neck != null:
+		neck.dt = delta
+		neck.idle = move_toward(neck.idle, 1.0 if calm_t > CALM_AFTER and not fidgeting else 0.0, delta * (0.6 if calm else 3.0))
 	if _has_fidget:
-		var calm := speed < 0.2 and not in_air and not in_combat and not move_playing() and not dead and not crouching and crouch < 0.01
 		if calm:
 			still_t += delta
 			if still_t >= FIDGET_AFTER:
 				tree.set("parameters/fidget/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
 				fidgeting = true
-				still_t = -lib.get_animation("idle_look").length # the next one waits a full spell again
+				still_t = -lib.get_animation(FIDGET_CLIP).length # the next one waits a full spell again
 		else:
 			still_t = 0.0
 			if fidgeting:

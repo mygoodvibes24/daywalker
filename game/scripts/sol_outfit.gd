@@ -31,6 +31,10 @@ const COAT_LUM := 0.13
 const HAND_LUM := 0.22
 const HEAD_HAT_Y := 1.775 # where a hat band sits on Sol's head, skeleton space at rest (measured in the mirror shots)
 
+## Generated hats by look kind, and their fit: [y offset from HEAD_HAT_Y, z offset, tilt (deg), scale, height scale].
+const HAT_MODELS := {"wide": "res://assets/gear/hat_wide.scn", "bowler": "res://assets/gear/hat_bowler.scn", "cap": "res://assets/gear/hat_cap.scn"}
+const HAT_FIT := {"wide": [-0.03, -0.035, -7.0, 0.92, 0.9], "bowler": [-0.05, -0.03, -4.0, 0.9, 0.78], "cap": [-0.05, -0.015, -9.0, 1.0, 1.0]}
+
 static var _tint_shader: Shader
 static var _body_shader: Shader
 
@@ -373,6 +377,18 @@ static func _hat(skel: Skeleton3D, look: Dictionary) -> void:
 	var hat := Node3D.new()
 	hat.name = "Hat"
 	h.add_child(hat)
+	# gear round: the generated hats (assets/gear, tools/build_gear_assets.gd), origin at the crown's
+	# opening; the procedural ones stay for the rest (and as the fallback)
+	var model_path := String(HAT_MODELS.get(kind, ""))
+	if model_path != "" and ResourceLoader.exists(model_path):
+		var fit: Array = HAT_FIT[kind]
+		hat.transform = Transform3D(inv.basis, inv * Vector3(0.0, HEAD_HAT_Y + float(fit[0]), float(fit[1]))).rotated_local(Vector3.RIGHT, deg_to_rad(float(fit[2])))
+		var mdl := (load(model_path) as PackedScene).instantiate() as Node3D
+		mdl.scale = Vector3(1.0, float(fit[4]), 1.0) * float(fit[3])
+		hat.add_child(mdl)
+		for c in hat.find_children("*", "GeometryInstance3D", true, false):
+			(c as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		return
 	match kind:
 		"wide":
 			hat.transform = Transform3D(inv.basis, inv * Vector3(0.0, HEAD_HAT_Y, -0.04)).rotated_local(Vector3.RIGHT, deg_to_rad(-7.0))

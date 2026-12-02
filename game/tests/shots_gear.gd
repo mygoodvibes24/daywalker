@@ -53,6 +53,10 @@ func _initialize() -> void:
 		await _loot()
 	if "neck" in sets:
 		await _neck()
+	if "captive" in sets:
+		await _captive()
+	if "assets" in sets:
+		await _assets()
 	quit()
 
 
@@ -312,3 +316,62 @@ func _panel() -> void:
 	for k in 10:
 		await physics_frame
 	lair.free()
+
+
+# ---------------------------------------------------------------- the captive (micro-POI)
+func _captive() -> void:
+	sol.visible = false
+	var post := MeshInstance3D.new()
+	post.mesh = load("res://scripts/util.gd").cyl(0.075, 0.095, 2.0)
+	post.position = Vector3(0, 1.0, -0.32)
+	stage.add_child(post)
+	var cap = load("res://scripts/hunt/captive.gd").new()
+	stage.add_child(cap)
+	var dummy := Node3D.new()
+	stage.add_child(dummy)
+	dummy.position = Vector3(3.0, 0, 6.0)
+	cap.player_ref = dummy
+	for k in 20:
+		await process_frame
+	for v in [["front", 0.0, 2.6], ["side", 80.0, 2.6], ["back", 160.0, 2.6], ["q", 35.0, 1.6]]:
+		_look(Vector3(0, 0.55, 0), v[1], v[2], 0.5)
+		await _shot("captive_bound_" + v[0])
+	# the fearful idle over time, and Sol stepping close (the flinch / the look)
+	dummy.position = Vector3(1.2, 0, 2.0)
+	for k in 4:
+		for j in 12:
+			await process_frame
+		_look(Vector3(0, 0.6, 0), 30.0, 2.0, 0.4)
+		await _shot("captive_idle_%d" % k)
+	cap.free_captive(dummy)
+	for k in 6:
+		for j in 18:
+			await process_frame
+		_look(Vector3(0, 0.9, 0.5), 30.0, 4.0, 0.5)
+		await _shot("captive_rescue_%d" % k)
+	cap.free()
+	post.free()
+	dummy.free()
+	sol.visible = true
+
+
+# ---------------------------------------------------------------- the generated pieces, alone
+func _assets() -> void:
+	sol.visible = false
+	var d := DirAccess.open("res://assets/gear/")
+	if d == null:
+		return
+	for f in d.get_files():
+		if not f.ends_with(".scn") or not _wanted(f.get_basename()):
+			continue
+		var n: Node3D = load("res://assets/gear/" + f).instantiate()
+		stage.add_child(n)
+		n.position = Vector3(0, 1.0, 0)
+		var aabb: AABB = (n.get_node("Mesh") as MeshInstance3D).get_aabb()
+		var c: Vector3 = n.position + aabb.get_center()
+		var r := aabb.size.length()
+		for v in [["front", 0.0, 0.0], ["side", 90.0, 0.0], ["top", 20.0, 1.0], ["q", 40.0, 0.4]]:
+			_look(c, v[1], r * 1.3 + 0.2, r * float(v[2]), 40.0)
+			await _shot("asset_%s_%s" % [f.get_basename(), v[0]])
+		n.free()
+	sol.visible = true
