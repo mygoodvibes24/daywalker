@@ -18,6 +18,7 @@ const MAGNET := 6.0
 const MOTE_LIFE := 120.0
 const CACHE_COUNT := 20
 const CACHE_SEED := 6131
+const CHEST := "res://assets/gear/prop_chest.scn"
 ## Chance a kill drops an item, by enemy (night and luck raise it).
 const DROP_CHANCE := {"vampire": 0.12, "civilian": 0.1, "werewolf": 0.25, "moon_wolf": 0.4}
 
@@ -230,6 +231,7 @@ func spawn_item(inst: Dictionary, pos: Vector3) -> Dictionary:
 	var spin := Node3D.new()
 	spin.position.y = 0.75
 	root.add_child(spin)
+	_sparkles(root, ItemDB.RARITY_COLORS[r], 5 + 3 * r)
 	var glow := U.glow(ItemDB.RARITY_COLORS[r], 2.5)
 	var d := ItemDB.get_def(inst.id)
 	match d.kind:
@@ -303,8 +305,68 @@ func pick_up(entry: Dictionary) -> bool:
 	var label := ItemDB.display_name(inst) + ("  x%d" % inst.n if inst.get("n", 1) > 1 else "")
 	main.hud.popup("%s  ·  %s" % [label.to_upper(), ItemDB.RARITY_NAMES[inst.r].to_upper()])
 	Audio.on_loot_picked(int(inst.r)) # AUDIO HOOK
-	_remove_item(entry)
+	_collect(entry)
 	return true
+
+
+## Gear round: the pickup reads. The item flies into Sol's coat and shrinks, the beam collapses and a
+## rarity-coloured ring flashes on the street; the drop is gone from the list at once.
+func _collect(entry: Dictionary) -> void:
+	ground_items.erase(entry)
+	var root: Node3D = entry.node
+	if not is_instance_valid(root):
+		return
+	var spin: Node3D = entry.spin
+	var c: Color = ItemDB.RARITY_COLORS[int(entry.inst.get("r", 0))]
+	var p = main.player if main != null else null
+	var tw := root.create_tween().set_parallel(true)
+	for b in root.get_children():
+		if b is MeshInstance3D: # the beam, its core and the disc
+			tw.tween_property(b, "scale", Vector3(0.05, b.scale.y * 0.1, 0.05), 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	if is_instance_valid(spin) and p != null:
+		var to: Vector3 = root.to_local(p.global_position + Vector3(0, 1.1, 0))
+		tw.tween_property(spin, "position", to, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_property(spin, "scale", Vector3.ONE * 0.15, 0.28)
+	var ring := MeshInstance3D.new()
+	var t := TorusMesh.new()
+	t.inner_radius = 0.4
+	t.outer_radius = 0.48
+	t.rings = 20
+	t.ring_segments = 4
+	ring.mesh = t
+	ring.material_override = beam_mat(c, 1.2)
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.position.y = 0.08
+	root.add_child(ring)
+	tw.tween_property(ring, "scale", Vector3(2.4, 1.0, 2.4), 0.4).set_ease(Tween.EASE_OUT)
+	tw.chain().tween_callback(root.queue_free)
+
+
+## Sparks drifting up the beam (CPU particles: a handful, unshaded additive, no lights).
+func _sparkles(parent: Node3D, c: Color, n: int) -> void:
+	var sp := CPUParticles3D.new()
+	sp.amount = n
+	sp.lifetime = 1.8
+	sp.mesh = _mote_mesh
+	sp.material_override = beam_mat(c.lightened(0.3), 1.5)
+	sp.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	sp.emission_sphere_radius = 0.28
+	sp.direction = Vector3.UP
+	sp.spread = 12.0
+	sp.gravity = Vector3(0, 0.35, 0)
+	sp.initial_velocity_min = 0.35
+	sp.initial_velocity_max = 0.8
+	sp.scale_amount_min = 0.12
+	sp.scale_amount_max = 0.28
+	var curve := Curve.new()
+	curve.add_point(Vector2(0, 0))
+	curve.add_point(Vector2(0.2, 1))
+	curve.add_point(Vector2(1, 0))
+	sp.scale_amount_curve = curve
+	sp.position.y = 0.3
+	sp.visibility_range_end = 45.0
+	sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(sp)
 
 
 # ---------------------------------------------------------------- caches
@@ -361,6 +423,12 @@ func _build_caches() -> void:
 			U.part(lid, U.box(Vector3(0.7, 0.08, 1.95)), _wood_dark, Vector3(-0.31, 0, 0))
 			U.part(lid, U.box(Vector3(0.08, 0.02, 0.9)), _silver, Vector3(-0.31, 0.05, 0.25))
 			U.part(lid, U.box(Vector3(0.42, 0.02, 0.08)), _silver, Vector3(-0.31, 0.05, 0.45))
+		elif ResourceLoader.exists(CHEST):
+			# gear round: the generated smuggler's chest (assets/gear/prop_chest.scn), its lid hinged at the back
+			var chest := (load(CHEST) as PackedScene).instantiate() as Node3D
+			root.add_child(chest)
+			lid.free()
+			lid = chest.get_node("LidPivot")
 		else:
 			U.part(root, U.box(Vector3(0.9, 0.7, 0.9)), _wood, Vector3(0, 0.35, 0))
 			for y in [0.12, 0.58]:
@@ -403,7 +471,7 @@ func open_cache(c: Dictionary) -> void:
 	c.opened = true
 	c.glow.visible = false
 	var tw := create_tween()
-	tw.tween_property(c.lid, "rotation:z", -1.9, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(c.lid, _lid_axis(c), -1.9 if _lid_axis(c) == "rotation:z" else -1.7, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	var prog = main.progression
 	var luck: float = prog.stat("loot_luck") + 0.25
 	var night: bool = not main.is_day()
@@ -415,6 +483,11 @@ func open_cache(c: Dictionary) -> void:
 	main.hud.popup("THE " + ("COFFIN" if c.coffin else "CRATE") + " GIVES UP ITS SECRETS")
 	Audio.play("loot_pickup", 0.0, 0.0) # AUDIO HOOK
 	roll_clothing("cache")
+
+
+## The chest's lid hinges on X at its back edge; the coffin's and the old crate's on Z.
+static func _lid_axis(c: Dictionary) -> String:
+	return "rotation:x" if String(c.lid.name) == "LidPivot" else "rotation:z"
 
 
 ## WARDROBE: maybe find a rare piece of clothing (wardrobe_data.gd "drop" items not owned yet).
@@ -445,7 +518,7 @@ func roll_clothing(source: String, force := false) -> String:
 func respawn_caches() -> void:
 	for c in caches:
 		c.opened = false
-		c.lid.rotation.z = 0.0
+		c.lid.rotation = Vector3.ZERO
 		c.glow.visible = true
 
 
