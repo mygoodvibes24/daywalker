@@ -98,6 +98,7 @@ var poi: Node3D
 var inside := false # Sol is inside the shell
 var cam_inside := false
 var _flag_done := false
+var _rain_hidden := false
 var _t := 0.0
 var _sun_done := false
 var _rng := RandomNumberGenerator.new()
@@ -696,7 +697,7 @@ func _build_windows() -> void:
 		Kit.obox(sh, Transform3D(Basis(Vector3.UP, a) * Basis(side, Vector3.UP, n), hinge + (Basis(Vector3.UP, a) * -side) * 0.0 + n * 0.25 * sin(a) - side * 0.28 * cos(a)), Vector3(0.55, y1 - y0, 0.04))
 
 
-func _lantern(p: Vector3, band := "") -> void:
+func _lantern(p: Vector3, band := "", halo := true) -> void:
 	var gi = G("iron", p.y, band)
 	Kit.abox(gi, p + Vector3(-0.13, 0, -0.13), p + Vector3(0.13, 0.04, 0.13))
 	for s in [Vector3(-0.11, 0, -0.11), Vector3(0.11, 0, -0.11), Vector3(0.11, 0, 0.11), Vector3(-0.11, 0, 0.11)]:
@@ -704,7 +705,8 @@ func _lantern(p: Vector3, band := "") -> void:
 	Kit.cyl(gi, p + Vector3(0, 0.36, 0), 0.16, 0.02, 0.14, 4)
 	Kit.beam(gi, p + Vector3(0, 0.5, 0), p + Vector3(0, 0.62, 0), 0.02, 0.02)
 	Kit.abox(G("lamp", p.y, band), p + Vector3(-0.07, 0.06, -0.07), p + Vector3(0.07, 0.3, 0.07))
-	halo_xfs.append(Transform3D(Basis().scaled(Vector3.ONE * 1.3), p + Vector3(0, 0.2, 0)))
+	if halo:
+		halo_xfs.append(Transform3D(Basis().scaled(Vector3.ONE * 1.3), p + Vector3(0, 0.2, 0)))
 
 
 ## A gilt-framed portrait on a wall face (k: which of the four), size w x h, tilted by `lean`.
@@ -768,7 +770,7 @@ func _hall() -> void:
 	Kit.abox(g, Vector3(2.1, y, 2.38), Vector3(2.7, y + 2.25, 2.85))
 	Kit.abox(G("brass", y), Vector3(2.25, y + 1.55, 2.36), Vector3(2.55, y + 1.85, 2.38))
 	_col_aabb(Vector3(2.1, y, 2.38), Vector3(2.7, y + 2.25, 2.85))
-	_lantern(Vector3(1.3, y + 0.02, 2.2))
+	_lantern(Vector3(1.3, y + 0.02, 2.2), "", false)
 	Kit.abox(G("velvet", y), Vector3(-0.8, y + 0.005, -6.2), Vector3(0.8, y + 0.02, 2.4), Color(0.6, 0.5, 0.5), 8)
 	# the hall chandelier, high in the stairwell, hanging crooked in the moon shaft
 	_chandelier(Transform3D(Basis(Vector3.FORWARD, 0.12), Vector3(-0.1, C1 - 2.6, -4.2)), 0.7)
@@ -935,7 +937,7 @@ func _upstairs() -> void:
 	Kit.abox(G("panel", y), Vector3(6.0, y, -5.3), Vector3(6.6, y + 0.4, -3.7))
 	_col_aabb(Vector3(6.0, y, -5.3), Vector3(6.6, y + 0.4, -3.7))
 	# a word written on the wall in old blood above the shrine
-	Kit.abox(G("ember", y), Vector3(6.58, y + 2.5, -5.4), Vector3(6.59, y + 2.56, -3.6), Color(0.3, 0.02, 0.02), 0)
+	Kit.abox(G("velvet", y), Vector3(6.58, y + 2.5, -5.4), Vector3(6.59, y + 2.56, -3.6), Color(0.3, 0.02, 0.02), 0)
 
 
 # ---------------------------------------------------------------- candles
@@ -1521,6 +1523,15 @@ func _process(delta: float) -> void:
 			Terrain.manor_y = pp.y
 	elif Terrain.manor_rect.has_area():
 		Terrain.manor_rect = Rect2()
+	# no rain indoors (atmosphere.gd's rain follows the camera)
+	var rain = main.atmo.get("rain") if main.get("atmo") != null else null
+	if rain is Node3D:
+		if cam_inside and (rain as Node3D).visible:
+			(rain as Node3D).visible = false
+			_rain_hidden = true
+		elif not cam_inside and _rain_hidden:
+			(rain as Node3D).visible = true
+			_rain_hidden = false
 	if "arm_cap" in p:
 		p.arm_cap = 3.0 if inside else 0.0
 	if near:

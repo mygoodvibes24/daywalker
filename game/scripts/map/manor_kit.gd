@@ -24,7 +24,7 @@ uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D rough_tex : hint_default_white, filter_linear_mipmap, repeat_enable;
 uniform sampler2D paper_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform float paper = 0.0;
-uniform float paper_scale = 0.55;
+uniform float paper_scale = 1.1;
 uniform vec4 tint : source_color = vec4(1.0);
 uniform float uv_scale = 0.5;
 uniform float baked = 1.0;
@@ -113,12 +113,34 @@ void fragment() {
 }
 """
 
+## The black water in the hall: unshaded (no sky in it, it is indoors), the baked candle and moon
+## pools mirrored in it, broken by slow ripples and brighter at grazing angles.
+const WATER_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_mix, cull_back;
+varying vec3 wp;
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vn(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y);
+}
+void fragment() {
+	float t = TIME * 0.3;
+	float n1 = vn(wp.xz * 1.1 + vec2(t, t * 0.6));
+	float n2 = vn(wp.xz * 2.6 - vec2(t * 0.8, t * 1.3));
+	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	float streak = 0.3 + 0.9 * smoothstep(0.4, 0.85, n1 * 0.6 + n2 * 0.6);
+	ALBEDO = vec3(0.006, 0.007, 0.008) + COLOR.rgb * (0.12 + 0.6 * fres) * streak;
+}
+"""
+
 ## Ground mist over the flooded hall: drifting value noise, faded at the card's edges.
 const MIST_SHADER := """
 shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
-uniform vec4 tint : source_color = vec4(0.42, 0.46, 0.5, 1.0);
-uniform float strength = 0.38;
+uniform vec4 tint : source_color = vec4(0.1, 0.115, 0.13, 1.0);
+uniform float strength = 0.22;
 varying vec3 wp;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -417,7 +439,7 @@ static func make_mats(house_y: float) -> Dictionary:
 	bk.set_shader_parameter("albedo_tex", books())
 	bk.set_shader_parameter("explicit_uv", 1.0)
 	M["books"] = bk
-	var water := shader_mat(UC.WATER_SHADER)
+	var water := shader_mat(WATER_SHADER)
 	M["water"] = water
 	var win := shader_mat(WINDOW_SHADER)
 	win.set_shader_parameter("tex", window_glass())
