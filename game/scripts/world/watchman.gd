@@ -48,7 +48,7 @@ func _ready() -> void:
 				model.scale = Vector3.ONE * (1.8 / h)
 			# the uniform: a navy wash over the civilian's clothes (a translucent overlay, lit)
 			var tint := StandardMaterial3D.new()
-			tint.albedo_color = Color(NAVY.r, NAVY.g, NAVY.b, 0.55)
+			tint.albedo_color = Color(NAVY.r, NAVY.g, NAVY.b, 0.78)
 			tint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			tint.roughness = 0.8
 			body.material_overlay = tint

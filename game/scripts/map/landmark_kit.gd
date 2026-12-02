@@ -180,16 +180,26 @@ static func find_main(n: Node) -> Node:
 	return m
 
 
-## Tighter camera arm while Sol is inside (state: a Dictionary the landmark keeps).
-static func indoor_arm(state: Dictionary, p, inside: bool) -> void:
+## Tighter camera arm while Sol is inside, and no rain falling through the ceiling (state: a
+## Dictionary the landmark keeps).
+static func indoor_arm(state: Dictionary, m, inside: bool) -> void:
 	if inside == bool(state.get("inside", false)):
 		return
 	state.inside = inside
+	var p = m.player
+	var atmo = m.get("atmo")
+	var rain = atmo.get("rain") if atmo != null else null
 	if inside:
 		state.arm0 = p.cam_arm
 		p.cam_arm = INDOOR_ARM
-	elif is_equal_approx(p.cam_arm, INDOOR_ARM):
-		p.cam_arm = float(state.get("arm0", 4.8))
+		if rain != null:
+			state.rain = rain.visible
+			rain.visible = false
+	else:
+		if is_equal_approx(p.cam_arm, INDOOR_ARM):
+			p.cam_arm = float(state.get("arm0", 4.8))
+		if rain != null and state.has("rain"):
+			rain.visible = bool(state.rain)
 
 
 ## ?name in the web build, --name on the command line.

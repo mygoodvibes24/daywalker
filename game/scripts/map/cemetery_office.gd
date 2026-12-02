@@ -243,7 +243,7 @@ static func _furniture(c, b: StaticBody3D, node: Node3D) -> void:
 	for z in [102.6, 104.2]:
 		c.box(metal, Vector3(ex - 0.12, 1.33, z), Vector3(0.24, 0.2, 0.03), dark)
 	# CRT monitors (bodies here; the screens are one shader mesh)
-	var screens := c.new_batch()
+	var screens = c.new_batch()
 	var mons := [[Vector3(ex - 0.5, 0.78, 102.72), 0.42], [Vector3(ex - 0.5, 0.78, 103.4), 0.46], [Vector3(ex - 0.5, 0.78, 104.08), 0.42],
 		[Vector3(ex - 0.22, 1.47, 103.0), 0.34], [Vector3(ex - 0.22, 1.47, 103.8), 0.34]]
 	for i in mons.size():
@@ -326,7 +326,7 @@ static func _furniture(c, b: StaticBody3D, node: Node3D) -> void:
 	var hp := Vector3(7.05, 0, Z1 - T - 0.2)
 	c.box(paint, hp + Vector3(0, 0.3, 0), Vector3(0.52, 0.58, 0.22), Color(0.72, 0.68, 0.58))
 	c.box(paint, hp + Vector3(0, 0.3, -0.112), Vector3(0.44, 0.42, 0.004), Color(0.05, 0.04, 0.04))
-	var coils := c.new_batch()
+	var coils = c.new_batch()
 	for k in 3:
 		c.box(metal, hp + Vector3(0, 0.17 + k * 0.13, -0.118), Vector3(0.42, 0.015, 0.01), Color(0.3, 0.3, 0.3))
 		coils.quad(hp + Vector3(-0.19, 0.155 + k * 0.13, -0.117), hp + Vector3(-0.19, 0.205 + k * 0.13, -0.117), hp + Vector3(0.19, 0.205 + k * 0.13, -0.117), hp + Vector3(0.19, 0.155 + k * 0.13, -0.117), Vector3(0, 0, -1), Color.WHITE)
@@ -336,7 +336,7 @@ static func _furniture(c, b: StaticBody3D, node: Node3D) -> void:
 	node._mesh("HeaterCoils", coils, hot)
 	Kit.col_box(b, hp + Vector3(0, 0.3, 0), Vector3(0.52, 0.6, 0.24))
 	# glass in both windows (one translucent mesh)
-	var glass := c.new_batch()
+	var glass = c.new_batch()
 	var gy0 := 1.0
 	glass.quad(Vector3(X0 + 0.12, gy0, 105.2), Vector3(X0 + 0.12, 2.1, 105.2), Vector3(X0 + 0.12, 2.1, 103.7), Vector3(X0 + 0.12, gy0, 103.7), Vector3(-1, 0, 0), Color.WHITE)
 	glass.quad(Vector3(8.3, 0.95, Z1 - 0.12), Vector3(8.3, 2.1, Z1 - 0.12), Vector3(10.4, 2.1, Z1 - 0.12), Vector3(10.4, 0.95, Z1 - 0.12), Vector3(0, 0, 1), Color.WHITE)
@@ -402,7 +402,7 @@ func _process(delta: float) -> void:
 	var p = main.player
 	if poi == null and main.get("hunt") != null and main.hunt.get("poi_root") != null:
 		_register_poi()
-	Kit.indoor_arm(_arm, p, contains(p.global_position))
+	Kit.indoor_arm(_arm, main, contains(p.global_position))
 	if not _flag_done and Kit.can_drop(main):
 		_flag_done = true
 		if Kit.wanted_flag(main, "office"):
