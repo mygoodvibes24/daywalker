@@ -545,6 +545,7 @@ func _coat_checks(main) -> bool:
 	var steps0: int = audio.steps_played
 	var swaps := 0
 	var lead := 0
+	p.cam_yaw = 0.0 # earlier checks turn the camera; facing the default way, "forward" from here is open ground
 	_pad_axis(JOY_AXIS_LEFT_Y, -1.0)
 	for i in 30: await physics_frame # get up to speed
 	steps0 = audio.steps_played
@@ -565,6 +566,8 @@ func _coat_checks(main) -> bool:
 	for i in 60: await physics_frame
 	idle_steps = audio.steps_played - idle_steps
 	audio.unlocked = was_unl
+	p.global_position = Vector3(10.0, 0.1, 10.0) # back to the open spot for the coat checks
+	p.velocity = Vector3.ZERO
 	ok = _check("one footstep per foot plant (%d steps for %d plants in 2.5 s at %.1f m/s, single-hit clips %s, %d standing%s)" % [steps, swaps, top_spd, clip_ok, idle_steps, ", dead" if p.dead else ""],
 		clip_ok and swaps >= 3 and absi(steps - swaps) <= 1 and idle_steps == 0) and ok
 	for i in 300: await physics_frame # let the coat settle from the teleport before taking the baseline
