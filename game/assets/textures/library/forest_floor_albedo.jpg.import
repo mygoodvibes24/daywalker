@@ -17,7 +17,7 @@ dest_files=["res://.godot/imported/forest_floor_albedo.jpg-7e477e6d6f99b93871fec
 
 compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.75
+compress/lossy_quality=0.7
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0

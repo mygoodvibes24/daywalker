@@ -21,6 +21,8 @@ var cam_to := Vector3.ZERO
 var dressing := {}
 var slammed := false
 var tw: Tween
+var _last_pos := Vector3.ZERO
+var _ground_y := 0.0
 
 
 ## Build the dressing for every deployment point (they're part of the city in any Hunt).
@@ -119,6 +121,9 @@ func play(p: Dictionary, dressings: Dictionary) -> void:
 	cam.global_position = cam_from
 	playing = true
 	t = 0.0
+	_last_pos = pl.global_position
+	_ground_y = float(pos.y)
+	_animate(0.0)
 	if main.hud != null:
 		main.hud.announce("THE HUNT BEGINS\n" + p.name)
 
@@ -136,10 +141,50 @@ func _slam(power: float) -> void:
 		main.set_slowmo(0.35, 0.35)
 
 
+## QA3 #2: the player's physics step (which feeds his clips) is off for the Descent, so he slid
+## along in the bind pose. Feed the animation here instead: a walk or run out of the trees and up
+## the stairs or ladder, standing on the skiff, the jump / fall clip while airborne.
+func _animate(delta: float) -> void:
+	var pl = main.player
+	var ma = pl.get("mod_anim")
+	if ma == null or ma.tree == null:
+		return
+	if not ma.tree.active:
+		ma.tree.active = true
+	# tick the clips from here (manual mode) so nothing that waits on the player's physics step can
+	# leave the skeleton at rest; finish() hands the tree back to its physics callback
+	ma.tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	var p: Vector3 = pl.global_position
+	var v := (p - _last_pos) / maxf(delta, 0.0001) if delta > 0.0 else Vector3.ZERO
+	_last_pos = p
+	var hs := Vector2(v.x, v.z).length()
+	var type := String(point.get("type", ""))
+	var airborne := false
+	match type:
+		"manhole", "rooftop":
+			airborne = p.y > _ground_y + 0.45 # bursting up / dropping off the roof: the jump clip
+		"boat":
+			airborne = p.y > _ground_y + 0.7 # the hop off the skiff onto the boards
+			if t < 2.0:
+				hs = 0.0 # carried by the skiff: he stands, he doesn't run on the water
+	var sh = pl.get("sheath")
+	ma.armed = sh == null or sh.drawn
+	ma.relaxed = sh != null and not sh.drawn
+	ma.in_combat = false
+	ma.crouching = false
+	ma.update(delta, {"speed": minf(hs, 7.5), "on_floor": not airborne})
+	anim_ticks += 1
+	ma.tree.advance(delta) # delta 0 on the first frame: pose it now, never the rest pose
+
+
+var anim_ticks := 0 # smoke test: the Descent drives Sol's clips
+
+
 func _process(delta: float) -> void:
 	if not playing:
 		return
 	t += delta
+	_animate(delta)
 	var k := clampf(t / dur, 0.0, 1.0)
 	var e := k * k * (3.0 - 2.0 * k)
 	cam.global_position = cam_from.lerp(cam_to, e)
@@ -160,6 +205,9 @@ func finish() -> void:
 	var pl = main.player
 	pl.global_position = Vector3(pl.global_position.x, float(point.get("pos", Vector3.ZERO).y) + 0.15, pl.global_position.z) # TERRAIN HOOK: the point's ground
 	pl.set_physics_process(true)
+	var ma = pl.get("mod_anim")
+	if ma != null and ma.tree != null:
+		ma.tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_PHYSICS
 	if point.has("look"): # QA2 #15: face the open street, not the wall the dressing opens onto
 		var lk: Vector3 = point.look
 		pl.facing = atan2(lk.x, lk.z)

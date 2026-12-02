@@ -20,7 +20,7 @@ dest_files=["res://.godot/imported/gazebo_2.jpg-745aaa02256dcccb6436178dc153fcb7
 
 compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.9
+compress/lossy_quality=0.8
 compress/hdr_compression=1
 compress/normal_map=1
 compress/channel_pack=0

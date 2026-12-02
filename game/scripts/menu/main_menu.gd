@@ -69,13 +69,13 @@ static func _flag_wanted(flag: String) -> bool:
 
 
 static func _autohunt_wanted() -> bool:
-	if "--autohunt" in OS.get_cmdline_user_args():
+	if "--autohunt" in OS.get_cmdline_user_args() or "--undercroft" in OS.get_cmdline_user_args():
 		return true
 	if not OS.has_feature("web"):
 		return false
 	var q := str(JavaScriptBridge.eval("window.location.search", true)).trim_prefix("?")
 	for part in q.split("&", false):
-		if part.split("=")[0] in ["autohunt", "bench"]: # PERF: ?bench runs the benchmark Hunt
+		if part.split("=")[0] in ["autohunt", "bench", "undercroft"]: # PERF: ?bench runs the benchmark Hunt; ?undercroft implies a Hunt (QA3 #11)
 			return true
 	return false
 

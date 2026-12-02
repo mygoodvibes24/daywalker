@@ -17,7 +17,7 @@ dest_files=["res://.godot/imported/mossy_rock_normal.jpg-71c0b738a25159480a89afe
 
 compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.9
+compress/lossy_quality=0.72
 compress/hdr_compression=1
 compress/normal_map=1
 compress/channel_pack=0

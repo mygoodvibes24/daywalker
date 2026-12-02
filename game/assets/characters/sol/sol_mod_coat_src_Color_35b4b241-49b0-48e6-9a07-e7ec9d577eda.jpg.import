@@ -17,7 +17,7 @@ dest_files=["res://.godot/imported/sol_mod_coat_src_Color_35b4b241-49b0-48e6-9a0
 
 compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.85
+compress/lossy_quality=0.75
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0

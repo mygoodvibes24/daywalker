@@ -30,6 +30,7 @@ func _ready() -> void:
 	var panel := S.panel(26)
 	panel.custom_minimum_size = Vector2(560, 0)
 	center.add_child(panel)
+	preload("res://scripts/ui/fit_view.gd").attach(panel) # QA3 #1: fit any viewport (phones)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
 	panel.add_child(v)
@@ -81,7 +82,7 @@ func close() -> void:
 		return
 	visible = false
 	get_tree().paused = false
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	preload("res://scripts/ui/ui_style.gd").recapture_mouse() # QA3 #14
 	main.player.block_attack()
 	main._on_menu_closed()
 

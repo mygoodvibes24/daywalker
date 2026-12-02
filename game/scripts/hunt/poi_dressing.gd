@@ -483,7 +483,17 @@ static func deploy_point(type: String, root: Node3D, face: Vector3) -> Dictionar
 			r.rotation.y = yaw
 			_p(r, U.box(Vector3(0.14, 2.2, 0.14)), m.wood, Vector3(1.8, 1.1, 0.5), Vector3(0, 0, 0.06))
 			_p(r, U.box(Vector3(1.3, 0.35, 0.06)), m.wood, Vector3(2.2, 1.8, 0.5), Vector3(0, 0, -0.1))
-			label(r, "HOLLOW PINES", Color(0.9, 0.85, 0.7), 2.4).billboard = BaseMaterial3D.BILLBOARD_DISABLED
+			# QA3 #3: the lettering sits on the board (it floated 2.4 m up, mirrored, over the Descent
+			# title), on the face Sol and the camera see as he walks out of the trees (-z, local)
+			var trail_lbl := label(r, "HOLLOW PINES", Color(0.9, 0.85, 0.7), 1.8)
+			trail_lbl.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+			trail_lbl.double_sided = false
+			trail_lbl.font_size = 40
+			trail_lbl.outline_size = 8
+			trail_lbl.pixel_size = 0.0025
+			trail_lbl.position = Vector3(2.36, 1.785, 0.5 - 0.04) # clear of the post at x 1.8
+			trail_lbl.rotation = Vector3(0, PI, 0.1)
+			trail_lbl.name = "TrailSign"
 			_p(r, U.box(Vector3(0.08, 1.6, 0.08)), m.wood, Vector3(-1.6, 0.8, 0.0))
 			_p(r, U.box(Vector3(0.2, 0.3, 0.2)), m.window, Vector3(-1.6, 1.45, 0.25))
 		"boat":

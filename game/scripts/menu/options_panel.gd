@@ -55,7 +55,6 @@ const ROWS := [
 		["invert_y", "Invert Y look", "toggle"],
 		["camera_shake", "Camera shake", "slider", 0.0, 1.0, 0.05, "%d%%", 100.0],
 		["aim_assist", "Aim assist (soft lock)", "toggle"],
-		["subtitles", "Subtitles", "toggle"],
 		["hints", "Control hints", "toggle"],
 		["touch_size", "Touch controls size", "slider", 0.7, 1.4, 0.05, "%d%%", 100.0],
 		["touch_opacity", "Touch controls opacity", "slider", 0.2, 1.0, 0.05, "%d%%", 100.0],
@@ -199,8 +198,9 @@ func _row_wanted(key: String) -> bool:
 			return not OS.has_feature("web")
 		"ssao":
 			return SettingsScript.cinematic()
-		"touch_size", "touch_opacity", "touch_sensitivity":
-			return DisplayServer.is_touchscreen_available() or OS.has_feature("mobile") or OS.has_feature("web")
+		"touch_size", "touch_opacity", "touch_sensitivity": # only with the touch controls switched on
+			var t = get_node_or_null("/root/Touch")
+			return t != null and bool(t.get("enabled"))
 	return true
 
 
