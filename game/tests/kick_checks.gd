@@ -234,10 +234,12 @@ func run(t: SceneTree, m, c: Callable) -> bool:
 	at0 = e.global_position
 	a.perform(String(ArsenalData.TYPES.greatsword.heavy))
 	moved = 0.0
+	var kb := 0.0 # the shove itself (m/s): a prop nearby may stop the slide, not the shove
 	for i in 110:
 		main.clear_slowmo()
 		await tree.physics_frame
 		moved = maxf(moved, Vector2(e.global_position.x - at0.x, e.global_position.z - at0.z).length())
-	ok = _ok("greatsword charged slash knocks back (%.2f m; hit %s, move %s)" % [moved, e.hp < 1e6, p.move_name], moved > 1.0) and ok
+		kb = maxf(kb, Vector2(e.knockback.x, e.knockback.z).length())
+	ok = _ok("greatsword charged slash shoves (%.1f m/s, slid %.2f m)" % [kb, moved], kb >= 10.0) and ok
 	_reset()
 	return ok
