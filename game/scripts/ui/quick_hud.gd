@@ -38,7 +38,8 @@ func _draw() -> void:
 	var font := ThemeDB.fallback_font
 	var pad: bool = main.hud.using_pad
 	var keys := ["LB", "RB"] if pad else ["1", "2"]
-	var base := Vector2(24.0, size.y - SLOT - 30.0)
+	var vp := get_viewport_rect().size # (the root Control under the HUD layer reports no size of its own)
+	var base := Vector2(24.0, vp.y - SLOT - 96.0) # above the help lines
 	for i in inv.quick.size():
 		var q: Dictionary = inv.quick[i]
 		var r := Rect2(base + Vector2(i * (SLOT + 10.0), 0.0), Vector2(SLOT, SLOT))

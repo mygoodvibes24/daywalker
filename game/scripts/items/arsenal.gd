@@ -1119,7 +1119,7 @@ void fragment() {
 	// UV.x: 0 newest .. 1 oldest; UV.y: 0 the inner edge .. 1 the blade's edge
 	float edge = smoothstep(0.0, 0.55, UV.y) * (1.0 - smoothstep(0.93, 1.0, UV.y) * 0.4);
 	float core = pow(UV.y, 8.0) * (1.0 - UV.x);
-	vec3 c = COLOR.rgb * (edge * 0.8 + core * 1.6);
+	vec3 c = COLOR.rgb * (edge * 0.5 + core * 1.1);
 	ALBEDO = min(c, vec3(1.5)) * COLOR.a;
 	ALPHA = clamp(edge * COLOR.a, 0.0, 1.0);
 }

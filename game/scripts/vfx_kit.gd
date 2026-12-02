@@ -119,10 +119,13 @@ void fragment() {
 		a = max(a, drops);
 		ALBEDO = color.rgb * (0.7 + 0.3 * n2(q * 14.0));
 	} else {
-		float rim = 1.0 - smoothstep(0.0, 0.25, abs(r - 0.7));
-		float cr = 1.0 - smoothstep(0.0, 0.06, abs(fract(ang * 1.2732 + n2(vec2(r * 6.0, seed)) * 0.6) - 0.5) * r * 1.6);
-		a = max((1.0 - smoothstep(0.6, 0.95, r)) * 0.75, rim * 0.5) + cr * (1.0 - smoothstep(0.2, 1.0, r)) * 0.6;
-		ALBEDO = color.rgb * (1.0 - cr * 0.5);
+		// a crater: a scorched bowl with a hard lip and cracks running out past it
+		float rim = 1.0 - smoothstep(0.0, 0.08, abs(r - 0.45 - 0.06 * n2(vec2(ang * 3.0, seed))));
+		float bowl = (1.0 - smoothstep(0.3, 0.45, r)) * 0.55;
+		float cr = 1.0 - smoothstep(0.0, 0.035, abs(fract(ang * 1.9099 + n2(vec2(r * 5.0, seed)) * 0.5) - 0.5) * max(r, 0.2) * 2.0);
+		cr *= smoothstep(0.15, 0.3, r) * (1.0 - smoothstep(0.6, 1.0, r + 0.25 * n2(vec2(ang * 4.0, seed + 3.0))));
+		a = max(max(bowl, rim * 0.9), cr * 0.85);
+		ALBEDO = color.rgb * (1.0 - rim * 0.4);
 	}
 	ALPHA = clamp(a, 0.0, 1.0) * color.a;
 }
@@ -154,9 +157,9 @@ void fragment() {
 	if (frenzy > 0.001) {
 		vec2 p = q * 7.0;
 		float n = n2(p + vec2(TIME * 0.15, 0.0)) * 0.6 + n2(p * 2.3 - TIME * 0.1) * 0.4;
-		float vein = 1.0 - smoothstep(0.0, 0.045, abs(n - 0.5));
-		float vmask = smoothstep(0.3, 0.85, d + beat * 0.06);
-		float fe = (edge * 0.55 + vein * vmask * 0.9) * frenzy * (0.75 + 0.25 * beat);
+		float vein = 1.0 - smoothstep(0.0, 0.022, abs(n - 0.5));
+		float vmask = smoothstep(0.6, 1.05, d + beat * 0.05); // the veins stay in the outer band
+		float fe = (edge * 0.4 + vein * vmask * 0.7) * frenzy * (0.7 + 0.3 * beat);
 		col += vec3(0.55, 0.0, 0.03) * fe;
 		a = max(a, fe * 0.8);
 	}
@@ -443,7 +446,7 @@ func _build_emitters() -> void:
 		_wisp.emission_ring_height = 0.1
 		_wisp.direction = Vector3.UP
 		_wisp.spread = 10.0
-		_wisp.gravity = Vector3(0, 1.6, 0)
+		_wisp.gravity = Vector3(0, 2.6, 0)
 		_wisp.initial_velocity_min = 0.3
 		_wisp.initial_velocity_max = 0.8
 		_wisp.tangential_accel_min = 2.5
@@ -627,7 +630,7 @@ func _decal(pos: Vector3, radius: float, c: Color, life: float, mode := 0) -> vo
 	var d: Dictionary = _decals[_decal_next]
 	_decal_next = (_decal_next + 1) % _decals.size()
 	var mi: MeshInstance3D = d.mi
-	var gy := _ground(pos)
+	var gy := _gy(pos)
 	mi.global_transform = Transform3D(Basis(Vector3.UP, randf() * TAU).scaled(Vector3(radius, 1.0, radius)) * Basis(Vector3.RIGHT, -PI / 2.0), Vector3(pos.x, gy + 0.03 + randf() * 0.01, pos.z))
 	(d.mat as ShaderMaterial).set_shader_parameter("color", c)
 	(d.mat as ShaderMaterial).set_shader_parameter("seed", randf() * 10.0)
@@ -678,6 +681,21 @@ func _light(pos: Vector3, c: Color, energy: float, rng := 5.0, life := 0.14) -> 
 
 
 static func _ground(p: Vector3) -> float:
+	if _kit != null and is_instance_valid(_kit) and _kit.is_inside_tree():
+		return _kit._gy(p)
+	return preload("res://scripts/map/terrain.gd").height_at(p.x, p.z)
+
+
+## The floor under `p`: a ray down from just above it (rooftops, interiors, stairs), else the terrain.
+func _gy(p: Vector3) -> float:
+	var space := get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(p + Vector3(0, 0.6, 0), p + Vector3(0, -4.0, 0))
+	var pl = _player(main)
+	if pl != null and is_instance_valid(pl) and pl is CollisionObject3D:
+		q.exclude = [(pl as CollisionObject3D).get_rid()]
+	var hit := space.intersect_ray(q)
+	if not hit.is_empty() and (hit.normal as Vector3).y > 0.7:
+		return float(hit.position.y)
 	return preload("res://scripts/map/terrain.gd").height_at(p.x, p.z)
 
 
@@ -768,7 +786,7 @@ func _tick_body(_delta: float, real_dt: float) -> void:
 		_wisp.emitting = healing
 	_wisp.visible = healing or _wisp.emitting
 	if healing:
-		_wisp.global_position = p.global_position + Vector3(0, 0.3, 0)
+		_wisp.global_position = p.global_position + Vector3(0, 0.6, 0)
 	# the heartbeat: the Frenzy's (fast) and the heal's (soft, slow)
 	if frenzy or healing:
 		_beat_t -= real_dt
@@ -841,8 +859,8 @@ static func enemy_hit(m, pos: Vector3, dir: Vector3, amount: float, c := Color(1
 	var b := Basis(side, d, side.cross(d).normalized())
 	b = b * Basis(Vector3.UP, randf_range(-0.6, 0.6) + (PI * 0.5 if randf() < 0.5 else 0.0))
 	b = Basis(d, randf_range(-0.9, 0.9)) * b
-	var sz := 0.55 if not heavy else 0.8
-	k._sprite(ARC, M_ARC, Transform3D(b, at), Color(c.r, c.g, c.b, 0.95), 0.16, Vector3.ONE * sz * 0.8, Vector3.ONE * sz * 1.2, 1.3)
+	var sz := 0.45 if not heavy else 0.62
+	k._sprite(ARC, M_ARC, Transform3D(b, at), Color(c.r, c.g * 0.85, c.b * 0.75, 0.8), 0.16, Vector3.ONE * sz * 0.8, Vector3.ONE * sz * 1.2, 1.3)
 	k._sprite(FLASH, M_GLOW, Transform3D(Basis(), at), Color(1.0, 0.45, 0.3, 0.55), 0.1, Vector3.ONE * 0.15, Vector3.ONE * (0.45 if heavy else 0.32) * _flash_k(), 1.0)
 	if blood:
 		k._burst("mist", at + d * 0.25, d + Vector3.UP * 0.25, Color(0.45, 0.0, 0.02, 0.8), 30.0, 1.0 if heavy else 0.7)
@@ -1028,7 +1046,7 @@ static func art_slam(m, at: Vector3, radius: float) -> void:
 	_bump("slam")
 	var g := Vector3(at.x, _ground(at) + 0.06, at.z)
 	var flat := Basis(Vector3.RIGHT, -PI / 2.0)
-	k._decal(g, radius * 0.55, Color(0.05, 0.04, 0.035, 0.85), 5.0, 1)
+	k._decal(g, radius * 0.45, Color(0.04, 0.035, 0.03, 0.9), 5.0, 1)
 	k._sprite(FLAT, M_RING, Transform3D(flat, g), Color(0.9, 0.92, 1.0, 0.85), 0.4, Vector3.ONE * 0.5, Vector3.ONE * radius * 1.1, 1.2, 0.06)
 	k._sprite(FLAT, M_RING, Transform3D(flat, g + Vector3(0, 0.02, 0)), Color(1.0, 0.8, 0.55, 0.5), 0.25, Vector3.ONE * 0.4, Vector3.ONE * radius * 0.5, 1.0, 0.2)
 	k._burst("debris", g + Vector3(0, 0.1, 0), Vector3.UP, Color(0.2, 0.18, 0.17), 55.0, 1.2)
