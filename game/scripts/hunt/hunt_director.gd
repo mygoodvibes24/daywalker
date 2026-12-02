@@ -206,6 +206,8 @@ func start() -> void:
 	prog.reset()
 	main.inventory.charms = Meta.loadout_charms()
 	main.inventory.weapon = Meta.start_blade() # the blade chosen on Nia's rack (the Arsenal)
+	for sup in Meta.take_supplies(): # Blood Tablets / Capsules bought at the workbench
+		main.inventory.add_supply(sup)
 	main.inventory.equipment_changed.emit()
 	main.inventory.changed.emit()
 	main.player.hp = main.player.max_hp

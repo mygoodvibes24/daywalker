@@ -25,7 +25,8 @@ static func defaults() -> Dictionary:
 		"blades": ["marrow_silver"], # the Arsenal: blade ids on Nia's rack (one per weapon type to buy)
 		"start_blade": "marrow_silver", # the blade Sol carries into the next Hunt
 		"clothes": Wardrobe.start_items(), # the wardrobe (items/wardrobe_data.gd): clothing ids owned for good
-		"outfit": Wardrobe.DEFAULT_OUTFIT.duplicate()} # what Sol wears, per slot
+		"outfit": Wardrobe.DEFAULT_OUTFIT.duplicate(), # what Sol wears, per slot
+		"supplies": {}} # item id -> count: Blood Tablets / Capsules bought at the workbench for the next Hunt
 
 
 ## The Arsenal (round 4): one blade of every weapon type on Nia's rack, bought once with Sunmarks;
@@ -122,6 +123,12 @@ static func load_meta() -> void:
 		if not o[s] in clothes:
 			o[s] = Wardrobe.DEFAULT_OUTFIT[s]
 	data.outfit = o
+	var sup := {}
+	if data.supplies is Dictionary:
+		for id in data.supplies:
+			if not ItemDB.get_def(str(id)).is_empty() and int(data.supplies[id]) > 0:
+				sup[str(id)] = mini(int(data.supplies[id]), Cfg.SUPPLY_CAP)
+	data.supplies = sup
 
 
 static func save_meta() -> bool:
@@ -195,6 +202,36 @@ static func buy(id: String) -> bool:
 			save_meta()
 			return true
 	return false
+
+
+## Buy one pack of a supply (Cfg.SUPPLY_SHOP) with Sunmarks: it waits for the next Hunt.
+static func buy_supply(id: String) -> bool:
+	ensure()
+	if not data.has("supplies") or not data.supplies is Dictionary:
+		data.supplies = {}
+	for e in Cfg.SUPPLY_SHOP:
+		if e.id == id and int(data.sunmarks) >= int(e.price) and int(data.supplies.get(id, 0)) < Cfg.SUPPLY_CAP:
+			data.sunmarks = int(data.sunmarks) - int(e.price)
+			data.supplies[id] = mini(int(data.supplies.get(id, 0)) + int(e.n), Cfg.SUPPLY_CAP)
+			save_meta()
+			return true
+	return false
+
+
+## The supplies packed for this Hunt as item instances (the stash empties: they go with Sol).
+static func take_supplies() -> Array:
+	ensure()
+	var out: Array = []
+	var sup = data.get("supplies", {})
+	if sup is Dictionary:
+		for id in sup:
+			var n := int(sup[id])
+			if n > 0 and not ItemDB.get_def(str(id)).is_empty():
+				out.append(ItemDB.make(str(id), ItemDB.COMMON, n))
+	data.supplies = {}
+	if not out.is_empty():
+		save_meta()
+	return out
 
 
 ## Sunmarks a Hunt pays out.

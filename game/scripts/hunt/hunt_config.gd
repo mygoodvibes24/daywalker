@@ -140,7 +140,9 @@ const NIGHT_MODIFIERS := {
 
 # ---------------------------------------------------------------- the merchant
 const MERCHANT_STOCK := [
+	{"id": "blood_tablet", "r": 0, "n": 3, "price": 20},
 	{"id": "blood_vial", "r": 0, "n": 2, "price": 30},
+	{"id": "blood_capsule", "r": 0, "n": 1, "price": 60},
 	{"id": "vintage_vial", "r": 0, "n": 1, "price": 55},
 	{"id": "dawn_flare", "r": 1, "n": 1, "price": 45},
 	{"random_blade": true, "r": 1, "price": 80},
@@ -149,6 +151,12 @@ const MERCHANT_STOCK := [
 
 # ---------------------------------------------------------------- the meta currency
 const META_NAME := "Sunmarks"
+## Nia's pharmacy at the workbench (Sunmarks): supplies carried into the next Hunt (hunt_meta.gd supplies).
+const SUPPLY_SHOP := [
+	{"id": "blood_tablet", "n": 3, "price": 15},
+	{"id": "blood_capsule", "n": 1, "price": 35},
+]
+const SUPPLY_CAP := 12 # most of one supply Nia will pack
 ## Charms you can buy in the Undercroft with Sunmarks (Street rarity; finds can be better).
 const ARMOURY_SHOP := [
 	{"id": "red_flannel", "price": 0}, {"id": "john_root", "price": 0},
