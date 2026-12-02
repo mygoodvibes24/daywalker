@@ -26,7 +26,7 @@ const READY_TIMEOUT_MS = 240000; // SwiftShader on CI runners is slow (about 1 f
 const SETTLE_MS = 15000; // the Hunt's fade-in and first frames after HUNT_READY
 const MIN_STDDEV = 12; // broken (sky only) measures about 5.5; a drawn city 25-85
 const MIN_RMS = 0.002;
-const LAIR_MIN_STDDEV = 8; // the lair is a dark crypt: a drawn room measures well above this, black ~0 // the Hunt after a click (music, rain, a sword swing) measures about 0.05-0.15; broken 0
+const LAIR_MIN_STDDEV = 4; // the lair is a dark candle-lit crypt: a drawn room measures ~8 (18 only while broken, shredded characters added contrast); black or uniform ~0
 
 // Injected before the page loads: tap every AudioContext's destination with an analyser and
 // record the audio graph's edges, so the check can measure the output and find a cycle.
