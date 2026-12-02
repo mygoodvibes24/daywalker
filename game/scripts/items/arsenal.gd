@@ -1189,6 +1189,10 @@ func _build_hud() -> void:
 
 
 func _show_title(t: String) -> void:
+	# owner: no on-screen names for moves, kicks, combos or special moves (they read as clutter).
+	# Only real feedback the player needs stays.
+	if t not in ["NOT ENOUGH BLOOD"]:
+		return
 	_title = t
 	_title_t = 1.1
 

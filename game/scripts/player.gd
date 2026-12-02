@@ -1462,7 +1462,7 @@ func _parry_success(e) -> void:
 	shake = maxf(shake, 0.25)
 	main.rumble(0.6, 0.4, 0.15)
 	main.set_slowmo(0.25, 0.45)
-	main.hud.popup("PARRY")
+	# (no "PARRY" caption: the owner wants no move names on screen; the clang and slow-mo sell it)
 	add_hunger(float(FRENZY_FEED.parry)) # a clean parry feeds the beast
 	parried.emit(e)
 	Audio.play_at("sword_hit", e.global_position, 2.0, 0.15) # AUDIO HOOK
