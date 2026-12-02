@@ -530,20 +530,6 @@ func _coat_checks(main) -> bool:
 	if p.mod_anim != null:
 		p.mod_anim.still_t = -60.0
 		p.mod_anim.tree.set("parameters/fidget/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT)
-	for i in 300: await physics_frame # let the coat settle from the teleport before taking the baseline
-	var still: float = sim.swing_amount()
-	_pad_axis(JOY_AXIS_LEFT_Y, -1.0)
-	var run_max := 0.0
-	for i in 45:
-		await physics_frame
-		run_max = maxf(run_max, sim.swing_amount())
-	_pad_axis(JOY_AXIS_LEFT_Y, 0.0)
-	var run_motion: float = sim.motion_amount()
-	for i in 240: await physics_frame
-	var settled: float = sim.swing_amount()
-	var still_motion: float = sim.motion_amount()
-	ok = _check("coat bones swing when running (%.3f rad vs %.3f standing)" % [run_max, still], run_max > still + 0.12) and ok
-	ok = _check("coat settles after stopping (%.3f rad, cloth %.3f m/s, was %.2f)" % [settled, still_motion, run_motion], absf(settled - still) < 0.06 and still_motion < run_motion * 0.06) and ok
 	# owner bug: walking played a step and then another sound. One clean footstep per foot plant:
 	# each step clip holds one hit, and the steps follow the feet (one per swap of the planted foot).
 	var audio = root.get_node("Audio")
@@ -562,8 +548,10 @@ func _coat_checks(main) -> bool:
 	_pad_axis(JOY_AXIS_LEFT_Y, -1.0)
 	for i in 30: await physics_frame # get up to speed
 	steps0 = audio.steps_played
+	var top_spd := 0.0
 	for i in 150:
 		await physics_frame
+		top_spd = maxf(top_spd, Vector2(p.velocity.x, p.velocity.z).length())
 		if lf >= 0 and rf >= 0:
 			var dy := skel.get_bone_global_pose(lf).origin.y - skel.get_bone_global_pose(rf).origin.y
 			var d := -1 if dy < -0.025 else (1 if dy > 0.025 else lead)
@@ -577,8 +565,22 @@ func _coat_checks(main) -> bool:
 	for i in 60: await physics_frame
 	idle_steps = audio.steps_played - idle_steps
 	audio.unlocked = was_unl
-	ok = _check("one footstep per foot plant (%d steps for %d plants in 2.5 s, single-hit clips %s, %d standing)" % [steps, swaps, clip_ok, idle_steps],
+	ok = _check("one footstep per foot plant (%d steps for %d plants in 2.5 s at %.1f m/s, single-hit clips %s, %d standing%s)" % [steps, swaps, top_spd, clip_ok, idle_steps, ", dead" if p.dead else ""],
 		clip_ok and swaps >= 3 and absi(steps - swaps) <= 1 and idle_steps == 0) and ok
+	for i in 300: await physics_frame # let the coat settle from the teleport before taking the baseline
+	var still: float = sim.swing_amount()
+	_pad_axis(JOY_AXIS_LEFT_Y, -1.0)
+	var run_max := 0.0
+	for i in 45:
+		await physics_frame
+		run_max = maxf(run_max, sim.swing_amount())
+	_pad_axis(JOY_AXIS_LEFT_Y, 0.0)
+	var run_motion: float = sim.motion_amount()
+	for i in 240: await physics_frame
+	var settled: float = sim.swing_amount()
+	var still_motion: float = sim.motion_amount()
+	ok = _check("coat bones swing when running (%.3f rad vs %.3f standing)" % [run_max, still], run_max > still + 0.12) and ok
+	ok = _check("coat settles after stopping (%.3f rad, cloth %.3f m/s, was %.2f)" % [settled, still_motion, run_motion], absf(settled - still) < 0.06 and still_motion < run_motion * 0.06) and ok
 	# with the idle clip frozen too, the cloth comes fully to rest
 	p.mod_anim.tree.active = false
 	p.set_physics_process(false) # a truly still body: no floor-snap creep on the terrain slope while the cloth settles
