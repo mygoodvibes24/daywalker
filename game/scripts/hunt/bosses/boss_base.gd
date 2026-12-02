@@ -19,6 +19,7 @@ extends CharacterBody3D
 
 const U = preload("res://scripts/util.gd")
 const HFx = preload("res://scripts/hunt/hunt_fx.gd")
+const Vfx = preload("res://scripts/vfx_kit.gd")
 const ANIM_PATHS := {
 	"vampire": "res://assets/characters/vampire/vampire_anim.scn",
 	"werewolf": "res://assets/characters/werewolf/werewolf_anim.scn",
@@ -50,6 +51,8 @@ uniform vec4 vein_color : source_color = vec4(1.0, 0.1, 0.1, 1.0);
 uniform float vein_amount = 0.0;
 uniform float vein_scale = 6.0;
 uniform float vein_width = 0.05;
+uniform float rim = 0.0; // VFX round: the hit read is a fresnel rim pulse, not a white body
+uniform vec4 rim_color : source_color = vec4(1.0, 0.45, 0.3, 1.0);
 varying vec3 lp;
 float h3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 float vnoise(vec3 p) {
@@ -64,8 +67,10 @@ void fragment() {
 	float ridge = abs(n - 0.5);
 	float v = (1.0 - smoothstep(vein_width * 0.35, vein_width, ridge)) * vein_amount;
 	v *= 0.65 + 0.35 * sin(TIME * 3.0 + lp.y * 5.0);
-	float a = clamp(tint.a + v, 0.0, 1.0);
-	ALBEDO = mix(tint.rgb, vein_color.rgb * 1.5, clamp(v / max(a, 0.001), 0.0, 1.0));
+	float rr = clamp(pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0) * rim * 1.5, 0.0, 0.6);
+	float a = clamp(tint.a + v + rr, 0.0, 1.0);
+	vec3 base = mix(tint.rgb, vein_color.rgb * 1.5, clamp(v / max(tint.a + v, 0.001), 0.0, 1.0));
+	ALBEDO = mix(base, rim_color.rgb, clamp(rr / max(a, 0.001), 0.0, 1.0));
 	ALPHA = a;
 }
 """
@@ -121,6 +126,7 @@ var act := {}
 var cooldown := 1.8
 var facing := 0.0
 var flash_t := 0.0
+var _rim_last := -1.0
 var invuln_t := 0.0
 var anim_t := 0.0
 var run_b := 0.0
@@ -725,6 +731,10 @@ func take_hit(amount: float, _dir: Vector3) -> void:
 	_engage_fight()
 	hp -= amount
 	flash_t = 0.12
+	var hd := Vector3(_dir.x, 0.0, _dir.z)
+	if hd.length() < 0.01 and main != null and main.player != null:
+		hd = global_position - main.player.global_position
+	Vfx.enemy_hit(main, global_position + Vector3(0, 1.6 * visual.scale.y, 0), hd, amount) # VFX: a localised impact
 	if not enraged and hp <= max_hp * 0.5 and hp > 0.0:
 		enraged = true
 		_on_half()
@@ -832,9 +842,11 @@ func _animate(delta: float, spd: float) -> void:
 	var c := base_overlay
 	if enraged:
 		c = c.lerp(Color(0.9, 0.0, 0.05, 0.35), 0.5 + 0.2 * sin(anim_t * 2.0))
-	if flash_t > 0.0:
-		c = c.lerp(Color(1, 1, 1, 0.85), flash_t / 0.12)
 	_set_tint(c)
+	var rk := flash_t / 0.12 * (0.45 if bool(HFx.opt("reduce_flashing", false)) else 1.0) if flash_t > 0.0 else 0.0
+	if rk != _rim_last:
+		_rim_last = rk
+		overlay.set_shader_parameter("rim", rk)
 	var lean := 0.12 * crouch_b - 0.22 * howl_b
 	visual.rotation.x = lerpf(visual.rotation.x, lean, 8.0 * delta)
 	anim_lock_t = maxf(anim_lock_t - delta, 0.0)

@@ -75,8 +75,8 @@ void fragment() {
 		core = pow(band, 4.0);
 	} else if (mode == 3) {
 		float taper = pow(max(sin(3.14159 * UV.x), 0.0), 0.8);
-		float head = smoothstep(progress * 1.4 - 0.05, progress * 1.4 - 0.35, UV.x); // the wipe's leading edge
-		float tail = smoothstep(progress * 1.4 - 1.1, progress * 1.4 - 0.5, UV.x); // and its tail
+		float head = progress < 0.0 ? 1.0 : smoothstep(progress * 1.4 - 0.05, progress * 1.4 - 0.35, UV.x); // the wipe's leading edge
+		float tail = progress < 0.0 ? 1.0 : smoothstep(progress * 1.4 - 1.1, progress * 1.4 - 0.5, UV.x); // and its tail (progress < 0: held, fully drawn)
 		float edge = pow(UV.y, 2.5);
 		a = taper * head * tail * (0.25 + edge);
 		core = taper * head * tail * pow(UV.y, 10.0);
@@ -402,7 +402,7 @@ func _make_sprite(kind: int) -> Dictionary:
 	add_child(mi)
 	allocs += 2
 	return {"mi": mi, "mat": m, "t": 0.0, "life": 0.0, "s0": Vector3.ONE, "s1": Vector3.ONE, "a0": 1.0, "follow": null,
-		"off": Vector3.ZERO, "spin": 0.0, "basis": Basis(), "vel": Vector3.ZERO, "c": Color.WHITE}
+		"off": Vector3.ZERO, "hold": false, "spin": 0.0, "basis": Basis(), "vel": Vector3.ZERO, "c": Color.WHITE}
 
 
 func _build_emitters() -> void:
@@ -551,7 +551,6 @@ func _make_emitter(preset: String) -> CPUParticles3D:
 			ramp.set_color(0, Color(1, 1, 1, 1))
 			ramp.set_color(1, Color(1, 1, 1, 1))
 	p.color_ramp = ramp
-	p.mesh.surface_set_material(0, m) if false else null
 	p.material_override = m
 	add_child(p)
 	allocs += 3
@@ -615,6 +614,7 @@ func _sprite(kind: int, mode: int, xf: Transform3D, c: Color, life: float, s0: V
 	s.follow = follow
 	s.off = xf.origin - (follow.global_position if follow != null else Vector3.ZERO)
 	s.spin = 0.0
+	s.hold = false
 	s.vel = Vector3.ZERO
 	mi.global_transform = Transform3D(xf.basis.scaled(s0), xf.origin)
 	mi.visible = true
@@ -720,8 +720,8 @@ func _process(delta: float) -> void:
 				s.off += s.vel * delta
 			mi.global_transform = Transform3D(b.scaled(sc), origin)
 			var m: ShaderMaterial = s.mat
-			m.set_shader_parameter("progress", f)
-			var fade := 1.0 - smoothstep(0.35, 1.0, f) if kind != ARC else 1.0
+			m.set_shader_parameter("progress", -1.0 if s.hold else f)
+			var fade := 1.0 - smoothstep(0.35 if not s.hold else 0.6, 1.0, f) if (kind != ARC or s.hold) else 1.0
 			var c: Color = s.c
 			m.set_shader_parameter("color", Color(c.r, c.g, c.b, s.a0 * fade))
 	for d in _decals:
@@ -820,7 +820,12 @@ static func clash(m, pos: Vector3, dir: Vector3, c := Color(1.0, 0.85, 0.55)) ->
 ## A blade hit on an enemy (enemy.gd / boss_base.gd take_hit): a slash arc on the side it was hit
 ## from, blood mist and droplets thrown along the cut, a splat on the street. `amount` scales it.
 ## The enemy's own fresnel rim pulse is in its shader.
+static var blunt := false # arsenal.gd sets it around a kick's take_hit: the boot draws its own impact
+
+
 static func enemy_hit(m, pos: Vector3, dir: Vector3, amount: float, c := Color(1.0, 0.75, 0.6), blood := true) -> void:
+	if blunt:
+		return
 	var k := kit(m)
 	if k == null:
 		return
@@ -915,15 +920,14 @@ static func art_nova(m, at: Vector3, radius: float) -> void:
 
 ## Blood Wave (katana): a crimson crescent that flies forward, a blood trail streaming behind it.
 ## Returns the crescent's slot so arsenal.gd can move it (its hit test stays there).
-static func art_wave(m, xf: Transform3D, life: float) -> MeshInstance3D:
+static func art_wave(m, xf: Transform3D, life: float, vel := Vector3.ZERO) -> MeshInstance3D:
 	var k := kit(m)
 	if k == null:
 		return null
 	_bump("wave")
 	var s: Dictionary = k._sprite(ARC, M_ARC, xf, Color(1.0, 0.06, 0.1, 1.0), life, Vector3.ONE * 1.3, Vector3.ONE * 2.2, 1.3)
-	s.mat.set_shader_parameter("progress", 0.45)
-	s.life = life
-	s["hold"] = true # a held wipe: fully drawn while it flies (see _process: ARC uses `progress`)
+	s.hold = true # fully drawn while it flies
+	s.vel = vel
 	k._trail_emit.global_position = xf.origin
 	k._trail_emit.visible = true
 	k._trail_emit.emitting = true
@@ -964,8 +968,6 @@ static func art_launch(m, at: Vector3, fwd: Vector3) -> void:
 	_bump("launch")
 	var side := fwd.cross(Vector3.UP).normalized()
 	# the crescent stands upright in the plane of fwd and up, opening upward
-	var b := Basis(fwd, side, Vector3.UP).orthonormalized()
-	b = Basis(side, Vector3.UP.cross(side).normalized() * -1.0, Vector3.UP) if false else Basis(fwd, -side, Vector3.UP)
 	k._sprite(ARC, M_ARC, Transform3D(Basis(side, -PI / 2.0) * Basis(Vector3.UP, atan2(fwd.x, fwd.z)), at + Vector3(0, 0.9, 0)), Color(1.0, 0.5, 0.12, 1.0), 0.28, Vector3.ONE * 1.4, Vector3.ONE * 1.9, 1.3)
 	var g := Vector3(at.x, _ground(at) + 0.06, at.z)
 	k._sprite(FLAT, M_RING, Transform3D(Basis(Vector3.RIGHT, -PI / 2.0), g), Color(1.0, 0.45, 0.1, 0.7), 0.35, Vector3.ONE * 0.3, Vector3.ONE * 2.0, 1.1, 0.1)
@@ -985,11 +987,10 @@ static func art_rush(m, from: Vector3, fwd: Vector3, length: float) -> void:
 	var f := Vector3(fwd.x, 0, fwd.z).normalized()
 	var side := f.cross(Vector3.UP).normalized()
 	# a quad along the path, laid flat at chest height and tilted a little toward the camera side
-	var b := Basis(f, Vector3.UP.cross(f).normalized() * -1.0, Vector3.UP)
-	b = Basis(f * 1.0, -side, Vector3.UP) * Basis(Vector3.RIGHT, -PI / 2.0) if false else Basis(f, Vector3.UP, -side).orthonormalized()
+	var b := Basis(f, Vector3.UP, -side).orthonormalized() # an upright ribbon along the path
 	var mid := from + f * length * 0.5 + Vector3(0, 1.1, 0)
 	k._sprite(STREAK, M_STREAK, Transform3D(b, mid), Color(0.8, 0.9, 1.0, 0.9), 0.32, Vector3(length * 0.25, 0.25, 1.0), Vector3(length * 0.55, 0.12, 1.0), 1.2)
-	k._sprite(STREAK, M_STREAK, Transform3D(Basis(f, Vector3(0, 0, 0).cross(f) + side, Vector3.UP).orthonormalized() if false else Basis(f, side, Vector3.UP).orthonormalized(), mid), Color(0.8, 0.9, 1.0, 0.6), 0.32, Vector3(length * 0.25, 0.2, 1.0), Vector3(length * 0.55, 0.1, 1.0), 1.0)
+	k._sprite(STREAK, M_STREAK, Transform3D(Basis(f, side, Vector3.UP).orthonormalized(), mid), Color(0.8, 0.9, 1.0, 0.6), 0.32, Vector3(length * 0.25, 0.2, 1.0), Vector3(length * 0.55, 0.1, 1.0), 1.0)
 	k._burst("mist", from + Vector3(0, 0.1, 0), -f + Vector3.UP * 0.4, Color(0.4, 0.37, 0.33, 0.5), 50.0, 1.2)
 
 
@@ -1013,7 +1014,7 @@ static func art_whirl(m, p: Node3D, seconds: float) -> void:
 		var b := Basis(Vector3.UP, TAU * i / 3.0) * Basis(Vector3.FORWARD, deg_to_rad(10.0 - i * 10.0))
 		var s: Dictionary = k._sprite(ARC, M_ARC, Transform3D(b, p.global_position + Vector3(0, y, 0)), Color(0.85, 0.05, 0.22, 1.0), seconds, Vector3.ONE * (1.7 + i * 0.15), Vector3.ONE * (2.1 + i * 0.15), 1.25, 0.12, p)
 		s.spin = -14.0 - i * 2.0
-		s["hold"] = true
+		s.hold = true
 	k._burst("mist", p.global_position + Vector3(0, 0.8, 0), Vector3.UP * 0.2, Color(0.45, 0.0, 0.08, 0.7), 180.0, 1.6, 0.85)
 
 
@@ -1146,13 +1147,13 @@ func screen_energy(cam: Camera3D) -> float:
 			var e := float((s.mat as ShaderMaterial).get_shader_parameter("energy"))
 			var lum := (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) * c.a * minf(e, 1.5)
 			# a ring / arc / pillar lights only a fraction of its bounding disc
-			var fill := {FLASH: 0.25, FLAT: 0.18, ARC: 0.2, PILLAR: 0.25, STREAK: 0.2}[kind]
+			var fill: float = {FLASH: 0.25, FLAT: 0.18, ARC: 0.2, PILLAR: 0.25, STREAK: 0.2}[kind]
 			if cam.is_position_behind(xf.origin):
 				continue
 			var cpos := cam.unproject_position(xf.origin)
 			var edge := cam.unproject_position(xf.origin + cam.global_transform.basis.x * r)
 			var pr := cpos.distance_to(edge)
-			var px := minf(PI * pr * pr, area) * fill
+			var px: float = minf(PI * pr * pr, area) * fill
 			sum += px * lum
 	return sum / area
 

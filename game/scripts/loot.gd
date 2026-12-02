@@ -319,6 +319,7 @@ func _collect(entry: Dictionary) -> void:
 	var spin: Node3D = entry.spin
 	var c: Color = ItemDB.RARITY_COLORS[int(entry.inst.get("r", 0))]
 	var p = main.player if main != null else null
+	preload("res://scripts/vfx_kit.gd").pickup(main, root.global_position, c) # VFX: a sparkle on top of the beam collapse
 	var tw := root.create_tween().set_parallel(true)
 	for b in root.get_children():
 		if b is MeshInstance3D: # the beam, its core and the disc

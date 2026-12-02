@@ -8,6 +8,7 @@ const SolModularAnim = preload("res://scripts/sol_modular_anim.gd")
 const SolMoves = preload("res://scripts/sol_moves.gd") # the sword moves as data (clips, timing, damage)
 const WeaponVisual = preload("res://scripts/items/weapon_visual.gd")
 const HFx = preload("res://scripts/hunt/hunt_fx.gd") # settings hooks (shake, sprint toggle)
+const Vfx = preload("res://scripts/vfx_kit.gd") # the VFX kit: clash, hurt, punch
 const SolSheath = preload("res://scripts/sol_sheath.gd") # the sword on his back: draw / sheathe
 const SolLoco = preload("res://scripts/sol_locomotion.gd") # walk / crouch speeds, the stick's walk band
 const SolOutfit = preload("res://scripts/sol_outfit.gd") # WARDROBE: clothes on the modular body
@@ -67,6 +68,7 @@ var rage_t := 0.0
 var burn_t := 0.0
 var frenzy_t := 0.0
 var shake := 0.0
+var punch := Vector2.ZERO # a directional camera kick (vfx_kit.gd punch): springs back in ~0.15 s
 var ghost_t := 0.0
 var facing := PI
 var sprinting := false
@@ -1462,6 +1464,8 @@ func _parry_success(e) -> void:
 	main.rumble(0.6, 0.4, 0.15)
 	main.set_slowmo(0.25, 0.45)
 	main.hud.popup("PARRY")
+	var cdir := to.normalized() if to.length() > 0.01 else _forward()
+	Vfx.clash(main, global_position + cdir * minf(to.length() * 0.5, 0.9) + Vector3(0, 1.3, 0), cdir) # VFX: sparks, streak, light pop, ring
 	add_hunger(float(FRENZY_FEED.parry)) # a clean parry feeds the beast
 	parried.emit(e)
 	Audio.play_at("sword_hit", e.global_position, 2.0, 0.15) # AUDIO HOOK
@@ -1648,6 +1652,10 @@ func take_damage(amount: float, _src) -> void:
 	amount *= maxf(1.0 + stat("dmg_taken"), 0.2) # PROGRESSION HOOK
 	hp -= amount
 	hurt.emit(amount, _src)
+	var hdir := Vector3.ZERO
+	if _src != null and is_instance_valid(_src) and _src is Node3D:
+		hdir = global_position - (_src as Node3D).global_position
+	Vfx.player_hit(main, amount, hdir) # VFX: edge vignette, shake by damage, blood burst
 	Dialogue.on_player_hurt(hp / max_hp) # AUDIO HOOK
 	since_hurt = 0.0
 	invuln_t = 0.4
@@ -1694,6 +1702,13 @@ func _process(delta: float) -> void:
 	else:
 		camera.h_offset = 0.0
 		camera.v_offset = 0.0
+	if punch != Vector2.ZERO: # the VFX kit's camera punch, on top of the shake (real time: it lands in hit-stop)
+		var pk := punch * HFx.shake_scale()
+		camera.h_offset += pk.x
+		camera.v_offset += pk.y
+		punch = punch.lerp(Vector2.ZERO, minf(real_dt * 18.0, 1.0))
+		if punch.length() < 0.002:
+			punch = Vector2.ZERO
 	var target_fov: float = Settings.fov # SETTINGS HOOK: field of view (the dash / sprint kicks ride on it)
 	var kick := 0.35 if Settings.reduce_motion else 1.0
 	if dash_t > 0.0:
