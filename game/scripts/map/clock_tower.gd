@@ -12,7 +12,7 @@ extends Node3D
 ##                      generated chest, a loot cache that remembers its height)
 ##
 ## The stair is one masonry square spiral against the walls: two 3 m flights per storey (16
-## steps, 31 degrees), 1.5 m wide with corner landings, railings on the open sides and along the
+## steps, 34 degrees), 1.8 m wide with corner landings, railings on the open sides and along the
 ## floor openings. Every flight is a solid wedge (a convex collider under the step noses), so
 ## the navmesh runs up it and enemies follow. Optional ambush: the first time Sol climbs past
 ## the pendulum room at night, a vampire drops from the works above.
@@ -36,10 +36,10 @@ const INNER := Rect2(46.0, 66.0, 8.0, 8.0)
 const FLOORS := [0.1, 6.0, 12.0, 18.0]
 const WALL_TOP := 23.5
 const APEX := 31.5
-const SW := 1.5 # stair width
+const SW := 1.8 # stair width (the navmesh keeps a lane up it for 0.6 m agents)
 const FACE_Y := 20.7 # clock face centre height
 const FACE_R := 1.62
-const DOOR_X := Vector2(49.3, 50.7)
+const DOOR_X := Vector2(49.1, 50.9)
 const DOOR_H := 2.8
 const DOOR_OUT := Vector3(50.0, 0.0, 76.4) # ?clocktower: Sol here, facing the door
 const CHEST_POS := Vector3(52.4, 18.0, 71.9)
@@ -301,22 +301,26 @@ func _interior(c, b: StaticBody3D) -> void:
 		Kit.solid(c, b, brick, Vector3(lc.x, (top + base) * 0.5 - 0.03, lc.y), Vector3(SW, top - base - 0.06, SW), body_col, 4)
 		c.box(stone, Vector3(lc.x, top - 0.03, lc.y), Vector3(SW, 0.06, SW), tread, Basis.IDENTITY, 8)
 	# railings on the open sides of the flights and along the floor openings
+	var px := Vector3(0.1, 0, 0)
+	var pz := Vector3(0, 0, 0.1)
+	var rise := 3.0 / run # metres up per metre along a flight
 	var rl := [
-		[Vector3(ix1 - SW, FLOORS[0] + 1.16, iz1 - SW - 2.0), Vector3(ix1 - SW, 3.0, iz0 + SW)],
-		[Vector3(ix1 - SW, 3.0, iz0 + SW), Vector3(ix0 + SW, FLOORS[1], iz0 + SW)],
-		[Vector3(ix0 + SW, FLOORS[1], iz0 + SW), Vector3(ix1, FLOORS[1], iz0 + SW)],
-		[Vector3(ix0 + SW, FLOORS[1] + 1.2, iz0 + SW + 2.0), Vector3(ix0 + SW, 9.0, iz1 - SW)],
-		[Vector3(ix0 + SW, 9.0, iz1 - SW), Vector3(ix1 - SW, FLOORS[2], iz1 - SW)],
-		[Vector3(ix0, FLOORS[2], iz1 - SW), Vector3(ix1 - SW, FLOORS[2], iz1 - SW)],
-		[Vector3(ix1 - SW, FLOORS[2] + 1.2, iz1 - SW - 2.0), Vector3(ix1 - SW, 15.0, iz0 + SW)],
-		[Vector3(ix1 - SW, 15.0, iz0 + SW), Vector3(ix0 + SW, FLOORS[3], iz0 + SW)],
-		[Vector3(ix0 + SW, FLOORS[3], iz0 + SW), Vector3(ix1, FLOORS[3], iz0 + SW)],
+		[Vector3(ix1 - SW, FLOORS[0] + 0.9 * rise, iz1 - SW - 0.9), Vector3(ix1 - SW, 3.0, iz0 + SW), -px],
+		[Vector3(ix1 - SW, 3.0, iz0 + SW), Vector3(ix0 + SW, FLOORS[1], iz0 + SW), pz],
+		[Vector3(ix0 + SW, FLOORS[1], iz0 + SW), Vector3(ix1, FLOORS[1], iz0 + SW), -pz],
+		[Vector3(ix0 + SW, FLOORS[1] + 0.9 * rise, iz0 + SW + 0.9), Vector3(ix0 + SW, 9.0, iz1 - SW), px],
+		[Vector3(ix0 + SW, 9.0, iz1 - SW), Vector3(ix1 - SW, FLOORS[2], iz1 - SW), -pz],
+		[Vector3(ix0, FLOORS[2], iz1 - SW), Vector3(ix1 - SW, FLOORS[2], iz1 - SW), pz],
+		[Vector3(ix1 - SW, FLOORS[2] + 0.9 * rise, iz1 - SW - 0.9), Vector3(ix1 - SW, 15.0, iz0 + SW), -px],
+		[Vector3(ix1 - SW, 15.0, iz0 + SW), Vector3(ix0 + SW, FLOORS[3], iz0 + SW), pz],
+		[Vector3(ix0 + SW, FLOORS[3], iz0 + SW), Vector3(ix1, FLOORS[3], iz0 + SW), -pz],
 	]
-	for r in rl:
-		Kit.railing(c, b, metal, r[0], r[1], iron)
+	var rail_base := [FLOORS[0], FLOORS[0], NAN, FLOORS[1], FLOORS[1], NAN, FLOORS[2], FLOORS[2], NAN] # flights: solid balustrades down to the storey's floor
+	for i in rl.size():
+		Kit.railing(c, b, metal, rl[i][0], rl[i][1], iron, rl[i][2], rail_base[i])
 	# dressing: crates and a rope coil below, clock parts and a workbench in the works
 	for cr in [[Vector3(47.0, FLOORS[0], 70.0), 0.9, 0.2], [Vector3(47.1, FLOORS[0] + 0.9, 70.1), 0.7, 0.6], [Vector3(47.2, FLOORS[0], 71.2), 0.8, -0.3],
-			[Vector3(53.2, FLOORS[1], 73.1), 0.85, 0.4], [Vector3(52.0, FLOORS[1], 73.2), 0.7, -0.2]]:
+			[Vector3(53.2, FLOORS[1], 73.0), 0.85, 0.4], [Vector3(53.1, FLOORS[1], 71.7), 0.7, -0.2]]:
 		var cp: Vector3 = cr[0]
 		var s: float = cr[1]
 		c.box(wood, cp + Vector3(0, s * 0.5, 0), Vector3(s, s, s), Color(0.5, 0.4, 0.28), Basis(Vector3.UP, cr[2]))

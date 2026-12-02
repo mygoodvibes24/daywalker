@@ -106,6 +106,7 @@ func _initialize() -> void:
 	ok = await _asset_r3_checks(main) and ok
 	ok = await _perf_checks(main) and ok
 	ok = await _cemetery_checks(main) and ok
+	ok = await load("res://tests/landmark_checks.gd").new().run(self, main, _check) and ok # the office and the clock tower
 	ok = await _locomotion_checks(main) and ok
 	ok = await _menu_checks(main) and ok
 	ok = await load("res://tests/lair_checks.gd").new().run(self, _check) and ok # the walkable lair + the wardrobe
@@ -2549,6 +2550,16 @@ func _hunt_checks() -> bool:
 		if poi.type == "undercroft":
 			uc_poi = poi
 	ok = _check("the Hunt map shows the Undercroft Depths (a combat site on the plaza well)", uc_poi != null and uc_poi.is_combat() and not uc_poi.cleared and uc_poi.distance_to(Vector3.ZERO) < 1.0) and ok
+	# LANDMARKS: the cemetery office and the clock tower are on the Hunt's map; the watchman's
+	# [E] goes through the Hunt's interaction
+	var lm := {}
+	for poi in h0.pois:
+		if poi.type in ["watchman", "clocktower"]:
+			lm[poi.type] = poi
+	var wpoi = lm.get("watchman")
+	var talk: Dictionary = wpoi.interaction(wpoi.talk_target.global_position + Vector3(-1.2, 0, 0)) if wpoi != null else {}
+	ok = _check("the Hunt map shows the night-watch office and the clock tower (%s), not as combat sites; the watchman offers [E] %s" % [lm.keys(), talk.get("text", "")],
+		lm.size() == 2 and not lm.watchman.is_combat() and not lm.clocktower.is_combat() and talk.get("act", "") == "micro" and wpoi.interaction(Vector3(0, 0, 0)).is_empty()) and ok
 	h0.deploy.finish()
 	p0.hp = 1e9
 	p0.max_hp = 1e9

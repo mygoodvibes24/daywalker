@@ -55,17 +55,30 @@ static func wall(c, b: StaticBody3D, bt, a: Vector3, e: Vector3, y0: float, y1: 
 			c.box(bt, ctr, size, col)
 		if b != null:
 			col_box(b, ctr, size)
-	var s := 0.0
-	var sorted := holes.duplicate()
-	sorted.sort_custom(func(p, q): return p[0] < q[0])
-	for h in sorted:
-		piece.call(s, h[0], y0, y1, true)
-		piece.call(h[0], h[1], y0, h[2], true)
-		piece.call(h[0], h[1], h[3], y1, true)
-		if h.size() > 4 and h[4]:
-			piece.call(h[0], h[1], h[2], h[3], false)
-		s = h[1]
-	piece.call(s, L, y0, y1, true)
+	# columns between every opening edge; in each, the solid runs between the openings over it
+	var cuts := [0.0, L]
+	for h in holes:
+		cuts.append(clampf(h[0], 0.0, L))
+		cuts.append(clampf(h[1], 0.0, L))
+	cuts.sort()
+	for i in cuts.size() - 1:
+		var s0: float = cuts[i]
+		var s1: float = cuts[i + 1]
+		if s1 - s0 < 0.001:
+			continue
+		var mid := (s0 + s1) * 0.5
+		var spans: Array = []
+		for h in holes:
+			if mid > h[0] and mid < h[1]:
+				spans.append(h)
+		spans.sort_custom(func(p, q): return p[2] < q[2])
+		var y := y0
+		for h in spans:
+			piece.call(s0, s1, y, maxf(h[2], y), true)
+			if h.size() > 4 and h[4]:
+				piece.call(s0, s1, maxf(h[2], y), h[3], false)
+			y = maxf(y, h[3])
+		piece.call(s0, s1, y, y1, true)
 
 
 ## r minus the holes, as a few rectangles (grid split on every hole edge, merged along x).
@@ -150,11 +163,22 @@ static func flight(c, b: StaticBody3D, step_bt, side_bt, p0: Vector3, dir: Vecto
 	sh.points = pts
 	cs.shape = sh
 	b.add_child(cs)
+	# a thin box along the walking surface too: the navmesh parser reads boxes the same way in
+	# every orientation (a convex hull's top face can come out facing down for some directions)
+	var s0 := Vector3(p0.x, y0 + 0.02, p0.z)
+	var s1 := Vector3(p1.x, y1, p1.z)
+	var z := (s1 - s0).normalized()
+	var x := Vector3.UP.cross(z).normalized()
+	var y := z.cross(x)
+	col_box(b, (s0 + s1) * 0.5 - y * 0.06 + Vector3(0, 0.005, 0), Vector3(w, 0.12, s0.distance_to(s1)), Basis(x, y, z))
 
 
 ## An iron railing from a to b (points on the walking surface): posts, a handrail, a mid rail,
-## and a collider 1.05 m tall so nobody walks off the edge.
-static func railing(c, b: StaticBody3D, bt, a: Vector3, e: Vector3, col: Color) -> void:
+## and a collider 1.05 m tall so nobody walks off the edge. `push` moves the collider off the
+## walkway (toward the drop), so a 1.8 m stair keeps a lane on the navmesh for 0.6 m agents.
+## With base_y the collider is a solid balustrade down to that floor, so nothing (nor the navmesh's
+## ledge filter) sees the drop under the handrail.
+static func railing(c, b: StaticBody3D, bt, a: Vector3, e: Vector3, col: Color, push := Vector3.ZERO, base_y := NAN) -> void:
 	var h := 0.95
 	c.beam(bt, a + Vector3(0, h, 0), e + Vector3(0, h, 0), 0.05, 0.05, col)
 	c.beam(bt, a + Vector3(0, h * 0.5, 0), e + Vector3(0, h * 0.5, 0), 0.025, 0.025, col)
@@ -168,7 +192,20 @@ static func railing(c, b: StaticBody3D, bt, a: Vector3, e: Vector3, col: Color) 
 		var z := d.normalized()
 		var x := Vector3.UP.cross(z).normalized()
 		var y := z.cross(x)
-		col_box(b, (a + e) * 0.5 + Vector3(0, 0.55, 0), Vector3(0.12, 1.1, L), Basis(x, y, z))
+		if is_nan(base_y):
+			col_box(b, (a + e) * 0.5 + Vector3(0, 0.55, 0) + push, Vector3(0.12, 1.1, L), Basis(x, y, z))
+		else:
+			var side := Vector3(-z.z, 0, z.x).normalized() * 0.06
+			var pts := PackedVector3Array()
+			for q in [a + push, e + push]:
+				for sd in [side, -side]:
+					pts.append(Vector3(q.x, base_y, q.z) + sd)
+					pts.append(q + Vector3(0, 1.1, 0) + sd)
+			var cs := CollisionShape3D.new()
+			var sh := ConvexPolygonShape3D.new()
+			sh.points = pts
+			cs.shape = sh
+			b.add_child(cs)
 
 
 # ---------------------------------------------------------------- runtime helpers
