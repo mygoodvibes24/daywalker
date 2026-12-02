@@ -585,7 +585,7 @@ func _members_tick(p) -> void:
 	if cleared:
 		return
 	var pp: Vector3 = p.global_position
-	var down := contains(pp) or (inside)
+	var down := contains(pp) or inside
 	if down and members.is_empty() and not specs.is_empty():
 		_spawn_all()
 	elif not down and not members.is_empty():
@@ -600,23 +600,31 @@ func _members_tick(p) -> void:
 				main.release_attack_token(e)
 				e.queue_free()
 				members.remove_at(i)
-		if members.is_empty():
+		var any := false
+		for m in members:
+			if is_instance_valid(m.e) and not m.e.dead:
+				any = true
+		if not any:
+			members.clear()
 			roused = false
+			groups_roused.clear()
 		return
-	var alive := 0
+	var near_k: float = aggro * (p.detect_mult() if p.has_method("detect_mult") else 1.0)
 	for m in members:
 		var e = m.e
 		if not is_instance_valid(e) or e.dead:
 			if not m.get("counted", false):
 				m["counted"] = true
 				specs.erase(m.spec)
-				roused = true
+				rouse_group(String(m.spec.get("group", "")))
 			continue
-		alive += 1
 		e.sheltered = e.global_position.y < -0.5 and zone.has_point(Vector2(e.global_position.x, e.global_position.z))
-		if not roused and (e.global_position.distance_to(pp) < aggro * (p.detect_mult() if p.has_method("detect_mult") else 1.0) or e.hp < e.max_hp - 0.01 or e.staggered):
-			rouse()
-		if not roused:
+		var g := String(m.spec.get("group", ""))
+		if not m.get("roused", false):
+			if groups_roused.has(g) or e.global_position.distance_to(pp) < near_k or e.hp < e.max_hp - 0.01 or e.staggered:
+				rouse_group(g)
+				m["roused"] = true
+		if not m.get("roused", false):
 			if e.speed > 0.0:
 				m["speed"] = e.speed
 				e.speed = 0.0
@@ -629,26 +637,45 @@ func _members_tick(p) -> void:
 		on_cleared()
 
 
+var groups_roused := {}
+
+
+func _spawn_one(s: Dictionary) -> CharacterBody3D:
+	var e: CharacterBody3D = EnemyScript.new()
+	e.main = main
+	e.kind = int(s.get("kind", 0))
+	e.position = s.pos + Vector3(0, 0.08, 0)
+	e.sheltered = true
+	main.enemies_root.add_child(e)
+	e.visual.rotation.y = float(s.get("yaw", 0.0))
+	if String(s.get("elite", "")) != "":
+		var Cfg = load("res://scripts/hunt/hunt_config.gd")
+		Elite.apply(e, Cfg.ELITES[s.elite], s.get("ename", "Courtier"))
+	return e
+
+
 func _spawn_all() -> void:
 	for s in specs:
-		var e: CharacterBody3D = EnemyScript.new()
-		e.main = main
-		e.kind = int(s.get("kind", 0))
-		e.position = s.pos + Vector3(0, 0.08, 0)
-		e.sheltered = true
-		main.enemies_root.add_child(e)
-		e.visual.rotation.y = float(s.get("yaw", 0.0))
-		if String(s.get("elite", "")) != "":
-			var Cfg = load("res://scripts/hunt/hunt_config.gd")
-			Elite.apply(e, Cfg.ELITES[s.elite], s.get("ename", "Courtier"))
-		members.append({"spec": s, "e": e})
+		var e := _spawn_one(s)
+		var m := {"spec": s, "e": e}
+		if groups_roused.has(String(s.get("group", ""))):
+			m["roused"] = true
+		members.append(m)
+
+
+## Wake one group of members (all of them for ""), the rest stay at their posts.
+func rouse_group(g: String) -> void:
+	groups_roused[g] = true
+	for m in members:
+		if String(m.spec.get("group", "")) == g:
+			m["roused"] = true
+	if not roused:
+		roused = true
+		on_roused()
 
 
 func rouse() -> void:
-	if roused:
-		return
-	roused = true
-	on_roused()
+	rouse_group("")
 
 
 func on_roused() -> void:
