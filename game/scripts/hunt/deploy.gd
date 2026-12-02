@@ -33,6 +33,9 @@ static func build_points(parent: Node3D) -> Dictionary:
 		root.name = "Deploy_" + d.name.replace(" ", "_").replace(".", "")
 		parent.add_child(root)
 		root.position = Vector3(d.pos.x, preload("res://scripts/map/terrain.gd").height_at(d.pos.x, d.pos.z), d.pos.z) # TERRAIN HOOK
+		if d.get("built", false):
+			out[d.name] = {} # VELVET UNDER HOOK: a real station head (map/vesper_subway.gd), no pit dressing
+			continue
 		out[d.name] = Dressing.deploy_point(d.type, root, d.face)
 	return out
 

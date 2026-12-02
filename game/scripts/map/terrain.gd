@@ -297,12 +297,20 @@ static func build() -> void:
 ## plane follow him underground. Empty (the default) everywhere else and at any other time.
 static var under_rect := Rect2()
 static var under_y := 0.0
+## VELVET UNDER HOOK: more spaces below the street (map/under_kit.gd: the Vesper Line subway,
+## the Sanguine club): key -> [Rect2, Callable(x, z) -> floor y], set while Sol is down there.
+static var unders := {}
 
 
 ## Ground height at (x, z), on the same triangles as the collision shape and the meshes.
 static func height_at(x: float, z: float) -> float:
 	if under_rect.has_area() and under_rect.has_point(Vector2(x, z)):
 		return under_y # UNDERCROFT HOOK
+	if not unders.is_empty():
+		for k in unders:
+			var u: Array = unders[k]
+			if (u[0] as Rect2).has_point(Vector2(x, z)):
+				return (u[1] as Callable).call(x, z)
 	if not _built:
 		build()
 	var gx := (x - ORIGIN) / STEP

@@ -97,6 +97,7 @@ var dead := false
 var knockback := Vector3.ZERO
 var flash_t := 0.0
 var burning := false
+var sheltered := false # VELVET UNDER HOOK: below the street (map/under_kit.gd), out of the sun
 var phase := 0.0
 var agent: NavigationAgent3D
 var repath_t := 0.0
@@ -625,7 +626,7 @@ func _physics_process(delta: float) -> void:
 		_start_transform()
 	elif kind == WEREWOLF and transformed and day and transform_t <= 0.0:
 		_revert_transform()
-	burning = kind == VAMPIRE and main.daylight() > 0.15
+	burning = kind == VAMPIRE and not sheltered and main.daylight() > 0.15
 	if burning:
 		hp -= 20.0 * delta
 		if hp <= 0.0:

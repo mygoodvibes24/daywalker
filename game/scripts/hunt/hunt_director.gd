@@ -143,6 +143,9 @@ func build_world() -> void:
 		poi.setup(self, e.type, e.seed, e.get("boss", {}))
 		poi.position = e.pos
 		register_poi(poi)
+	for sp in [main.get("subway"), main.get("club")]: # VELVET UNDER HOOK: the subway and the club
+		if sp != null and sp.has_method("register_poi_with"):
+			sp.register_poi_with(self)
 	var avoid: Array = []
 	for poi in pois:
 		avoid.append(poi.position)

@@ -64,6 +64,8 @@ var ui_block_until := 0 # ms; swallows the button press that closed a menu
 var hunt: HuntDirector = null # HUNT HOOK: hunt_director.gd while a Hunt runs (null in free roam)
 var free_roam := false # debug only (--freeroam / ?freeroam): plaza start + the old roaming spawner
 var depths: Node3D # UNDERCROFT HOOK: map/undercroft.gd (the Undercroft Depths and its rival)
+var subway: Node3D # VELVET UNDER HOOK: map/vesper_subway.gd (the Vesper Line station under the Mile)
+var club: Node3D # VELVET UNDER HOOK: map/velvet_club.gd (Sanguine, the club on the Mile, and its blood den)
 
 
 func _ready() -> void:
@@ -258,6 +260,13 @@ func _build_lair() -> void:
 	depths = Depths.new()
 	depths.main = self
 	add_child(depths)
+	# VELVET UNDER HOOK: the Vesper Line subway and the Sanguine club (before the navmesh bake)
+	subway = load("res://scripts/map/vesper_subway.gd").new()
+	subway.main = self
+	add_child(subway)
+	club = load("res://scripts/map/velvet_club.gd").new()
+	club.main = self
+	add_child(club)
 
 
 ## Bake a navmesh from the generated city so enemies path around buildings.
@@ -269,7 +278,7 @@ func _bake_navigation() -> void:
 	nm.agent_height = 1.75
 	nm.agent_max_climb = 0.25
 	var pr: Rect2 = city.play_rect # MAP HOOK: bake the whole large map
-	nm.filter_baking_aabb = AABB(Vector3(pr.position.x - 1.0, -6.0, pr.position.y - 1.0), Vector3(pr.size.x + 2.0, 40.0, pr.size.y + 2.0)) # TERRAIN HOOK: the hills and the lake bed
+	nm.filter_baking_aabb = AABB(Vector3(pr.position.x - 1.0, -8.0, pr.position.y - 1.0), Vector3(pr.size.x + 2.0, 42.0, pr.size.y + 2.0)) # VELVET UNDER HOOK: down to the club's blood den (-7) # TERRAIN HOOK: the hills and the lake bed
 	nm.agent_max_slope = 38.0 # TERRAIN HOOK: walkable hills, the steep faces stay out
 	nm.cell_size = 0.3 # MAP HOOK: coarser cells keep the ~430 m bake fast (the map uses the same size)
 	NavigationServer3D.map_set_cell_size(get_world_3d().navigation_map, nm.cell_size) # MAP HOOK
