@@ -37,6 +37,8 @@ var baked: TextureRect
 var _bake_key := ""
 var bakes := 0 # smoke test: how often the static layer was re-rendered
 var world_hidden := false # smoke test: the 3D world is off while the map is up
+var live_draw_us := 0 # smoke test: the last live-layer draw, microseconds
+var bake_draw_us := 0 # smoke test: the last static-layer draw, microseconds
 var spaced: FontVariation # the serif, letter-spaced, for district names
 var fog_img: Image # 48x48: alpha = unexplored
 var fog_tex: ImageTexture
@@ -110,7 +112,7 @@ func _ready() -> void:
 	spaced.base_font = S.serif_bold()
 	spaced.spacing_glyph = 3
 	fog_img = Image.create(FOG_N, FOG_N, false, Image.FORMAT_RGBA8)
-	fog_img.fill(Color(PAPER.r * 0.92, PAPER.g * 0.9, PAPER.b * 0.86, 0.72))
+	fog_img.fill(Color(PAPER.r * 0.92, PAPER.g * 0.9, PAPER.b * 0.86, 0.6))
 	fog_tex = ImageTexture.create_from_image(fog_img)
 	panel.visible = false
 
@@ -215,7 +217,7 @@ func _reveal() -> void:
 			if d > 1.0:
 				continue
 			var c := fog_img.get_pixel(i, j)
-			var a := minf(c.a, clampf((d - 0.6) / 0.4, 0.0, 1.0) * 0.72)
+			var a := minf(c.a, clampf((d - 0.6) / 0.4, 0.0, 1.0) * 0.6)
 			if a < c.a - 0.01:
 				c.a = a
 				fog_img.set_pixel(i, j, c)
@@ -227,7 +229,7 @@ func explored() -> float:
 	var n := 0
 	for j in FOG_N:
 		for i in FOG_N:
-			if fog_img.get_pixel(i, j).a < 0.36:
+			if fog_img.get_pixel(i, j).a < 0.3:
 				n += 1
 	return float(n) / (FOG_N * FOG_N)
 
@@ -367,13 +369,19 @@ func _ink_poly(cv: CanvasItem, poly: PackedVector2Array, col: Color, w: float) -
 
 ## The baked layer: everything that only changes when a site is cleared or the layout moves.
 func _draw_map_static() -> void:
+	var t0 := Time.get_ticks_usec()
+	_draw_map_static_body()
+	bake_draw_us = Time.get_ticks_usec() - t0
+
+
+func _draw_map_static_body() -> void:
 	var cv := bake_map # draws below go to the baked layer
 	var side := _side
 	_scale = side / (WORLD * 2.0)
 	_origin = Vector2(side, side) * 0.5
 	var tl := Vector2.ZERO
 	# the river: a blue-grey wash with ripple strokes
-	cv.draw_rect(Rect2(tl, Vector2(side, side)), Color(0.42, 0.5, 0.52, 0.5))
+	cv.draw_rect(Rect2(tl, Vector2(side, side)), Color(0.3, 0.42, 0.48, 0.8))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
 	var ripples := PackedVector2Array()
@@ -543,6 +551,12 @@ func _compass_rose(cv: CanvasItem, c: Vector2, r: float) -> void:
 
 ## The live layer: the fog of war, the Curfew, the Lost Tithe and Sol.
 func _draw_map() -> void:
+	var t0 := Time.get_ticks_usec()
+	_draw_map_live()
+	live_draw_us = Time.get_ticks_usec() - t0
+
+
+func _draw_map_live() -> void:
 	var side := _side
 	_scale = side / (WORLD * 2.0)
 	_origin = Vector2(side, side) * 0.5
@@ -567,8 +581,12 @@ func _draw_map() -> void:
 	var pc := _w2m(p.global_position)
 	var f := Vector2(sin(p.facing), cos(p.facing))
 	var rt := Vector2(f.y, -f.x)
-	var arrow := PackedVector2Array([pc + f * 12.0, pc - f * 7.0 + rt * 8.0, pc - f * 3.0, pc - f * 7.0 - rt * 8.0])
-	canvas.draw_circle(pc, 15.0, Color(1.0, 0.95, 0.85, 0.4))
+	var arrow := PackedVector2Array([pc + f * 16.0, pc - f * 9.0 + rt * 11.0, pc - f * 4.0, pc - f * 9.0 - rt * 11.0])
+	# QA4 #15: a clear "you are here": a pale halo and a pulsing crimson ring round a larger arrow
+	var pulse := fmod(Time.get_ticks_msec() / 1000.0, 1.2) / 1.2
+	canvas.draw_circle(pc, 20.0, Color(1.0, 0.95, 0.85, 0.55))
+	canvas.draw_arc(pc, 20.0 + pulse * 18.0, 0, TAU, 40, Color(0.75, 0.04, 0.06, 0.9 * (1.0 - pulse)), 3.0, true)
+	canvas.draw_arc(pc, 20.0, 0, TAU, 40, Color(INK, 0.8), 1.5, true)
 	canvas.draw_colored_polygon(arrow, Color(0.75, 0.04, 0.06))
 	arrow.append(arrow[0])
 	canvas.draw_polyline(arrow, INK, 1.8, true)
@@ -635,7 +653,7 @@ func _landmark_icon(c: Vector2, icon: String) -> void:
 func _shade_outside(c: Vector2, r: float, _tl0: Vector2, side: float) -> void:
 	# cheap: a thick translucent ring band just outside the wall
 	var band := side * 1.5
-	canvas.draw_arc(c, r + band * 0.5, 0, TAU, 128, Color(0.55, 0.0, 0.02, 0.28), band)
+	canvas.draw_arc(c, r + band * 0.5, 0, TAU, 128, Color(0.55, 0.0, 0.02, 0.15), band)
 
 
 func _dashed_circle(c: Vector2, r: float, col: Color, ci: CanvasItem = null) -> void:

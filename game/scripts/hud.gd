@@ -311,6 +311,8 @@ func message(text: String) -> void:
 		parts.remove_at(0)
 		if parts.is_empty():
 			return
+	if parts[0].begins_with("DAY ") and parts[0].length() <= 6:
+		return # "DAY 2": the phase line under the compass already says it
 	var line := "  ·  ".join(parts)
 	if line == message_now or (not messages.is_empty() and messages[-1] == line):
 		return
@@ -348,7 +350,7 @@ func _update_messages(dt: float) -> void:
 			shown_log.remove_at(0)
 	# under the compass and phase line in a Hunt; near the top in free roam
 	var hunt_hud: bool = main != null and main.get("hunt") != null
-	message_label.offset_top = 112.0 if hunt_hud else 40.0
+	message_label.offset_top = 124.0 if hunt_hud else 40.0
 	message_label.offset_bottom = message_label.offset_top + 26.0
 
 
@@ -436,7 +438,8 @@ func _update_texts(p) -> void:
 
 # ---------------------------------------------------------------- the bars
 func blood_len(p) -> float:
-	return clampf(300.0 * p.max_hp / 100.0, 220.0, 420.0) # ranks and shrines lengthen it
+	var room := get_viewport().get_visible_rect().size.x * 0.5 - 260.0 - 70.0 # clear of the compass (hunt_hud.gd)
+	return clampf(260.0 * p.max_hp / 100.0, 200.0, clampf(room, 200.0, 420.0)) # ranks and shrines lengthen it
 
 
 func _update_status(p, dt: float) -> void:
@@ -613,6 +616,14 @@ func hints_active() -> bool:
 	return int(HuntMeta.data.get("hunts", 0)) < 1
 
 
+func _boss_bar_up() -> bool:
+	var h = main.get("hunt")
+	if h == null or h.get("hud") == null:
+		return false
+	var bb = h.hud.get("boss_box")
+	return bb != null and bb.visible
+
+
 ## The key-hint strip (per hints_active) and one tip the first time something becomes possible
 ## (a bite, a rank).
 func _update_hints(dt: float) -> void:
@@ -626,7 +637,7 @@ func _update_hints(dt: float) -> void:
 		if tip_t <= 0.0:
 			_refresh_help()
 		return
-	var strip := hints_active()
+	var strip := hints_active() and not _boss_bar_up() # QA4 #10: never under the boss bar
 	help_label.visible = strip
 	help_label.modulate.a = 1.0
 	if not strip:

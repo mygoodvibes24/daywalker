@@ -42,8 +42,8 @@ func _ready() -> void:
 	compass.main = main
 	compass.anchor_left = 0.5
 	compass.anchor_right = 0.5
-	compass.offset_left = -330
-	compass.offset_right = 330
+	compass.offset_left = -260 # round 5: narrower, clear of the bars top left
+	compass.offset_right = 260
 	compass.offset_top = 8
 	compass.offset_bottom = 52
 	root.add_child(compass)
@@ -55,8 +55,8 @@ func _ready() -> void:
 	phase.anchor_right = 0.5
 	phase.offset_left = -400
 	phase.offset_right = 400
-	phase.offset_top = 66
-	phase.offset_bottom = 92
+	phase.offset_top = 72 # under the compass's bearing label
+	phase.offset_bottom = 96
 	phase.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(phase)
 
@@ -116,8 +116,8 @@ func _ready() -> void:
 	map_hint.align = HORIZONTAL_ALIGNMENT_RIGHT
 	map_hint.anchor_left = 0.5
 	map_hint.anchor_right = 0.5
-	map_hint.offset_left = 180
-	map_hint.offset_right = 330
+	map_hint.offset_left = 110
+	map_hint.offset_right = 260
 	map_hint.offset_top = 52
 	map_hint.offset_bottom = 72
 	root.add_child(map_hint)
@@ -220,9 +220,32 @@ func _boss_bar(real_dt: float) -> void:
 	if b != null and is_instance_valid(b) and not b.dead and (b == director.boss or b.global_position.distance_to(main.player.global_position) < 45.0):
 		boss_box.visible = true
 		boss_name.text = b.boss_name
+		_hide_markers_near(b.global_position)
 		var f: float = clampf(b.hp / maxf(b.max_hp, 1.0), 0.0, 1.0)
 		boss_bar.value = f
 		boss_lag.value = maxf(f, move_toward(boss_lag.value, f, real_dt * 0.25))
 	else:
 		boss_box.visible = false
 		boss_lag.value = 1.0
+		_hide_markers_near(Vector3.INF)
+
+
+var _hidden_markers: Array = []
+
+
+## QA4 #10: while the boss bar carries the name, the site's floating 3D name over the fight (and
+## clipped at the top of the screen) is hidden; it comes back when the bar goes.
+func _hide_markers_near(at: Vector3) -> void:
+	if at == Vector3.INF:
+		if _hidden_markers.is_empty():
+			return
+		for m in _hidden_markers:
+			if is_instance_valid(m):
+				m.visible = true
+		_hidden_markers.clear()
+		return
+	for poi in director.pois:
+		var m = poi.get("marker")
+		if m != null and is_instance_valid(m) and m.visible and poi.global_position.distance_to(at) < 45.0:
+			m.visible = false
+			_hidden_markers.append(m)
