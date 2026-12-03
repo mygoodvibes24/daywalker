@@ -207,16 +207,124 @@ func run(t: SceneTree, c: Callable) -> bool:
 		_worst(worst, FB.estimate(lair, Transform3D(Basis.looking_at(sh[1] - sh[0], Vector3.UP), sh[0]), sh[2], 80.0))
 	ok = _ok("the lair stays within the web budget (worst %d draws / %d tris / %d lights; budget %d / %d)" % [worst.draws, worst.tris, worst.lights, DRAW_BUDGET, TRI_BUDGET],
 		worst.draws <= DRAW_BUDGET and worst.tris <= TRI_BUDGET and worst.lights <= 8) and ok
-	# Begin the Hunt: the seed the briefing showed goes to the Hunt
-	lair.begin_hunt()
-	var handed: bool = HD.requested and HD.next_seed == lair.hunt_seed and lair.leaving
-	_kill_tweens()
-	HD.next_seed = -1
-	ok = _ok("Begin the Hunt asks main.tscn for a Hunt with the briefing's seed", handed) and ok
+	# Begin the Hunt: the cutscene (cutscene/hunt_cutscene.gd), then the seed the briefing showed goes to the Hunt
+	ok = await _cutscene_checks(lair, p, HD, worst) and ok
 	lair.queue_free()
 	await tree.process_frame
 	HD.requested = false
 	return ok
+
+
+## The Begin the Hunt cutscene: it plays on Begin the Hunt, each beat drives Sol (crouch + IK on the
+## laces, the jacket, the shades from hand to face, the walk out), it ends in black and hands over to
+## the Hunt (whose drop-in follows); Skip works after 0.5 s; the Options toggle off goes straight on.
+func _cutscene_checks(lair, p, HD, worst: Dictionary) -> bool:
+	var ok := true
+	var HC = load("res://scripts/cutscene/hunt_cutscene.gd")
+	var St = load("res://scripts/settings.gd")
+	var keep_setting: bool = St.hunt_cutscene
+	St.hunt_cutscene = true
+	HC.force = 0
+	ok = _ok("the cutscene is on by default and follows the Options toggle (test flags skip it)", HC.wanted() and FileAccess.get_file_as_string("res://scripts/menu/options_panel.gd").contains("Play the Begin the Hunt cutscene")
+		and FileAccess.get_file_as_string("res://scripts/cutscene/hunt_cutscene.gd").contains("mm.test_flags()")) and ok
+	p.global_position = Rooms.STATIONS.table.pos + Vector3(0, 0.1, 0)
+	await _frames(2)
+	lair.use_station("table")
+	await _frames(2)
+	lair.hold_load = true # the checks stop short of loading main.tscn
+	lair.begin_hunt()
+	var hc = lair.cutscene
+	var cs = hc.cs if hc != null else null
+	var started: bool = cs != null and cs.playing and cs.camera.current and lair.left == false and not lair.panel.visible and HD.requested
+	await _frames(20)
+	var ik = hc.ik if hc != null else null
+	var b1: bool = started and hc.beat == 1 and p.crouched and ik != null and float(ik.arms.L.weight) > 0.0 and ik.solves > 0 and cs.bars_visible()
+	ok = _ok("Begin the Hunt plays the cutscene: letterbox, the cutscene camera, beat 1 Sol crouched with both hands on his laces (IK weight %.2f, %d solves)" % [float(ik.arms.L.weight) if ik else 0.0, ik.solves if ik else 0], b1) and ok
+	var cams_ok := true
+	for tt in [6.9, 8.0, 11.0, 12.0, 12.6, 16.0, 18.4, 21.0, 24.0, 26.0]:
+		cs.t = tt
+		await _frames(3)
+		match tt:
+			8.0: cams_ok = cams_ok and hc.beat == 2 and not p.crouched and float(ik.arms.R.weight) > 0.5
+			12.0: cams_ok = cams_ok and hc.beat == 3 and (hc.glasses == null or (hc.shades.visible and hc.shades_k >= 0.0))
+			12.6: cams_ok = cams_ok and (hc.glasses == null or (hc.glasses.visible and not hc.shades.visible))
+			16.0: cams_ok = cams_ok and hc.beat == 4
+		_worst(worst, FB.estimate(lair, cs.camera.global_transform, cs.camera.fov, 80.0))
+		if not cams_ok:
+			print("    cutscene at %.1f: beat %d crouched %s R %.2f shades %s" % [tt, hc.beat, p.crouched, float(ik.arms.R.weight), hc.shades_k])
+	ok = _ok("beats 2-4: he stands and works the lapels, the shades travel from his hand to his face and stay on, Nia's line", cams_ok) and ok
+	cs.t = 18.0
+	var at0: Vector3 = p.global_position
+	await _frames(40)
+	var walked: float = p.global_position.distance_to(at0)
+	ok = _ok("beat 5: he walks out (%.2f m, velocity %.2f) toward the subway gate" % [walked, p.velocity.length()], hc.beat >= 5 and walked > 0.05 and p.velocity.length() > 0.5) and ok
+	ok = _ok("the cutscene's shots stay within the lair budget (worst %d draws / %d tris / %d lights)" % [worst.draws, worst.tris, worst.lights],
+		worst.draws <= DRAW_BUDGET and worst.tris <= TRI_BUDGET and worst.lights <= 8) and ok
+	cs.t = cs.length - 0.02
+	await _frames(4)
+	await _frames(4)
+	var ended: bool = cs.done and not cs.skipped and lair.left and cs.fade_alpha() > 0.95 and lair.load_requested
+	_kill_tweens()
+	ok = _ok("the cutscene ends in black and hands over to the Hunt (seed %d, drop-in next)" % HD.next_seed, ended and HD.requested and HD.next_seed == lair.hunt_seed) and ok
+	# Skip: not before 0.5 s, then Esc / Enter / Space / pad A / Start
+	lair.cutscene.queue_free()
+	lair.leaving = false
+	lair.left = false
+	lair.begin_hunt()
+	cs = lair.cutscene.cs
+	await _frames(1)
+	_key(KEY_ESCAPE)
+	await _frames(1)
+	var early: bool = cs.playing and not cs.skipped
+	cs.t = 3.0
+	_key(KEY_SPACE)
+	await _frames(2)
+	var skipped: bool = cs.done and cs.skipped and lair.left
+	_kill_tweens()
+	var pad_ok := true
+	for btn in [JOY_BUTTON_A, JOY_BUTTON_START]:
+		lair.cutscene.queue_free()
+		lair.leaving = false
+		lair.left = false
+		lair.begin_hunt()
+		var c2 = lair.cutscene.cs
+		c2.t = 1.0
+		var ev := InputEventJoypadButton.new()
+		ev.button_index = btn
+		ev.pressed = true
+		Input.parse_input_event(ev)
+		await _frames(2)
+		ev = ev.duplicate()
+		ev.pressed = false
+		Input.parse_input_event(ev)
+		pad_ok = pad_ok and c2.skipped and lair.left
+		_kill_tweens()
+	ok = _ok("Skip: ignored in the first 0.5 s, then Space (and pad A / Start) skips straight to the Hunt", early and skipped and pad_ok) and ok
+	# the toggle off: straight to the fade and the drop-in
+	lair.cutscene.queue_free()
+	lair.cutscene = null
+	lair.leaving = false
+	lair.left = false
+	St.hunt_cutscene = false
+	lair.begin_hunt()
+	lair.load_requested = false
+	var straight: bool = lair.cutscene == null and lair.left and HD.requested and HD.next_seed == lair.hunt_seed
+	_kill_tweens()
+	HD.next_seed = -1
+	St.hunt_cutscene = keep_setting
+	HC.force = 0
+	ok = _ok("with the Options toggle off, Begin the Hunt goes straight to the Hunt (no cutscene)", straight) and ok
+	return ok
+
+
+func _key(k: int) -> void:
+	var ev := InputEventKey.new()
+	ev.keycode = k
+	ev.pressed = true
+	Input.parse_input_event(ev)
+	ev = ev.duplicate()
+	ev.pressed = false
+	Input.parse_input_event(ev)
 
 
 func _kill_tweens() -> void:
