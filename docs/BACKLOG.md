@@ -13,7 +13,7 @@ Requests from the owner's playtests that aren't built yet, in the order they'll 
   - Better captive models and loot pickup visuals.
 
 ## Next, in this order
-0. **Wardrobe coats (owner, high priority).** The coats on show in the wardrobe, such as the duster, must be the real coat Sol wears, not a stand-in. Make each coat variant a better 3D model that moves like his coat (driven by the coat cloth sim), on Sol and on display.
+0. **Wardrobe coats → dash afterimages (owner, high priority) — DONE.** A misunderstanding: the owner meant the Blood Dash afterimages, not the wardrobe. The "shadows of coats" Sol leaves when he dashes were primitive stand-ins (capsule, cylinder, sphere); they are now frozen silhouettes of Sol himself (his real body, coat with the cloth exactly as the sim had it, head, hands, sword, outfit pieces), from a fixed pool in `player.gd`, fewer on low VFX settings. The Red Afterimage Rite leaves a crimson one where it bursts. Smoke-tested.
 1. **Better VFX:** sword clashes, special powers and moves, power-ups, getting hit.
 2. **Blood capsules and blood tablets:** healing items you can carry and use.
 3. **Velvet Mile underground.** Stairs down at the Vesper Line station into an underground subway area. A nightclub in the Velvet Mile you can walk into, with dancers.

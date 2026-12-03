@@ -77,7 +77,10 @@ var since_dash := 99.0 # game seconds since the last Blood Dash started
 var since_hurt := 99.0
 var attack_block_until := 0 # ms; swallows the click that captures the mouse
 var ghosts: Array[Node3D] = []
-var ghost_mats: Array[StandardMaterial3D] = []
+var ghost_mats: Array[Material] = [] # ShaderMaterial (Sol's silhouette) or StandardMaterial3D (primitive fallback)
+var ghost_skels: Array[Skeleton3D] = [] # per ghost: its own frozen copy of Sol's skeleton (modular model only)
+var ghost_rigid: Array = [] # per ghost: pooled MeshInstance3Ds for the rigid parts (head, hands, sword, hat...)
+var ghost_skinned: Array = [] # per ghost: [[ghost MeshInstance3D, live MeshInstance3D], ...] (body, coat)
 var ghost_tweens: Array = []
 var ghost_next := 0
 var bite_ready := false # a staggered enemy is in bite reach (the bite owns E / Y then)
@@ -1750,7 +1753,8 @@ func _process(delta: float) -> void:
 	if dash_t > 0.0 or (frenzy_t > 0.0 and hs > 3.0):
 		ghost_t -= delta
 		if ghost_t <= 0.0:
-			ghost_t = 0.025 if dash_t > 0.0 else 0.09
+			# fewer ghosts on low VFX settings, spread out so the trail keeps its length
+			ghost_t = (0.025 if dash_t > 0.0 else 0.09) * float(GHOST_POOL) / float(ghost_count())
 			_spawn_ghost()
 
 
@@ -1768,12 +1772,110 @@ func _lock_camera(dt: float) -> void:
 		lock_reticle.global_position = lp
 
 
-## After-images come from a small pool of 3-mesh silhouettes (cheap on web GPUs).
+## DASH AFTERIMAGES: a pool of frozen silhouettes of Sol himself. Each ghost holds its own
+## Skeleton3D (bones copied from the live one) carrying MeshInstance3Ds that share the live body's
+## and coat's Mesh and Skin resources, plus pooled MeshInstance3Ds for the rigid parts (head, hands,
+## sword, hat, scarf, boots...). At spawn every bone pose is copied from the live skeleton (the coat
+## chains as the cloth sim left them) and the rigid parts are placed where they are on Sol, then the
+## ghost is frozen: no AnimationPlayer, no coat sim, nothing per frame but the fade tween. One
+## translucent rim-lit material per ghost, no shadows. Built once (GHOST_POOL dash ghosts + one for the
+## Red Afterimage Rite), reused forever; the pool only grows if the outfit gains rigid pieces.
+## Without the modular model the old primitive silhouettes stand in.
+const GHOST_SHADER := """
+shader_type spatial;
+render_mode unshaded, cull_back, depth_draw_always, shadows_disabled;
+uniform vec4 col : source_color = vec4(0.08, 0.06, 0.12, 1.0);
+uniform float alpha = 0.45;
+void fragment() {
+	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0);
+	ALBEDO = col.rgb * (0.7 + 2.2 * rim);
+	ALPHA = alpha * (0.45 + 0.55 * rim);
+}
+"""
+static var _ghost_shader: Shader
+const GHOST_RITE := GHOST_POOL # the extra slot the Red Afterimage uses (outside the dash rotation)
+
+
 func _build_ghosts() -> void:
+	var live_skel: Skeleton3D = model_root.get_node_or_null("Skeleton3D") as Skeleton3D if model_root != null else null
+	if live_skel == null:
+		_build_primitive_ghosts()
+		return
+	if _ghost_shader == null:
+		_ghost_shader = Shader.new()
+		_ghost_shader.code = GHOST_SHADER
+	for i in range(GHOST_POOL + 1):
+		var m := ShaderMaterial.new()
+		m.shader = _ghost_shader
+		var g := Node3D.new()
+		g.name = "Afterimage%d" % i
+		g.top_level = true
+		g.visible = false
+		var sk := Skeleton3D.new()
+		sk.name = "Skeleton3D"
+		for b in live_skel.get_bone_count():
+			sk.add_bone(live_skel.get_bone_name(b))
+		for b in live_skel.get_bone_count():
+			sk.set_bone_parent(b, live_skel.get_bone_parent(b))
+			sk.set_bone_rest(b, live_skel.get_bone_rest(b))
+		g.add_child(sk)
+		var skinned := []
+		for c in live_skel.get_children():
+			var lm := c as MeshInstance3D
+			if lm == null or lm.skin == null or lm.mesh == null:
+				continue
+			var gm := MeshInstance3D.new()
+			gm.name = lm.name
+			gm.mesh = lm.mesh
+			gm.skin = lm.skin
+			gm.transform = lm.transform
+			gm.material_override = m
+			gm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			sk.add_child(gm)
+			gm.skeleton = NodePath("..")
+			skinned.append([gm, lm])
+		add_child(g)
+		ghosts.append(g)
+		ghost_mats.append(m)
+		ghost_skels.append(sk)
+		ghost_rigid.append([])
+		ghost_skinned.append(skinned)
+		ghost_tweens.append(null)
+		_ghost_rigid_slots(i, 12)
+
+
+## Make sure ghost `i` has at least `n` pooled rigid MeshInstance3Ds (allocates only when it grows).
+func _ghost_rigid_slots(i: int, n: int) -> void:
+	var arr: Array = ghost_rigid[i]
+	while arr.size() < n:
+		var mi := MeshInstance3D.new()
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.material_override = ghost_mats[i]
+		mi.visible = false
+		ghosts[i].add_child(mi)
+		arr.append(mi)
+
+
+## The rigid (non-skinned) meshes Sol shows right now: head, hands, sword, scabbard, outfit pieces.
+## Trails and other see-through effects are left out.
+func _ghost_rigid_sources() -> Array:
+	var out := []
+	for n in model_root.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi.mesh == null or mi.skin != null or mi.top_level or not mi.is_visible_in_tree() or mi.mesh is ImmediateMesh:
+			continue
+		var mat: Material = mi.material_override if mi.material_override != null else mi.get_active_material(0)
+		if mat is BaseMaterial3D and (mat as BaseMaterial3D).transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+			continue
+		out.append(mi)
+	return out
+
+
+func _build_primitive_ghosts() -> void:
 	var body := U.capsule(0.22, 1.85)
 	var coat_mesh := U.cyl(0.26, 0.5, 1.3)
 	var head := U.sphere(0.17)
-	for i in range(GHOST_POOL):
+	for i in range(GHOST_POOL + 1):
 		var m := StandardMaterial3D.new()
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -1786,22 +1888,81 @@ func _build_ghosts() -> void:
 		add_child(g)
 		ghosts.append(g)
 		ghost_mats.append(m)
+		ghost_skels.append(null)
+		ghost_rigid.append([])
+		ghost_skinned.append([])
 		ghost_tweens.append(null)
+
+
+## How many of the pool's dash ghosts the VFX setting allows (2 on Very Low .. all 6 on Ultra).
+func ghost_count() -> int:
+	return clampi(roundi(GHOST_POOL * Settings.vfx_amount), 2, GHOST_POOL)
 
 
 func _spawn_ghost() -> void:
 	if ghosts.is_empty():
 		_build_ghosts()
-	var i := ghost_next
-	ghost_next = (ghost_next + 1) % GHOST_POOL
+	var n := ghost_count()
+	var i := ghost_next % n
+	ghost_next = (i + 1) % n
+	var hot := frenzy_t > 0.0 or rage_t > 0.0
+	spawn_afterimage(i, Color(0.7, 0.0, 0.05) if hot else Color(0.08, 0.06, 0.12), 0.4 if hot else 0.45, 0.0, 0.25)
+
+
+## Red Afterimage (blood_rite.gd): a crimson Sol left where the dash began, holding until it bursts.
+func spawn_rite_afterimage(hold: float) -> void:
+	if ghosts.is_empty():
+		_build_ghosts()
+	spawn_afterimage(GHOST_RITE, Color(0.85, 0.02, 0.06), 0.55, hold, 0.2)
+
+
+## Freeze ghost `i` as Sol is right now: copy the pose (every bone, the coat chains included) and the
+## rigid parts, then hold `hold` s and fade the alpha out over `fade` s.
+func spawn_afterimage(i: int, col: Color, alpha: float, hold: float, fade: float) -> void:
 	var g := ghosts[i]
 	var m := ghost_mats[i]
 	if ghost_tweens[i] != null:
 		(ghost_tweens[i] as Tween).kill()
-	m.albedo_color = Color(0.7, 0.0, 0.05, 0.4) if (frenzy_t > 0.0 or rage_t > 0.0) else Color(0.08, 0.06, 0.12, 0.45)
-	g.global_transform = visual.global_transform
+	var sk: Skeleton3D = ghost_skels[i]
+	if sk != null:
+		g.global_transform = model_root.global_transform
+		var live: Skeleton3D = model_root.get_node("Skeleton3D")
+		sk.transform = live.transform
+		# global poses (what is on screen, IK and limits included) turned back into local poses
+		for b in live.get_bone_count():
+			var gp := live.get_bone_global_pose(b)
+			var par := live.get_bone_parent(b)
+			var lp := live.get_bone_global_pose(par).affine_inverse() * gp if par >= 0 else gp
+			sk.set_bone_pose_position(b, lp.origin)
+			sk.set_bone_pose_rotation(b, lp.basis.get_rotation_quaternion())
+			sk.set_bone_pose_scale(b, lp.basis.get_scale())
+		for pair in ghost_skinned[i]:
+			(pair[0] as MeshInstance3D).visible = (pair[1] as MeshInstance3D).is_visible_in_tree()
+		var src := _ghost_rigid_sources()
+		_ghost_rigid_slots(i, src.size())
+		var inv := model_root.global_transform.affine_inverse()
+		var slots: Array = ghost_rigid[i]
+		for k in slots.size():
+			var gm := slots[k] as MeshInstance3D
+			if k < src.size():
+				var lm := src[k] as MeshInstance3D
+				gm.mesh = lm.mesh
+				gm.transform = inv * lm.global_transform
+				gm.visible = true
+			else:
+				gm.visible = false
+		m.set_shader_parameter("col", col)
+		m.set_shader_parameter("alpha", alpha)
+	else:
+		g.global_transform = visual.global_transform
+		(m as StandardMaterial3D).albedo_color = Color(col, alpha)
 	g.visible = true
 	var tw := create_tween()
-	tw.tween_property(m, "albedo_color:a", 0.0, 0.25)
+	if hold > 0.0:
+		tw.tween_interval(hold)
+	if sk != null:
+		tw.tween_method(func(a: float): m.set_shader_parameter("alpha", a), alpha, 0.0, fade)
+	else:
+		tw.tween_property(m, "albedo_color:a", 0.0, fade)
 	tw.tween_callback(g.hide)
 	ghost_tweens[i] = tw

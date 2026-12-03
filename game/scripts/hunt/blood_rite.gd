@@ -116,6 +116,8 @@ static func on_dashed(prog, _dir: Vector3) -> void:
 		var at: Vector3 = p.global_position
 		var main = prog.main
 		HFx.puff(main, at + Vector3(0, 1.0, 0), Color(0.7, 0.02, 0.05), 6, 0.15, 1.2)
+		if p.has_method("spawn_rite_afterimage"):
+			p.spawn_rite_afterimage(0.45) # a crimson Sol stays where the dash began until it bursts
 		var wm: WeakRef = weakref(main) # QA3 #16: never capture a node a timer can outlive
 		main.get_tree().create_timer(0.45, false).timeout.connect(func():
 			var main2 = wm.get_ref()

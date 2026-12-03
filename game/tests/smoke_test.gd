@@ -628,6 +628,61 @@ func _coat_checks(main) -> bool:
 	p.mod_anim.tree.active = true
 	ok = _check("coat comes to rest on a still body (%.4f m/s)" % rest_motion, rest_motion < 0.03) and ok # the standing breeze keeps a slight drift
 	ok = _check("modular model animates with clips", p.mod_anim != null and p.mod_anim.tree != null and p.mod_anim.tree.active) and ok
+	ok = await _afterimage_checks(p, sim) and ok
+	return ok
+
+
+## Dash afterimages are frozen silhouettes of Sol himself: his real meshes (the same Mesh and Skin
+## resources as the live body and coat), posed exactly as he was, coat chains included, at spawn.
+func _afterimage_checks(p, sim) -> bool:
+	var ok := true
+	var skel: Skeleton3D = p.model_root.get_node("Skeleton3D")
+	_pad_axis(JOY_AXIS_LEFT_Y, -1.0)
+	for i in 30: await physics_frame # running: the coat chains are swung out
+	_pad_axis(JOY_AXIS_LEFT_Y, 0.0)
+	p._spawn_ghost()
+	var gi: int = (p.ghost_next - 1 + p.ghost_count()) % p.ghost_count()
+	var g: Node3D = p.ghosts[gi]
+	var gsk: Skeleton3D = p.ghost_skels[gi]
+	var live_meshes := {}
+	for mi in p.model_root.find_children("*", "MeshInstance3D", true, false):
+		live_meshes[(mi as MeshInstance3D).mesh] = true
+	var coat_live := p.model_root.find_child("Coat", true, false) as MeshInstance3D
+	var body_live := p.model_root.find_child("Body", true, false) as MeshInstance3D
+	var shares_coat := false
+	var shares_body := false
+	var all_real := true
+	var n_vis := 0
+	for mi in g.find_children("*", "MeshInstance3D", true, false):
+		var gm := mi as MeshInstance3D
+		if not gm.visible:
+			continue
+		n_vis += 1
+		all_real = all_real and live_meshes.has(gm.mesh) and gm.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if gm.mesh == coat_live.mesh and gm.skin == coat_live.skin:
+			shares_coat = true
+		if gm.mesh == body_live.mesh and gm.skin == body_live.skin:
+			shares_body = true
+	# the coat chain bones (and the rest) match the live pose at spawn
+	var worst := 0.0
+	var swung := 0.0
+	for b in skel.get_bone_count():
+		var d := skel.get_bone_global_pose(b).origin.distance_to(gsk.get_bone_global_pose(b).origin)
+		worst = maxf(worst, d)
+		if skel.get_bone_name(b).begins_with("Coat"):
+			swung = maxf(swung, gsk.get_bone_pose_rotation(b).angle_to(skel.get_bone_rest(b).basis.get_rotation_quaternion()))
+	var frozen := gsk.get_parent() == g and g.find_children("*", "AnimationPlayer", true, false).is_empty() and g.find_children("*", "AnimationTree", true, false).is_empty() \
+		and g.find_child("CoatSim", true, false) == null
+	ok = _check("dash afterimage is Sol's real body and coat (%d meshes, coat %s, body %s, all real %s, frozen %s)" % [n_vis, shares_coat, shares_body, all_real, frozen],
+		shares_coat and shares_body and all_real and n_vis >= 4 and frozen and g.visible) and ok
+	ok = _check("afterimage pose matches the live pose at spawn, coat chains included (worst %.4f m, coat swing %.3f rad)" % [worst, swung], worst < 0.002 and swung > 0.01) and ok
+	# reused, not allocated per dash; the fade hides it again
+	var pool_n: int = p.ghosts.size()
+	for i in 20:
+		p._spawn_ghost()
+	for i in 30: await physics_frame
+	ok = _check("afterimages come from a fixed pool and fade out (%d ghosts, %d visible after 0.5 s)" % [p.ghosts.size(), p.ghosts.filter(func(x): return x.visible).size()],
+		p.ghosts.size() == pool_n and p.ghosts.filter(func(x): return x.visible).is_empty()) and ok
 	return ok
 
 
