@@ -85,6 +85,8 @@ var combat_k := 0.0 # 0 calm .. 1 fighting: eases the combat camera in and out (
 var _combat_hold := 0.0 # seconds the camera stays in after the last sign of a fight
 var _punch_in := 0.0 # 0..1 camera punch-in on a heavy connect (cam_punch_in), decays in ~0.3 s
 var _arm_cur := 4.8 # the camera arm before the punch-in and the clearance pass
+var look_hint: Node3D = null # INTERIOR HOOK: someone the idle camera turns to keep in frame (the office's watchman)
+var _look_idle := 9.0 # seconds since the last mouse / right-stick look
 var cam_self_fade := 0.0 # Sol fades when the lens is right behind his head (tight interiors)
 var ghost_t := 0.0
 var facing := PI
@@ -339,6 +341,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		cam_yaw -= mm.relative.x * Settings.mouse_look()
 		cam_pitch = clampf(cam_pitch - mm.relative.y * Settings.mouse_look() * Settings.y_sign(), -1.1, 0.35)
+		if mm.relative.length() > 0.5:
+			_look_idle = 0.0
 	elif event.is_action_pressed("ui_cancel"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
@@ -636,10 +640,27 @@ func _camera_tick(delta: float, real_dt: float) -> void:
 	_arm_cur = minf(_arm_cur, spring.spring_length) # ease back out from wherever a wall held it
 	var final_len := maxf(spring.spring_length - 0.55 * pk, minf(spring.spring_length, CAM_MIN_ARM))
 	spring.spring_length = final_len
+	if final_len < CAM_MIN_ARM and _lens_q != null and not _lens_ok(spring.global_position + spring.global_transform.basis.z.normalized() * final_len, get_world_3d().direct_space_state):
+		spring.position.x = 0.0 # even the shoulder is in the wall (a one-sided collider): the lens goes to his head
 	# the spring places the lens on its next physics tick; place it now so a fast turn never shows a
 	# frame from inside the wall
 	camera.position = Vector3(0.0, 0.0, minf(final_len, spring.get_hit_length()) if spring.get_hit_length() > 0.05 else final_len)
 	_self_fade()
+
+
+## QA4 #3: in a small room an NPC (map/cemetery_office.gd sets look_hint to Lionel) drifts into frame
+## when the player isn't steering the camera: the camera eases round behind Sol toward him.
+func _look_hint_tick(dt: float) -> void:
+	_look_idle += dt
+	if look_hint == null or not is_instance_valid(look_hint) or (lock_target != null) or _look_idle < 1.0:
+		return
+	var to: Vector3 = look_hint.global_position - global_position
+	to.y = 0.0
+	if to.length() > 7.0 or to.length() < 0.3:
+		return
+	var want := atan2(-to.x, -to.z) + 0.18 # behind Sol, Lionel a touch left of him
+	cam_yaw = lerp_angle(cam_yaw, want, minf(1.6 * dt, 1.0))
+	cam_pitch = lerpf(cam_pitch, maxf(cam_pitch, -0.35), minf(1.6 * dt, 1.0))
 
 
 ## A heavy connect (a kick, a heavy or a finisher strike): a short punch-in of the arm and the FOV.
@@ -828,6 +849,17 @@ func _cam_safe_length(o: Vector3, dirv: Vector3, length: float) -> float:
 		_lens_q.collision_mask = 1 | 512
 		_lens_q.exclude = [get_rid()]
 		_lens_ray = PhysicsRayQueryParameters3D.create(Vector3.ZERO, Vector3.ONE, 1 | 512, [get_rid()])
+	# first ask for a roomier 0.32 m round the lens (a fridge door, a hanging bag or a door frame
+	# filling half the frame reads as clipping too); fall back to the hard CAM_LENS
+	(_lens_q.shape as SphereShape3D).radius = 0.32
+	var soft := _cam_search(o, dirv, length, space)
+	(_lens_q.shape as SphereShape3D).radius = CAM_LENS
+	if soft > CAM_MIN_ARM + 0.4:
+		return soft
+	return maxf(soft, _cam_search(o, dirv, length, space))
+
+
+func _cam_search(o: Vector3, dirv: Vector3, length: float, space: PhysicsDirectSpaceState3D) -> float:
 	if _lens_ok(o + dirv * length, space):
 		return length
 	var lo := CAM_MIN_ARM
@@ -1877,9 +1909,11 @@ func _process(delta: float) -> void:
 	if lock_target != null and _lock_valid(lock_target):
 		_lock_camera(real_dt) # the stick flicks between targets instead (_lock_tick)
 	elif look.length() > 0.0:
+		_look_idle = 0.0
 		var curve := look * look.length() # finer control near center
 		cam_yaw -= curve.x * Settings.pad_yaw() * real_dt
 		cam_pitch = clampf(cam_pitch - curve.y * Settings.pad_pitch() * Settings.y_sign() * real_dt, -1.1, 0.35)
+	_look_hint_tick(real_dt)
 	pivot.rotation = Vector3(cam_pitch, cam_yaw, 0.0)
 	pivot.position.y = move_toward(pivot.position.y, CAM_CROUCH if crouched else CAM_STAND, delta * 3.0)
 	if shake > 0.0:
@@ -1948,7 +1982,7 @@ func _lock_camera(dt: float) -> void:
 	var flat := Vector2(to.x, to.z).length()
 	var want_yaw := atan2(-to.x, -to.z)
 	cam_yaw = lerp_angle(cam_yaw, want_yaw, minf(7.0 * dt, 1.0))
-	var want_pitch := clampf(atan2(to.y, maxf(flat, 0.5)) * 0.6 - 0.2, -0.7, 0.15)
+	var want_pitch := clampf(atan2(to.y, maxf(flat, 0.5)) * 0.6 - 0.2, -0.45, 0.15) # QA4: never overhead
 	cam_pitch = lerpf(cam_pitch, want_pitch, minf(5.0 * dt, 1.0))
 	if lock_reticle != null:
 		lock_reticle.global_position = lp

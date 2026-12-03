@@ -15,6 +15,7 @@ var main
 var check: Callable
 var verbose := false
 var only := ""
+var max_up := 0.0 # the highest the lens rose over Sol's feet in the last sample_spots
 
 
 func _ok(name: String, cond: bool) -> bool:
@@ -298,6 +299,7 @@ func sample_spots(p, spots: Array, label: String) -> Array:
 	var bad := 0
 	var total := 0
 	var first := ""
+	max_up = 0.0
 	for sp in spots:
 		p.global_position = sp + Vector3(0, 0.15, 0)
 		p.velocity = Vector3.ZERO
@@ -310,6 +312,7 @@ func sample_spots(p, spots: Array, label: String) -> Array:
 				p.velocity = Vector3.ZERO
 				await _frames(12)
 				total += 1
+				max_up = maxf(max_up, p.camera.global_position.y - p.global_position.y)
 				var f := cam_fault(p)
 				if f != "":
 					bad += 1
@@ -331,7 +334,7 @@ func _interiors(p) -> bool:
 		tw.ambush_done = true
 		sets.append(["clock tower", [Vector3(50.0, 0.2, 73.1), Vector3(47.0, 6.3, 66.9), Vector3(47.6, 12.3, 73.1), Vector3(47.0, 18.3, 69.0), Vector3(51.3, 18.3, 71.9)]])
 	sets.append(["subway", [Vector3(145.0, -4.0, -62.0), Vector3(157.0, -4.0, -66.0), Vector3(136.0, -4.0, -45.0), Vector3(131.0, -4.0, -30.0)]])
-	sets.append(["club", [Vector3(186.0, -4.0, -31.0), Vector3(177.0, -4.0, -40.0), Vector3(193.0, -4.0, -16.0), Vector3(188.0, -6.8, -6.0), Vector3(180.5, -6.8, -10.5)]])
+	sets.append(["club", [Vector3(166.7, 0.15, -30.0), Vector3(165.2, 0.15, -30.0), Vector3(167.2, 0.15, -32.6), Vector3(186.0, -4.0, -31.0), Vector3(177.0, -4.0, -40.0), Vector3(193.0, -4.0, -16.0), Vector3(188.0, -6.8, -6.0), Vector3(180.5, -6.8, -10.5)]])
 	var manor = main.city.get_node_or_null("BelleRive")
 	if manor != null:
 		sets.append(["manor", [manor.to_global(Vector3(0.5, manor.F0 + 0.1, 1.5)), manor.to_global(Vector3(-3.0, manor.F0 + 0.1, -2.0)),
@@ -348,19 +351,87 @@ func _interiors(p) -> bool:
 	p.global_position = Vector3(30.0, 0.3, 0.0)
 	p.velocity = Vector3.ZERO
 	await _frames(20)
-	ok = _ok("the camera is never inside a wall at sampled spots in the office, the clock tower, the subway, the club and the manor (bad/samples: %s)" % " ".join(summary), all_clear and sets.size() >= 5) and ok
+	ok = _ok("the camera is never inside a wall at sampled spots in the office, the clock tower, the subway, the club (and its door) and the manor (bad/samples: %s)" % " ".join(summary), all_clear and sets.size() >= 5) and ok
+	if office != null and office.watchman != null:
+		ok = await _lionel(p, office) and ok
+	ok = await _club_lock(p) and ok
 	return ok
+
+
+## QA4 #3: in the office, with the camera left alone, Lionel comes into frame.
+func _lionel(p, office) -> bool:
+	var w: Node3D = office.watchman
+	p.global_position = Vector3(7.0, 0.25, 104.6)
+	p.velocity = Vector3.ZERO
+	var to: Vector3 = w.global_position - p.global_position
+	p.cam_yaw = atan2(to.x, to.z) # looking away from him
+	p.cam_pitch = -0.3
+	p._look_idle = 9.0
+	await _frames(150)
+	var head: Vector3 = w.global_position + Vector3(0, 1.5, 0)
+	var vp: Vector2 = p.get_viewport().get_visible_rect().size
+	var sp: Vector2 = p.camera.unproject_position(head)
+	var in_view: bool = not p.camera.is_position_behind(head) and sp.x > vp.x * 0.05 and sp.x < vp.x * 0.95 and sp.y > 0.0 and sp.y < vp.y
+	var space: PhysicsDirectSpaceState3D = p.get_world_3d().direct_space_state
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(p.camera.global_position, head, 1, [p.get_rid()]))
+	var clear: bool = hit.is_empty() or hit.position.distance_to(head) < 0.45 # (his own body)
+	return _ok("in the office the idle camera turns to keep Lionel in frame (screen %s of %s, line of sight %s%s)" % [sp.round(), vp, clear, "" if hit.is_empty() else " hit %s at %.2f m from his head" % [hit.collider.name, hit.position.distance_to(head)]], in_view and clear)
+
+
+## QA4 #1/#3: a field boss in Sanguine's doorway, locked on from the Mile: the camera stays behind
+## Sol at head height, not overhead over the marquee.
+func _club_lock(p) -> bool:
+	for e in main.enemies_root.get_children():
+		e.queue_free()
+	var b = load("res://scripts/hunt/bosses/field_boss.gd").new()
+	b.main = main
+	b.home = Vector3(165.2, 0.2, -30.0)
+	b.position = b.home
+	main.enemies_root.add_child(b)
+	await _frames(5)
+	b.speed = 0.0
+	p.global_position = Vector3(160.5, 0.25, -30.0)
+	p.velocity = Vector3.ZERO
+	p.cam_yaw = -PI * 0.5
+	p.facing = PI * 0.5
+	await _frames(5)
+	p._set_lock(b)
+	var worst_up := 0.0
+	var worst_pitch := 0.0
+	for i in 120:
+		await tree.physics_frame
+		b.velocity = Vector3.ZERO
+		b.global_position = b.home
+		worst_up = maxf(worst_up, p.camera.global_position.y - p.global_position.y)
+		worst_pitch = minf(worst_pitch, p.pivot.rotation.x)
+	var lp: Vector3 = p._lock_point(b)
+	var vp: Vector2 = p.get_viewport().get_visible_rect().size
+	var sp: Vector2 = p.camera.unproject_position(lp)
+	var framed: bool = not p.camera.is_position_behind(lp) and sp.x > 0.0 and sp.x < vp.x and sp.y > 0.0 and sp.y < vp.y
+	p.release_lock()
+	b.queue_free()
+	await _frames(2)
+	return _ok("locked on to a field boss in Sanguine's doorway the camera stays behind Sol, not overhead (lens up to %.2f m over his feet, pitch down to %.2f, boss framed %s)" % [worst_up, worst_pitch, framed],
+		worst_up < 4.2 and worst_pitch > -0.55 and framed)
 
 
 ## The lair (its own scene): lair_checks.gd calls this with its player.
 func lair(t: SceneTree, p, chk: Callable) -> bool:
 	tree = t
 	check = chk
-	var spots := [Vector3(3.35, 0.12, 1.9), Vector3(1.0, 0.12, -2.25), Vector3(0.55, 0.12, 2.2), Vector3(0.55, 0.12, -5.75), Vector3(-1.9, 0.0, -7.4), Vector3(2.45, 0.12, -3.2)]
+	# the stations, the front wall behind the wardrobe and the fridges (QA4 #3)
+	var spots := [Vector3(3.35, 0.12, 1.9), Vector3(1.0, 0.12, -2.25), Vector3(0.55, 0.12, 2.2), Vector3(0.55, 0.12, -5.75), Vector3(-1.9, 0.0, -7.4), Vector3(2.45, 0.12, -3.2),
+		Vector3(0.6, 0.12, 3.5), Vector3(2.4, 0.12, 3.6), Vector3(2.3, 0.12, -6.9), Vector3(3.4, 0.12, -6.9)]
 	var pos0: Vector3 = p.global_position
 	var r: Array = await sample_spots(p, spots, "lair")
+	# looking right down from the top of the pitch: the lens stays under the vault
+	p.global_position = Vector3(0.6, 0.27, 3.4)
+	p.cam_pitch = -1.1
+	await _frames(40)
+	var top_y: float = p.camera.global_position.y
+	var ok_top := _ok("the lair camera stays under the vault even looking straight down by the front wall (lens at y %.2f, max over Sol %.2f m)" % [top_y, max_up], top_y < 3.85 and cam_fault(p) == "")
 	p.global_position = pos0
 	p.cam_yaw = 0.0
 	p.cam_pitch = -0.18
 	await _frames(5)
-	return _ok("the camera is never inside a wall at sampled spots in the lair (bad %d/%d%s)" % [r[0], r[1], (": " + String(r[2])) if r[0] > 0 else ""], r[0] == 0)
+	return _ok("the camera is never inside a wall at sampled spots in the lair (bad %d/%d%s)" % [r[0], r[1], (": " + String(r[2])) if r[0] > 0 else ""], r[0] == 0) and ok_top
