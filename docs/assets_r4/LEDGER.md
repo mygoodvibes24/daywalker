@@ -211,3 +211,46 @@ Processing: `game/tools/build_gear_assets.gd` re-orients each mesh (weapons: the
 striking end out, the edge onto +Y; hats: the crown's opening at the origin), scales it to size and cuts the
 textures to 512 px JPEG imported Lossy (WebP), about 30-45 KB a map. The GLB sources stay out of the repo. Result
 URLs: `https://d8j0ntlcm91z4.cloudfront.net/user_3M3cbVYOpQkCAbZXwwBloXVahos/hf_<date>_<time>_<job id>.glb`.
+
+# Vehicles round: the parked cars
+
+Owner's note: the parked car models didn't look good. That meant the old generated sedan (27k triangles, one
+untinted dark-grey look on every car) and the procedural box van. **Approved: 10 credits for 2 Tripo models.**
+**Spent: 10.00** (balance 13.24 before, 3.24 after, confirmed with `balance`). Each job was preflighted with
+`get_cost` (5 credits). Both results were usable on the first try, so there were no retries.
+
+| # | Model | Settings | Credits | Job id | Result |
+|---|---|---|---|---|---|
+| 1 | 1970s full-size sedan | tripo_3d, textured + PBR, standard texture and geometry, face_limit 5000 | 5 | a46d3469-0845-49ae-9423-9f1f444e8534 | ok: one clean mesh, 4286 tris. Now `assets/props/vehicles/sedan70.res` |
+| 2 | Beat-up 1970s pickup | same | 5 | 103a3766-2935-4a3e-9229-2d6e021cfa31 | ok: one clean mesh, 4572 tris, rust and a dented bed. Now `assets/props/vehicles/pickup70.res` |
+
+Prompts (negative for both: multiple vehicles, background, ground plane, base, people, text, cartoon, toy, low
+detail, floating parts; the pickup also had "cargo"):
+1. A single 1970s American full-size four-door sedan, boxy body, long hood, chrome bumpers, chrome trim, steel wheels with hubcaps, grimy weathered faded paint with dirt and light rust, realistic, centred, all four wheels on the ground, one single solid mesh, no background, no ground plane, no other objects
+2. A single beat-up 1970s American pickup truck, long bed with dents, rusty body panels, faded chipped paint, chrome front bumper, round headlights, realistic weathered and grimy, centred, all four wheels on the ground, one single solid mesh, no background, no ground plane, no other objects
+
+Result URLs: `https://d8j0ntlcm91z4.cloudfront.net/user_3M3cbVYOpQkCAbZXwwBloXVahos/hf_20261203_<time>_<job id>.glb`.
+
+Processing (`game/tools/build_vehicle_assets.gd`; the GLB sources stay out of the repo):
+- Turn the front (+X in the GLB) onto +Z, put the origin on the ground at the centre, and scale to length:
+  the sedan to 5.4 m and the pickup to 5.2 m.
+- Tripo's cars came out a little tall and wide, so the sedan is narrowed and lowered (x0.90 width, x0.85
+  height) to 2.12 x 1.54 m, and the pickup by x0.92 to 1.98 x 1.77 m. Wheels touch y = 0.
+- No decimation was needed: both models are already 4.3k-4.6k triangles. LODs are generated.
+- The albedo is cut to 1024 px JPEG, and the ORM and normal maps to 512 px. All import Lossy (WebP).
+- The ORM map's unused AO channel is replaced by a paint mask, so the car shader recolours only the body
+  paint. Mask: mid-to-light, unsaturated, non-metallic texels.
+- About 1 MB of source in all (mesh `.res` 110-125 KB each). The old `sedan.glb` and its 2048 px maps (7.4 MB) are removed.
+
+In the city (`game/scripts/city.gd`, `_car` / `_car_multimeshes`; shader `assets/props/vehicles/car_paint.gdshader`):
+- 62% sedans and 38% pickups. Each model gets one MultiMesh per city quadrant, so one draw call per
+  model per quadrant (the old van alone took 3).
+- Every car has its own data:
+  - a faded 70s paint (12 colours with a fade factor; pickups often keep their own rusty teal);
+  - grime up the sills;
+  - a wet, glossy top that catches the street lights;
+  - on about 1 car in 9, taillight or headlight glints that show only after dark.
+- Two box colliders per car (lower body and cabin, or bed and cab).
+- The city's random sequence is unchanged, so the rest of the layout doesn't move.
+
+Before and after: `docs/assets_r4/vehicles_before_after.jpg` (`game/tests/shots_cars.gd`).

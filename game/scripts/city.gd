@@ -87,6 +87,8 @@ var _t := 0.0
 # Prop instances collected while building: name -> Array[Transform3D], colours
 var props := {}
 var prop_cols := {}
+var car_custom := {} # parked cars: kind -> Array[Color] (INSTANCE_CUSTOM: grime, lights, wetness)
+var car_mats := {} # kind -> ShaderMaterial (assets/props/vehicles/car_paint.gdshader)
 
 
 # ================================================================ geometry batches
@@ -3303,20 +3305,55 @@ func _add_prop(kind: String, xf: Transform3D, col: Color) -> void:
 	prop_cols[kind].append(col)
 
 
-const CAR_COLS := [Color(0.5, 0.05, 0.05), Color(0.08, 0.1, 0.16), Color(0.75, 0.75, 0.72), Color(0.05, 0.05, 0.05),
-	Color(0.18, 0.25, 0.2), Color(0.35, 0.33, 0.3), Color(0.6, 0.5, 0.3), Color(0.15, 0.2, 0.35)]
+## Parked cars: generated 1970s models (tools/build_vehicle_assets.gd), front toward +Z, origin on
+## the ground. Faded period paints; COLOR.a is how much of the paint is replaced.
+const CAR_COLS := [Color(0.42, 0.08, 0.06), Color(0.1, 0.13, 0.2), Color(0.72, 0.7, 0.62), Color(0.06, 0.06, 0.06),
+	Color(0.3, 0.36, 0.18), Color(0.38, 0.27, 0.16), Color(0.62, 0.48, 0.2), Color(0.32, 0.45, 0.55),
+	Color(0.28, 0.08, 0.1), Color(0.2, 0.36, 0.34), Color(0.55, 0.52, 0.46), Color(0.5, 0.22, 0.1)]
+const CAR_MODELS := {
+	"sedan": {"mesh": "res://assets/props/vehicles/sedan70.res", "tex": "sedan70", "paint_lum": 0.55, "half_length": 2.7,
+		"lamp_low": 0.52, "lamp_high": 0.85, "share": 0.62, "repaint": Vector2(0.75, 1.0),
+		# collider boxes: [size, centre]
+		"boxes": [[Vector3(2.0, 0.72, 5.3), Vector3(0, 0.62, 0)], [Vector3(1.75, 0.6, 2.1), Vector3(0, 1.22, -0.25)]]},
+	"pickup": {"mesh": "res://assets/props/vehicles/pickup70.res", "tex": "pickup70", "paint_lum": 0.42, "half_length": 2.6,
+		"lamp_low": 0.7, "lamp_high": 1.05, "share": 0.38, "repaint": Vector2(0.0, 0.8),
+		"boxes": [[Vector3(1.92, 1.05, 5.1), Vector3(0, 0.8, 0)], [Vector3(1.8, 0.45, 1.2), Vector3(0, 1.53, 0.5)]]},
+}
+
+
+## The city rng is drawn exactly twice per car (as before the generated models), so the rest of the
+## layout doesn't shift; the per-car variation comes from its own generator.
+var car_rng := RandomNumberGenerator.new()
 
 
 func _car(p: Vector3, yaw: float) -> void:
-	var van := rng.randf() < 0.25
-	var xf := Transform3D(Basis(Vector3.UP, yaw), p)
-	_add_prop("van" if van else "sedan", xf, CAR_COLS[rng.randi() % CAR_COLS.size()])
-	var cs := CollisionShape3D.new()
-	var sh := BoxShape3D.new()
-	sh.size = Vector3(1.8, 1.4, 4.6) if not van else Vector3(1.95, 2.0, 4.9)
-	cs.shape = sh
-	cs.transform = xf.translated_local(Vector3(0, sh.size.y * 0.5, 0))
-	car_bodies.add_child(cs)
+	var kind := "sedan" if rng.randf() < CAR_MODELS.sedan.share else "pickup"
+	var paint: Color = CAR_COLS[rng.randi() % CAR_COLS.size()]
+	var cr := car_rng
+	if car_custom.is_empty():
+		cr.seed = SEED + 1977
+	var cfg: Dictionary = CAR_MODELS[kind]
+	var xf := Transform3D(Basis(Vector3.UP, yaw + cr.randf_range(-0.035, 0.035)), p)
+	var fade := cr.randf_range(0.8, 1.05) # sun-faded or freshly waxed
+	paint = Color(paint.r * fade, paint.g * fade, paint.b * fade, cr.randf_range(cfg.repaint.x, cfg.repaint.y))
+	_add_prop(kind, xf, paint)
+	# grime, lights (about one car in nine shows a taillight or headlight glint), wetness
+	var lights := 0.0
+	var lr := cr.randf()
+	if lr < 0.05:
+		lights = 1.0
+	elif lr < 0.11:
+		lights = 0.5
+	if not car_custom.has(kind):
+		car_custom[kind] = []
+	car_custom[kind].append(Color(cr.randf_range(0.15, 0.85), lights, cr.randf_range(0.55, 1.0), 0.0))
+	for bx: Array in cfg.boxes:
+		var cs := CollisionShape3D.new()
+		var sh := BoxShape3D.new()
+		sh.size = bx[0]
+		cs.shape = sh
+		cs.transform = xf.translated_local(bx[1])
+		car_bodies.add_child(cs)
 
 
 ## Street furniture along the sidewalks: hydrants, newspaper boxes, dumpsters, trash.
@@ -3375,10 +3412,12 @@ func _build_props() -> void:
 	var prop := _flat_mat(0.5, 0.2)
 	var bag := _flat_mat(0.25)
 	for kind in props.keys():
+		if CAR_MODELS.has(kind) and _car_multimeshes(kind):
+			continue
 		var meshes: Array = [] # [mesh, material, use_colors]
 		match kind:
-			"sedan", "van":
-				var parts := _car_mesh(kind == "van")
+			"sedan", "pickup": # procedural stand-ins, only if the generated models are missing
+				var parts := _car_mesh(kind == "pickup")
 				meshes = [[parts[0], paint, true], [parts[1], glass, false], [parts[2], rubber, false]]
 			"lamp":
 				var lp := _lamp_mesh()
@@ -3411,7 +3450,7 @@ func _build_props() -> void:
 			if not cells.has(key):
 				cells[key] = []
 			cells[key].append(k)
-		var big: bool = kind == "sedan" or kind == "van" or kind == "dumpster"
+		var big: bool = kind == "sedan" or kind == "pickup" or kind == "dumpster"
 		for key in cells.keys():
 			var idx: Array = cells[key]
 			for entry in meshes:
@@ -3452,7 +3491,7 @@ func _build_props() -> void:
 
 
 const PropsScript = preload("res://scripts/props.gd")
-const GLB_PROPS := {"sedan": "sedan", "hydrant": "hydrant", "newsbox": "news_box", "dumpster": "dumpster", "trash": "trash_pile"}
+const GLB_PROPS := {"hydrant": "hydrant", "newsbox": "news_box", "dumpster": "dumpster", "trash": "trash_pile"}
 const GLB_THIN := {"trash": 6, "newsbox": 3, "hydrant": 2, "dumpster": 2}
 const PROP_CELL := 80.0 # instances are bucketed into quadrants so off-screen ones are culled (fewer draw calls than 40 m cells)
 
@@ -3464,7 +3503,7 @@ func _glb_multimeshes(kind: String, glb: Dictionary, xfs: Array) -> void:
 		if not cells.has(key):
 			cells[key] = []
 		cells[key].append(xf)
-	var big: bool = kind == "sedan" or kind == "dumpster"
+	var big: bool = kind == "dumpster"
 	var shuf := RandomNumberGenerator.new()
 	shuf.seed = hash(kind)
 	for key in cells.keys():
@@ -3490,6 +3529,67 @@ func _glb_multimeshes(kind: String, glb: Dictionary, xfs: Array) -> void:
 			WQ.tag_bounds(mmi, list.map(func(xf): return Transform3D(xf.basis.orthonormalized(), xf.origin) * part[1]))
 			add_child(mmi)
 	print("city props: %d x %s (generated model)" % [xfs.size(), kind])
+
+
+## The parked cars of one model: a MultiMesh per city quadrant (one draw each), every instance with
+## its own paint (COLOR) and grime / lights / wetness (INSTANCE_CUSTOM) on one shared shader.
+## Returns false if the model is missing, so the procedural stand-in is used instead.
+func _car_multimeshes(kind: String) -> bool:
+	var cfg: Dictionary = CAR_MODELS[kind]
+	if not ResourceLoader.exists(cfg.mesh):
+		return false
+	var mesh := load(cfg.mesh) as Mesh
+	if mesh == null:
+		return false
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://assets/props/vehicles/car_paint.gdshader")
+	var dir := "res://assets/props/vehicles/" + String(cfg.tex)
+	mat.set_shader_parameter("albedo_tex", load(dir + "_albedo.jpg"))
+	mat.set_shader_parameter("orm_tex", load(dir + "_orm.png"))
+	mat.set_shader_parameter("normal_tex", load(dir + "_normal.jpg"))
+	for k in ["paint_lum", "half_length", "lamp_low", "lamp_high"]:
+		mat.set_shader_parameter(k, cfg[k])
+	car_mats[kind] = mat
+	var xfs: Array = props[kind]
+	var cols: Array = prop_cols[kind]
+	var cus: Array = car_custom[kind]
+	var cells := {}
+	for k in xfs.size():
+		var o: Vector3 = (xfs[k] as Transform3D).origin
+		var key := Vector2i(floori(o.x / PROP_CELL), floori(o.z / PROP_CELL))
+		if not cells.has(key):
+			cells[key] = []
+		cells[key].append(k)
+	for key in cells.keys():
+		var idx: Array = cells[key]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.use_custom_data = true
+		mm.mesh = mesh
+		mm.instance_count = idx.size()
+		for k in idx.size():
+			mm.set_instance_transform(k, xfs[idx[k]])
+			mm.set_instance_color(k, cols[idx[k]])
+			mm.set_instance_custom_data(k, cus[idx[k]])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "Cars_%s_%d_%d" % [kind, key.x, key.y]
+		mmi.multimesh = mm
+		mmi.material_override = mat
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		mmi.visibility_range_end = 60.0
+		WQ.tag_bounds(mmi, idx.map(func(i): return xfs[i]))
+		add_child(mmi)
+	print("city props: %d x %s (generated 1970s model, %d tris)" % [xfs.size(), kind, _tri_count(mesh)])
+	return true
+
+
+static func _tri_count(mesh: Mesh) -> int:
+	var n := 0
+	for si in mesh.get_surface_count():
+		var ia = mesh.surface_get_arrays(si)[Mesh.ARRAY_INDEX]
+		n += (ia as PackedInt32Array).size() / 3 if ia != null else (mesh.surface_get_arrays(si)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() / 3
+	return n
 
 
 static func _mesh_of(bt: Batch) -> ArrayMesh:
@@ -4181,6 +4281,8 @@ func _process(delta: float) -> void:
 	stained_mat.emission_energy_multiplier = 0.15 + night * 2.6
 	shop_mat.emission_energy_multiplier = 0.15 + win * 0.5
 	halo_mat.set_shader_parameter("strength", night * 0.55)
+	for cm: ShaderMaterial in car_mats.values():
+		cm.set_shader_parameter("night", night)
 	if uplight_mat != null:
 		uplight_mat.set_shader_parameter("strength", 0.35 + night * 0.5)
 	crypt_mat.emission_energy_multiplier = 0.5 + night * 0.7

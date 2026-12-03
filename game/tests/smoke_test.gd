@@ -2554,6 +2554,55 @@ func _budget_checks(m) -> bool:
 			if nm.ends_with("_cast"):
 				hl_cast += 1
 	ok = _check("HLOD boxes are one instance per cell and stop at a range (%d cells, %d ranged)" % [hl, hl_ranged], hl > 0 and hl == hl_ranged and hl_cast == 0) and ok
+	ok = _car_checks(m) and ok
+	return ok
+
+
+## Vehicles round: the parked cars are the generated 1970s sedan and pickup, drawn as one MultiMesh per
+## model and quadrant, every car with its own paint / grime and box colliders.
+func _car_checks(m) -> bool:
+	var per := {"sedan": 0, "pickup": 0}
+	var mmis := 0
+	var tris_ok := true
+	var shader_ok := true
+	var paints := {}
+	var grimes := {}
+	var lit := 0
+	var old_cars := 0
+	var cells := {} # one MultiMesh (one draw) per model per city quadrant
+	for n in m.city.get_children():
+		var nm := String(n.name)
+		if nm.begins_with("Glb_sedan") or nm.begins_with("Props_sedan") or nm.begins_with("Props_van") or nm.begins_with("Props_pickup"):
+			old_cars += 1
+		if not nm.begins_with("Cars_"):
+			continue
+		var mmi := n as MultiMeshInstance3D
+		var mm := mmi.multimesh
+		var kind := nm.split("_")[1]
+		mmis += 1
+		per[kind] = int(per.get(kind, 0)) + mm.instance_count
+		tris_ok = tris_ok and mm.mesh.resource_path.begins_with("res://assets/props/vehicles/") and m.city._tri_count(mm.mesh) >= 3000 and m.city._tri_count(mm.mesh) <= 6000
+		var sm := mmi.material_override as ShaderMaterial
+		shader_ok = shader_ok and mm.use_colors and mm.use_custom_data and sm != null and sm.shader.resource_path.ends_with("car_paint.gdshader")
+		cells[nm] = true
+	# the per-car data the MultiMeshes were filled from (the headless renderer keeps no instance buffers)
+	for kind in ["sedan", "pickup"]:
+		for c: Color in m.city.prop_cols.get(kind, []):
+			paints[Color(snappedf(c.r, 0.05), snappedf(c.g, 0.05), snappedf(c.b, 0.05))] = true
+		for cu: Color in m.city.car_custom.get(kind, []):
+			grimes[snappedf(cu.r, 0.1)] = true
+			if cu.g > 0.25:
+				lit += 1
+	var cars: int = per.sedan + per.pickup
+	var ok := _check("parked cars are the generated 1970s models (%d sedans, %d pickups, %d multimeshes = one per model and cell, 3-6k tris each %s, old car props %d)" % [per.sedan, per.pickup, mmis, tris_ok, old_cars],
+		per.sedan > 40 and per.pickup > 20 and tris_ok and old_cars == 0 and mmis == cells.size() and mmis <= 2 * 36)
+	ok = _check("parked cars vary per instance (%d paint shades, %d grime levels, %d with light glints, car shader %s)" % [paints.size(), grimes.size(), lit, shader_ok],
+		shader_ok and paints.size() >= 12 and grimes.size() >= 5 and lit > 0 and lit < cars / 4) and ok
+	var shapes: int = m.city.car_bodies.get_child_count()
+	var boxes := true
+	for cs in m.city.car_bodies.get_children():
+		boxes = boxes and (cs as CollisionShape3D).shape is BoxShape3D
+	ok = _check("parked cars have box colliders matching their shape (%d boxes for %d cars)" % [shapes, cars], boxes and shapes == cars * 2) and ok
 	return ok
 
 

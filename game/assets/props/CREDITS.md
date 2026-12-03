@@ -7,7 +7,7 @@ imports at a 1024 px size limit.
 
 | File | Face limit | Job ID |
 | --- | --- | --- |
-| `sedan.glb` | 30000 | 6f0dfe9d-52f2-4bc8-8484-e9856dc914a9 |
+| ~~`sedan.glb`~~ (retired 2026-12-03, replaced by `vehicles/`) | 30000 | 6f0dfe9d-52f2-4bc8-8484-e9856dc914a9 |
 | `dumpster.glb` | 12000 | ef79192c-ea96-4d57-b461-073939423ab7 |
 | `street_lamp.glb` | 12000 | 18f572fd-f5b9-42ac-b247-01300a0a6e18 |
 | `hydrant.glb` | 8000 | b257da2c-1118-4604-ba18-6c2a875dd2d7 |
@@ -59,3 +59,15 @@ from the node and texture names inside each GLB.
 
 **gothic_arch.glb**
 - Prompt (summary; the exact text was not recorded): an ornate gothic stone arch with pinnacles over a stair entrance
+
+## Parked cars (`vehicles/`, 2026-12-03)
+
+Two Tripo text-to-3D models (`tripo_3d`; textured, PBR, standard, face limit 5000) replace the
+old `sedan.glb` and the procedural van. They are processed by `game/tools/build_vehicle_assets.gd`
+into mesh resources (front toward +Z, real size) with 1024 px albedo and 512 px ORM (paint mask
+in R) and normal maps, imported Lossy. Jobs and prompts: `docs/assets_r4/LEDGER.md` (Vehicles).
+
+| File | Tris | Size (w x h x l) | Job ID |
+| --- | --- | --- | --- |
+| `vehicles/sedan70.res` | 4286 | 2.12 x 1.54 x 5.40 m | a46d3469-0845-49ae-9423-9f1f444e8534 |
+| `vehicles/pickup70.res` | 4572 | 1.98 x 1.77 x 5.20 m | 103a3766-2935-4a3e-9229-2d6e021cfa31 |
