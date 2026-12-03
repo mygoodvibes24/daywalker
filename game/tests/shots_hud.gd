@@ -13,7 +13,7 @@ func _shot(tag: String) -> void:
 	await process_frame
 	await RenderingServer.frame_post_draw
 	var img := root.get_texture().get_image()
-	img.save_png("%s/%s_%d.png" % [out, tag, w])
+	img.save_png("%s/%s_%d.png" % [out, tag, img.get_width()])
 	print("shot ", tag)
 
 
@@ -129,7 +129,7 @@ func _initialize() -> void:
 	root.add_child(menu)
 	await _wait(10)
 	menu.debug_show("controls")
-	await _wait(10)
+	await _wait(90)
 	await _shot("controls_ps")
 	root.get_node("Settings").set_value("button_icons", 0)
 	await _wait(4)

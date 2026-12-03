@@ -97,8 +97,8 @@ func _cell(text: String, st: String, w: float) -> Control:
 	var c = GlyphLabel.new()
 	c.text = text
 	c.style = st
-	c.font_size = 14
-	c.line_gap = 1.4
+	c.font_size = 15
+	c.line_gap = 1.3
 	c.outline = 3
 	c.color = BONE
 	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
