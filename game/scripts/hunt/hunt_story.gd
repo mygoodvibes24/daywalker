@@ -305,6 +305,7 @@ func night_card(heading: String, def: Dictionary, mod: Dictionary = {}) -> void:
 	if _card_line != null and is_instance_valid(_card_line):
 		_card_line.queue_free()
 	_card = S.panel(14)
+	_card.add_to_group("night_card") # hud.gd holds its message line while the card is up
 	_card.anchor_left = 0.5
 	_card.anchor_right = 0.5
 	_card.anchor_top = 0.0

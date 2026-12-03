@@ -26,6 +26,7 @@ extends Node
 signal changed
 signal graphics_changed
 
+const Glyphs = preload("res://scripts/ui/glyphs.gd")
 const PATH := "user://settings.cfg"
 const WINDOW_MODES := ["Windowed", "Fullscreen", "Borderless"]
 const PRESETS := ["Very Low", "Low", "Medium", "High", "Custom"]
@@ -39,6 +40,8 @@ const COAT := ["Static", "Low", "Full"]
 const LIGHTS := ["Few", "Some", "All"]
 const COLORBLIND := ["Off", "Deuteranopia", "Protanopia", "Tritanopia"]
 const SUB_SIZES := ["Small", "Medium", "Large", "Huge"]
+const HINT_MODES := ["Always", "First Hunt", "Off"] # the key-hint strip (hud.gd)
+const BUTTON_ICONS := ["Auto", "Xbox", "PlayStation", "Keyboard"] # prompt glyphs (ui/glyphs.gd)
 
 # base look speeds (sensitivity 1.0 = the game's original tuning)
 const MOUSE_BASE := 0.0025 # radians per pixel
@@ -80,7 +83,11 @@ static var touch_sensitivity := 1.0 # 0.2..3.0
 static var invert_y := false
 static var camera_shake := 1.0 # 0..1
 static var aim_assist := true # soft-lock onto the nearest enemy when striking
-static var hints := true
+## The key-hint strip: 0 Always, 1 First Hunt (on until the first Hunt is done), 2 Off. Contextual
+## prompts ("[E] open") always show.
+static var hint_mode := 1
+## Prompt glyphs: 0 Auto (the last device used), 1 Xbox, 2 PlayStation, 3 Keyboard.
+static var button_icons := 0
 static var hunt_cutscene := true # play the Begin the Hunt cutscene (lair/hunt_cutscene.gd); skippable either way
 static var touch_size := 1.0 # 0.7..1.4
 static var touch_opacity := 0.85 # 0.2..1
@@ -120,7 +127,7 @@ const SPEC := {
 	"vfx_amount": ["graphics", "f", 0.2, 1.0], "light_quality": ["graphics", "i", 0, 2], "fps_cap": ["graphics", "i", 0, 2],
 	"mouse_sensitivity": ["controls", "f", 0.2, 3.0], "pad_sensitivity": ["controls", "f", 0.2, 3.0],
 	"touch_sensitivity": ["controls", "f", 0.2, 3.0], "invert_y": ["controls", "b"], "camera_shake": ["controls", "f", 0.0, 1.0],
-	"aim_assist": ["controls", "b"], "hints": ["controls", "b"], "hunt_cutscene": ["controls", "b"], "touch_size": ["controls", "f", 0.7, 1.4],
+	"aim_assist": ["controls", "b"], "hint_mode": ["controls", "i", 0, 2], "button_icons": ["controls", "i", 0, 3], "hunt_cutscene": ["controls", "b"], "touch_size": ["controls", "f", 0.7, 1.4],
 	"touch_opacity": ["controls", "f", 0.2, 1.0], "touch_controls": ["controls", "b"],
 	"subtitles": ["audio", "b"], "mute_unfocused": ["audio", "b"],
 	"subtitle_size": ["access", "i", 0, 3], "subtitle_bg": ["access", "b"], "colorblind": ["access", "i", 0, 3],
@@ -516,6 +523,8 @@ static func load_settings(path: String = PATH) -> bool:
 			"b": me.set(k, bool(v))
 			"i": me.set(k, clampi(int(v), int(sp[2]), int(sp[3])))
 			"f": me.set(k, clampf(float(v), float(sp[2]), float(sp[3])))
+	if not cf.has_section_key("controls", "hint_mode") and cf.has_section_key("controls", "hints"):
+		hint_mode = 1 if bool(cf.get_value("controls", "hints", true)) else 2 # the old on / off toggle
 	if not had_tier:
 		# an older settings file (Low / Medium / High quality only): map it onto the presets
 		tier = [1, 2, 3][clampi(quality, 0, 2)]
@@ -575,8 +584,15 @@ func set_value(key: String, value) -> void:
 		graphics_changed.emit()
 	if key in ["ui_scale", "large_text"]:
 		apply_ui_scale()
+	if key == "button_icons":
+		Glyphs.refresh()
 	save_settings()
 	changed.emit()
+
+
+## Every input event tells the glyphs which device was used last (keyboard / mouse or which pad).
+func _input(event: InputEvent) -> void:
+	Glyphs.note_event(event)
 
 
 func get_value(key: String):

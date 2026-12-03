@@ -1298,10 +1298,10 @@ func _draw_hud() -> void:
 	if chain_t > 0.0:
 		c.draw_arc(centre, r + 6.0, 0.0, TAU, 32, Color(1.0, 0.05, 0.1, 0.9), 2.0, true)
 	var font := ThemeDB.fallback_font
-	var key: String = "D↑" if (main != null and main.hud != null and main.hud.using_pad) else "V"
 	if touch:
-		key = "ART"
-	c.draw_string(font, centre + Vector2(-r, 6.0), key, HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 15, Color(1, 1, 1, 0.9 if ready else 0.5))
+		c.draw_string(font, centre + Vector2(-r, 6.0), "ART", HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 15, Color(1, 1, 1, 0.9 if ready else 0.5))
+	else: # round 5: the button's glyph (ui/glyphs.gd): V, or D-pad up on a pad
+		preload("res://scripts/ui/glyphs.gd").draw_glyph(c, font, centre, "D-up" if (main != null and main.hud != null and main.hud.using_pad) else "V", 22.0, "", 0.95 if ready else 0.5)
 	c.draw_string(font, centre + Vector2(-110.0, r + 18.0), String(a.name).to_upper(), HORIZONTAL_ALIGNMENT_CENTER, 220.0, 12, Color(col.r, col.g, col.b, 0.85))
 	if chain_t > 0.0:
 		c.draw_string(font, centre + Vector2(-110.0, -r - 12.0), "BLOOD CHAIN", HORIZONTAL_ALIGNMENT_CENTER, 220.0, 12, Color(1.0, 0.2, 0.2, 0.95))
