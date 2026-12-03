@@ -329,6 +329,14 @@ func _bench() -> void:
 			int(d.sunmarks) < int(e.price), ItemDB.describe(inst))
 	if shown == 0:
 		list.add_child(S.label("Nia has nothing more to offer. For now.", 14, S.TEXT_DIM))
+	# Nia's pharmacy: Blood Tablets and Capsules, packed for the next Hunt (they ride on the quick slots)
+	list.add_child(_head("NIA'S PHARMACY  ·  packed for the next Hunt"))
+	var sup: Dictionary = d.get("supplies", {}) if d.get("supplies", {}) is Dictionary else {}
+	for e in Cfg.SUPPLY_SHOP:
+		var sinst := ItemDB.make(e.id, ItemDB.COMMON, int(e.n))
+		var have := int(sup.get(e.id, 0))
+		_row(list, "%s x%d   —   %d %s   (packed: %d)" % [ItemDB.display_name(sinst), int(e.n), int(e.price), Cfg.META_NAME, have], "supply_" + e.id, S.TEXT,
+			_buy_supply.bind(e.id), int(d.sunmarks) < int(e.price) or have >= Cfg.SUPPLY_CAP, ItemDB.describe(sinst))
 	col.add_child(detail)
 
 
@@ -345,6 +353,11 @@ func _toggle(i: int) -> void:
 	Meta.save_meta()
 	changed.emit("charms")
 	rebuild()
+
+
+func _buy_supply(id: String) -> void:
+	if Meta.buy_supply(id):
+		rebuild()
 
 
 func _buy(id: String) -> void:

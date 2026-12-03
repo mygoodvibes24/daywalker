@@ -171,9 +171,9 @@ func dawn_flare(pos: Vector3, radius: float, power: float) -> void:
 	main.player.shake = maxf(main.player.shake, 0.2)
 
 
+## A rank-up / level-up: a pillar of light off Sol (vfx_kit.gd), not the old screen-filling spheres.
 func level_burst(pos: Vector3) -> void:
-	_burst(pos + Vector3(0, 1.0, 0), 4.0, Color(1.0, 0.7, 0.25, 0.9), 0.8)
-	_burst(pos + Vector3(0, 1.0, 0), 2.5, Color(1.0, 0.1, 0.12, 0.9), 0.6)
+	preload("res://scripts/vfx_kit.gd").pillar_burst(main, pos)
 
 
 func _physics_process(delta: float) -> void:

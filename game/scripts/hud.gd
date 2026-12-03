@@ -56,6 +56,9 @@ func _ready() -> void:
 
 	vignette = _rect(Color(0.7, 0.0, 0.0, 0.0))
 	frenzy_tint = _rect(Color(0.5, 0.0, 0.05, 0.0))
+	var qh = preload("res://scripts/ui/quick_hud.gd").new() # the quick-use slots with stack counts (VFX round)
+	qh.main = main
+	root.add_child(qh)
 
 	var box := VBoxContainer.new()
 	box.position = Vector2(24, 20)
@@ -279,8 +282,9 @@ func _process(delta: float) -> void:
 	popup_label.modulate.a = clampf(popup_t * 2.0, 0.0, 1.0)
 	damage_t = maxf(damage_t - real_dt, 0.0)
 	var low := clampf(1.0 - p.hp / 35.0, 0.0, 1.0) * 0.18
-	vignette.color.a = maxf(damage_t * 0.8 * Settings.flash_scale(), low) # SETTINGS HOOK: reduced flashing
-	frenzy_tint.color.a = lerpf(frenzy_tint.color.a, 0.22 if p.frenzy_t > 0.0 else 0.0, 6.0 * real_dt)
+	# VFX round: the hit's read is the kit's red EDGE pulse (vfx_kit.gd); the flat tint is only a hint now
+	vignette.color.a = maxf(damage_t * 0.15 * Settings.flash_scale(), low) # SETTINGS HOOK: reduced flashing
+	frenzy_tint.color.a = lerpf(frenzy_tint.color.a, 0.08 if p.frenzy_t > 0.0 else 0.0, 6.0 * real_dt) # the veins carry it
 	if debug_label != null:
 		_update_debug()
 	if started:

@@ -14,14 +14,12 @@ Requests from the owner's playtests that aren't built yet, in the order they'll 
 
 ## Next, in this order
 0. **Wardrobe coats → dash afterimages (owner, high priority) — DONE.** A misunderstanding: the owner meant the Blood Dash afterimages, not the wardrobe. The "shadows of coats" Sol leaves when he dashes were primitive stand-ins (capsule, cylinder, sphere); they are now frozen silhouettes of Sol himself (his real body, coat with the cloth exactly as the sim had it, head, hands, sword, outfit pieces), from a fixed pool in `player.gd`, fewer on low VFX settings. The Red Afterimage Rite leaves a crimson one where it bursts. Smoke-tested.
-1. **Better VFX:** sword clashes, special powers and moves, power-ups, getting hit.
-2. **Blood capsules and blood tablets:** healing items you can carry and use.
-3. **Velvet Mile underground.** Stairs down at the Vesper Line station into an underground subway area. A nightclub in the Velvet Mile you can walk into, with dancers.
-4. **Saint Roch cemetery.** An enterable building, a cemetery security office, with a friendly NPC inside to talk to (the cemetery worker; not an enemy).
-5. **Clock tower.** Climb up inside to the top, with loot there.
-6. **Vehicles.** The parked car models don't look good yet; they need better models.
-7. **Main menu.** Continue, Load Game and New Game (save slots).
-8. **Begin the Hunt cutscene.** Sol tightens his boots, straightens his jacket, puts on his shades and leaves the bunker, then cut to the spawn area.
+1. **Velvet Mile underground.** Stairs down at the Vesper Line station into an underground subway area. A nightclub in the Velvet Mile you can walk into, with dancers.
+2. **Saint Roch cemetery.** An enterable building, a cemetery security office, with a friendly NPC inside to talk to (the cemetery worker; not an enemy).
+3. **Clock tower.** Climb up inside to the top, with loot there.
+4. **Vehicles.** The parked car models don't look good yet; they need better models.
+5. **Main menu.** Continue, Load Game and New Game (save slots).
+6. **Begin the Hunt cutscene.** Sol tightens his boots, straightens his jacket, puts on his shades and leaves the bunker, then cut to the spawn area.
 
 ## Rules learned
 - Never vertex-compress skinned meshes. It shreds characters in Godot 4.3. `tools/compress_char_meshes.gd` skips them, and the smoke test guards it.
