@@ -46,6 +46,7 @@ var _extras: Array[Node] = [] # temporary set pieces (Seraphine, a perch), freed
 var _keep: Array[Node] = [] # set pieces that stay (Marcus's stoop)
 var _hud_state: Array = []
 var _player_was_proc := true
+var _was_peaceful := false
 var seraphine: Node3D # the silhouette (tests)
 var stoop: Node3D
 
@@ -246,7 +247,9 @@ func _stage_stair() -> void:
 		var y := clampf(ceil(off_stair / run - 0.2) * rise, 0.0, rise * steps) if off_stair > 0.0 else 0.0
 		pos.y = end_pos.y + y
 		_set_boss(pos, end_facing))
-	cs.at(walk_t1, func(): _play("boss/stance", 0.2, 0.6))
+	cs.at(walk_t1, func():
+		_play("boss/stance", 0.2, 0.6)
+		_flare())
 	cs.line(1.6, line_id)
 	# 3.6-6.6: a slow push in on him at the foot of the stair, head and shoulders
 	cs.shot(3.6, 6.6, [end_pos + f * 4.2 + s * 1.1 + Vector3(0, h * 0.6, 0), end_pos + Vector3(0, h * 0.66, 0), 40.0],
@@ -336,9 +339,9 @@ func _stage_leap() -> void:
 	var s := _side()
 	var h := _h()
 	var perch := _find_perch(-f, 9.0, 22.0, 3.5, 16.0)
-	if perch == Vector3.INF:
-		perch = end_pos - f * 12.0 + Vector3(0, 7.0, 0)
-		_extras.append(_perch_block(perch))
+	if perch == Vector3.INF: # no roof near this arena (the bayou): out of the treeline instead
+		perch = end_pos - f * 13.0
+		perch.y = main.ground_y(perch.x, perch.z) if main.has_method("ground_y") else end_pos.y
 	var yaw := atan2(f.x, f.z)
 	_set_boss(perch, yaw)
 	boss.set("in_air", true)
@@ -356,7 +359,7 @@ func _stage_leap() -> void:
 	cs.at(leap0, func(): _play("jump", 0.08, 1.2, 0.15))
 	cs.action(leap0, leap1, func(k, _dt):
 		var pos := perch.lerp(end_pos, k)
-		pos.y = lerpf(perch.y, end_pos.y, k * k) + sin(k * PI) * 2.5
+		pos.y = lerpf(perch.y, end_pos.y, k * k) + sin(k * PI) * (2.5 if perch.y > end_pos.y + 2.0 else 4.5)
 		_set_boss(pos, yaw))
 	var midp := perch.lerp(end_pos, 0.5)
 	cs.shot(leap0, leap1, [midp + s * 11.0 + f * 3.0 + Vector3(0, 2.4, 0), func(): return boss.global_position + Vector3(0, h * 0.5, 0), 50.0],
@@ -369,11 +372,12 @@ func _stage_leap() -> void:
 		HFx.puff(main, end_pos + Vector3(0, 0.3, 0), Color(0.3, 0.27, 0.25), 14, 0.3, 3.5)
 		_sfx("boss_slam", end_pos, 4.0)
 		_sfx("land_thud", end_pos, 6.0)
+		_flare()
 		main.player.shake = maxf(main.player.shake, 0.5)
 		main.rumble(0.6, 1.0, 0.4))
 	# 4.2-7.2: low and close as he rises out of the landing and roars at Sol
-	cs.shot(leap1, 7.2, [end_pos + f * 3.6 + s * 1.5 + Vector3(0, 0.9, 0), end_pos + Vector3(0, h * 0.7, 0), 44.0],
-		[end_pos + f * 3.1 + s * 1.2 + Vector3(0, 1.0, 0), end_pos + Vector3(0, h * 0.78, 0), 42.0])
+	cs.shot(leap1, 7.2, [end_pos + f * 6.2 + s * 2.0 + Vector3(0, 1.0, 0), end_pos + Vector3(0, h * 0.62, 0), 44.0],
+		[end_pos + f * 5.4 + s * 1.7 + Vector3(0, 1.1, 0), end_pos + Vector3(0, h * 0.66, 0), 42.0])
 	cs.at(4.9, func():
 		_play("boss/roar", 0.25, 1.0)
 		_sfx("wolf_roar", end_pos, 3.0))
@@ -445,21 +449,22 @@ func _stage_draw() -> void:
 	if boss.has_method("sheathe_blade"):
 		boss.call("sheathe_blade")
 	# 0.0-2.8: up from his boots to the crowned helm
-	cs.shot(0.0, 2.8, [end_pos + f * 2.6 + s * 0.9 + Vector3(0, 0.45, 0), end_pos + Vector3(0, 0.5, 0), 40.0],
-		[end_pos + f * 3.0 + s * 0.8 + Vector3(0, h * 0.62, 0), end_pos + Vector3(0, h * 0.88, 0), 38.0], Tween.TRANS_SINE, Tween.EASE_IN_OUT)
+	cs.shot(0.0, 2.8, [end_pos + f * 4.4 + s * 1.2 + Vector3(0, 0.5, 0), end_pos + Vector3(0, 0.7, 0), 40.0],
+		[end_pos + f * 5.0 + s * 1.2 + Vector3(0, h * 0.5, 0), end_pos + Vector3(0, h * 0.78, 0), 38.0], Tween.TRANS_SINE, Tween.EASE_IN_OUT)
 	cs.line(0.9, line_id)
 	# 2.8-5.2: three-quarter, closer: he draws
-	cs.shot(2.8, 5.2, [end_pos + f * 2.7 + s * 1.7 + Vector3(0, h * 0.62, 0), end_pos + Vector3(0, h * 0.72, 0), 40.0],
-		[end_pos + f * 2.4 + s * 1.5 + Vector3(0, h * 0.66, 0), end_pos + Vector3(0, h * 0.76, 0), 38.0])
+	cs.shot(2.8, 5.2, [end_pos + f * 4.6 + s * 2.6 + Vector3(0, h * 0.55, 0), end_pos + Vector3(0, h * 0.62, 0), 42.0],
+		[end_pos + f * 4.1 + s * 2.3 + Vector3(0, h * 0.58, 0), end_pos + Vector3(0, h * 0.66, 0), 40.0])
 	cs.at(3.1, func(): _play("boss/stance", 0.15, 0.55))
 	cs.at(3.55, func():
 		if boss.has_method("draw_blade"):
 			boss.call("draw_blade")
-		_sfx("metal_ring", end_pos + Vector3(0, h * 0.5, 0), 2.0))
+		_sfx("metal_ring", end_pos + Vector3(0, h * 0.5, 0), 2.0)
+		_flare())
 	_card_at(4.0)
 	# 5.2-6.8: the low hero shot, blade out
-	cs.shot(5.2, 6.8, [end_pos + f * 4.2 + Vector3(0, 0.55, 0), end_pos + Vector3(0, h * 0.72, 0), 46.0],
-		[end_pos + f * 3.8 + Vector3(0, 0.6, 0), end_pos + Vector3(0, h * 0.74, 0), 44.0])
+	cs.shot(5.2, 6.8, [end_pos + f * 6.4 + Vector3(0, 0.6, 0), end_pos + Vector3(0, h * 0.6, 0), 46.0],
+		[end_pos + f * 5.8 + Vector3(0, 0.65, 0), end_pos + Vector3(0, h * 0.62, 0), 44.0])
 	_over_shoulder(6.8, 8.4)
 
 
@@ -527,6 +532,7 @@ func _stage_burst() -> void:
 		HFx.puff(main, end_pos + Vector3(0, 0.3, 0), Color(0.3, 0.27, 0.25), 14, 0.3, 4.0)
 		_sfx("boss_slam_impact", end_pos, 3.0)
 		_play("boss/roar", 0.2, 0.9)
+		_flare()
 		if seraphine != null and is_instance_valid(seraphine):
 			seraphine.visible = false) # gone from the roof when you look again
 	cs.at(6.5, func(): _sfx("wolf_roar", end_pos, 5.0))
@@ -535,6 +541,13 @@ func _stage_burst() -> void:
 		[end_pos + f * 4.6 + s * 1.5 + Vector3(0, 1.2, 0), end_pos + Vector3(0, h * 0.7, 0), 46.0])
 	_card_at(7.0)
 	_over_shoulder(9.4, 11.0)
+
+
+## The aura's arrival beat: one short flare as the boss lands its entrance, never a bubble
+## hanging round it through the shots (it read as a pickup in close-up).
+func _flare() -> void:
+	if boss.get("aura_t") != null:
+		boss.set("aura_t", 1.1)
 
 
 func _ring_flash() -> void:
@@ -646,6 +659,7 @@ func _stage_field() -> void:
 	cs.shot(0.0, 3.4, [end_pos + f * 3.4 + s * 1.3 + Vector3(0, 0.7, 0), end_pos + Vector3(0, h * 0.72, 0), 44.0],
 		[end_pos + f * 2.9 + s * 1.1 + Vector3(0, 0.8, 0), end_pos + Vector3(0, h * 0.8, 0), 42.0])
 	cs.line(0.5, line_id)
+	cs.at(0.2, _flare)
 	_card_at(1.0)
 	_over_shoulder(3.4, 4.8)
 
@@ -657,6 +671,8 @@ func _freeze_player(on: bool) -> void:
 		return
 	if on:
 		_player_was_proc = p.is_physics_processing()
+		_was_peaceful = p.peaceful
+		p.peaceful = true # the Art ring and the like stand down for the shot
 		p.set_physics_process(false)
 		p.velocity = Vector3.ZERO
 		var to: Vector3 = end_pos - p.global_position
@@ -668,6 +684,7 @@ func _freeze_player(on: bool) -> void:
 		if p.mod_anim != null:
 			p.mod_anim.stop_moves()
 	else:
+		p.peaceful = _was_peaceful
 		p.set_physics_process(true)
 		p.invuln_t = maxf(p.invuln_t, 0.6) # a beat to get your hands on the pad
 		var to: Vector3 = boss.global_position - p.global_position

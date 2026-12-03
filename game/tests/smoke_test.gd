@@ -114,6 +114,7 @@ func _initialize() -> void:
 	ok = await load("res://tests/manor_checks.gd").new().run(self, main, _check) and ok # Belle Rive (map/manor.gd)
 	ok = await _audio_checks(main) and ok
 	ok = await _asset_r3_checks(main) and ok
+	ok = await load("res://tests/boss_entrance_checks.gd").new().run(self, main, _check) and ok # round 5 Group K: boss entrances, auras, delayed swings, the guard
 	ok = await _perf_checks(main) and ok
 	ok = await _cemetery_checks(main) and ok
 	ok = await load("res://tests/landmark_checks.gd").new().run(self, main, _check) and ok # the office and the clock tower
@@ -1607,7 +1608,7 @@ func _audio_checks(main) -> bool:
 	var bad := []
 	for id in dlg.lines:
 		var l: Dictionary = dlg.lines[id]
-		if str(l.audio) == "" and l.get("category", "") == "npc":
+		if str(l.audio) == "" and (l.get("category", "") == "npc" or l.get("voice_pending", false)):
 			# text-only ambient NPC lines (the groundskeeper): subtitle, no voice file yet
 			if float(l.duration) <= 0.0 or not dlg.speakers.has(l.speaker):
 				bad.append(id)
@@ -2870,8 +2871,9 @@ func _hunt_checks() -> bool:
 			clip_ok = true
 	ok = _check("the boss is clip-driven (*_anim body + boss clip library, playing %s)" % (boss.rigs[0].anim.current_animation if boss.rigs[0].anim != null else "none"), clip_ok) and ok
 	# Marcus on his own model shows it clean (no veins, critic round 2); the others glow
-	var clean: bool = boss.get("own_model") == true
-	ok = _check("the boss has its silhouette and veins (or Marcus clean on his own model)", boss.overlay is ShaderMaterial and (clean or float(boss.overlay.get_shader_parameter("vein_amount")) > 0.0)) and ok
+	# round 5 (critic R4 C2): no veins and no aura shell mid-fight; they come with the enrage beat
+	ok = _check("mid-fight the boss shows no veins and no aura (veins %.2f, aura %s)" % [float(boss.overlay.get_shader_parameter("vein_amount")), boss.aura_on()], boss.overlay is ShaderMaterial and float(boss.overlay.get_shader_parameter("vein_amount")) == 0.0 and not boss.aura_on()) and ok
+	ok = _check("the phase line names the night only, not the boss (%s)" % h.phase_label(), not h.phase_label().contains(boss.boss_name)) and ok
 	ok = _check("tonight's framing card names the boss", h.story != null and h.story.card_text().contains(night1.name)) and ok
 	# QA2 #12: the card sits top centre (clear of the phone stick) and hides under the map
 	h.map_screen.open()
@@ -2881,8 +2883,8 @@ func _hunt_checks() -> bool:
 	h.map_screen.close()
 	await process_frame
 	await process_frame
-	ok = _check("the night card is top centre and hides while the map is open (hid %s, back %s, anchor %.1f)" % [card_hid, h.story._card.visible, h.story._card.anchor_left],
-		card_hid and h.story._card.visible and is_equal_approx(h.story._card.anchor_left, 0.5)) and ok
+	ok = _check("the night card is top centre, hides while the map is open, and stays down in the boss fight (hid %s, held %s, anchor %.1f)" % [card_hid, h.story.card_held_for_boss(), h.story._card.anchor_left],
+		card_hid and not h.story._card.visible and h.story.card_held_for_boss() and is_equal_approx(h.story._card.anchor_left, 0.5)) and ok
 	ok = await _boss_parry_checks(m, boss) and ok
 	boss.take_hit(boss.max_hp * 0.6, Vector3.FORWARD)
 	ok = _check("the boss enrages below half", boss.enraged) and ok

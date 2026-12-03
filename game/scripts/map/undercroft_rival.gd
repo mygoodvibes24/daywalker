@@ -283,7 +283,7 @@ func _physics_process(delta: float) -> void:
 		poise = maxf(poise - 30.0 * delta, 0.0)
 	var hv := Vector3.ZERO
 	aura_t = maxf(aura_t - delta, 0.0)
-	aura.visible = in_entrance or aura_t > 0.0
+	aura.visible = aura_t > 0.0
 	if in_entrance:
 		pass # boss_entrance.gd turns him and plays his stance; the duel waits
 	elif p != null and not p.dead:

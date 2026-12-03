@@ -726,6 +726,7 @@
    "speaker": "nia",
    "category": "boss",
    "text": "Old Gristle. Grey as a ghost, and he never changed back. Don't let him pin you.",
+   "voice_pending": true,
    "audio": "",
    "duration": 4.6,
    "priority": 3,

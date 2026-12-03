@@ -465,7 +465,7 @@ func end_entrance() -> void:
 ## enrage beat. The rest of the fight it is a body in the street, not a pickup (critic R4 C2, V3).
 func _aura_tick(delta: float) -> void:
 	aura_t = maxf(aura_t - delta, 0.0)
-	var on := in_entrance or intro_t > 0.0 or aura_t > 0.0
+	var on := intro_t > 0.0 or aura_t > 0.0 # the entrance flares it on its arrival beat (boss_entrance._flare)
 	if aura != null:
 		aura.visible = on and not _aura_suppressed()
 	if light != null and not dead:
