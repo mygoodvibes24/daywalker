@@ -3,6 +3,8 @@
 Requests from the owner's playtests that aren't built yet, in the order they'll be picked up. Agents remove an item when it lands. The coordinator keeps this current.
 
 ## In progress
+- **PRIORITY 1: lag in fights and interiors** (the Undercroft, Belle Rive, Sanguine, the subway). Dedicated performance agent.
+- **PRIORITY 2: over-the-shoulder camera** like the Resident Evil remakes. Close behind Sol, Sol on the left third of the screen, looking past his right shoulder, with a shoulder swap and a Classic option. The owner's reference screenshots are in the scratchpad at camera_ref/ (ignore the streamer webcams).
 - **Round 5 fixes** from docs/CRITIC_REPORT_R4.md (R4: 6.5 overall):
   - **K, boss presentation:** staged entrances, auras only at the intro and enrage, a calmer Curfew wall, boss moves, Seraphine.
   - **N, combat camera:** a closer camera in fights, interior camera limits, kick knockdowns, a real scabbard.
