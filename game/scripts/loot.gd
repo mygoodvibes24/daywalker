@@ -146,6 +146,9 @@ func _enemy_key(e: Node) -> String:
 	return "moon_wolf" if e.max_hp >= 150.0 else "werewolf"
 
 
+const TABLET_DROP := 0.12 # chance a kill that dropped nothing else drops a Blood Tablet (1 in 5 a Capsule)
+
+
 func on_enemy_killed(e: Node, drained: bool) -> void:
 	var prog = main.progression
 	var pos: Vector3 = e.global_position
@@ -157,6 +160,8 @@ func on_enemy_killed(e: Node, drained: bool) -> void:
 	if rng.randf() < chance:
 		var inst := ItemDB.random_item(rng, not main.is_day(), main.is_full_moon(), prog.stat("loot_luck"))
 		spawn_item(inst, pos + Vector3(rng.randf_range(-0.6, 0.6), 0, rng.randf_range(-0.6, 0.6)))
+	elif rng.randf() < TABLET_DROP * (1.0 + prog.stat("loot_luck")): # blood on them: a Tablet, now and then a Capsule
+		spawn_item(ItemDB.make("blood_capsule" if rng.randf() < 0.2 else "blood_tablet"), pos + Vector3(rng.randf_range(-0.6, 0.6), 0, rng.randf_range(-0.6, 0.6)))
 	prog.on_kill(e)
 
 
@@ -257,8 +262,16 @@ func spawn_item(inst: Dictionary, pos: Vector3) -> Dictionary:
 			U.part(spin, t, glow, Vector3.ZERO, Vector3(PI / 2.0, 0, 0))
 			U.part(spin, U.sphere(0.06), glow, Vector3(0, -0.17, 0))
 		"vial":
-			U.part(spin, U.cyl(0.05, 0.06, 0.22), U.glow(Color(0.8, 0.02, 0.05), 3.0), Vector3.ZERO)
-			U.part(spin, U.cyl(0.03, 0.03, 0.05), _wood, Vector3(0, 0.13, 0))
+			match String(d.get("family", "vial")):
+				"tablet": # a blister of three dark-red tablets
+					for k in 3:
+						U.part(spin, U.cyl(0.045, 0.045, 0.025), U.glow(Color(0.7, 0.03, 0.06), 2.5), Vector3(-0.1 + k * 0.1, 0, 0), Vector3(PI / 2.0, 0, 0))
+				"capsule": # a two-tone capsule, tilted
+					U.part(spin, U.capsule(0.045, 0.2), U.glow(Color(0.85, 0.04, 0.08), 3.0), Vector3.ZERO, Vector3(0, 0, 0.9))
+					U.part(spin, U.sphere(0.03), U.glow(Color(1.0, 0.8, 0.75), 1.5), Vector3(0.06, 0.04, 0))
+				_:
+					U.part(spin, U.cyl(0.05, 0.06, 0.22), U.glow(Color(0.8, 0.02, 0.05), 3.0), Vector3.ZERO)
+					U.part(spin, U.cyl(0.03, 0.03, 0.05), _wood, Vector3(0, 0.13, 0))
 		"flare":
 			U.part(spin, U.cyl(0.04, 0.04, 0.3), U.glow(Color(0.7, 0.5, 1.0), 3.0), Vector3.ZERO, Vector3(0, 0, 0.4))
 	for mi in spin.get_children():
@@ -319,6 +332,7 @@ func _collect(entry: Dictionary) -> void:
 	var spin: Node3D = entry.spin
 	var c: Color = ItemDB.RARITY_COLORS[int(entry.inst.get("r", 0))]
 	var p = main.player if main != null else null
+	preload("res://scripts/vfx_kit.gd").pickup(main, root.global_position, c) # VFX: a sparkle on top of the beam collapse
 	var tw := root.create_tween().set_parallel(true)
 	for b in root.get_children():
 		if b is MeshInstance3D: # the beam, its core and the disc

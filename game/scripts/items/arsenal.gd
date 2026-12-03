@@ -28,6 +28,7 @@ const ArsenalMoves = preload("res://scripts/items/arsenal_moves.gd")
 const ArsenalData = preload("res://scripts/items/arsenal_data.gd")
 const WeaponVisual = preload("res://scripts/items/weapon_visual.gd")
 const HFx = preload("res://scripts/hunt/hunt_fx.gd")
+const Vfx = preload("res://scripts/vfx_kit.gd") # the VFX kit: kicks, the Arts, pierce
 
 const ART_BUFFER := 0.25 # an art pressed this long before Sol can act still comes out
 const ROUTE_HOLD := 0.3 # hold attack this long through the dash thrust / running slash for the heavy
@@ -432,6 +433,8 @@ func _kick_impact(e, dir: Vector3, m: Dictionary, winding: bool) -> void:
 	Audio.play_at("kick_impact", e.global_position, 2.0 if big else 0.0, 0.1) # AUDIO HOOK
 	_spray(e.global_position + Vector3(0, 1.0, 0), dir + Vector3(0, 0.3, 0), Color(0.3, 0.27, 0.25), 12 if big else 8)
 	main.rumble(0.7, 1.0 if big else 0.8, 0.16)
+	var flat := Vector3(dir.x, 0.0, dir.z)
+	Vfx.kick_hit(main, e.global_position + Vector3(0, 1.0, 0) - flat.normalized() * 0.3, flat, big) # VFX: boot shockwave, dust, punch
 	if big:
 		HFx.shockwave(main, e.global_position + Vector3(0, 0.1, 0), 1.3, Color(0.55, 0.5, 0.45), 0.3) # dust off the street
 	if e.dead:
@@ -531,6 +534,7 @@ func perform(name: String, target = null, fx := "") -> void:
 	if m.get("phase", false):
 		_phase_t = last + 0.1
 	if fx == "rush":
+		Vfx.art_rush(main, p.global_position, p._forward(), lunge)
 		_sweep_t = last + 0.1
 		_sweep_m = m
 		_sweep_dmg_mult = 0.0
@@ -626,13 +630,25 @@ func _strike_event(ev: Dictionary) -> void:
 	var target = ev.target
 	var n := strike(m, mult, target, bool(ev.art))
 	if m.has("aoe") and ev.first:
-		n += _shockwave(m, mult * 0.6, float(m.aoe))
+		n += _shockwave(m, mult * 0.6, float(m.aoe), String(ev.fx) != "slam")
+	var fwd2: Vector3 = player._forward()
 	match String(ev.fx):
 		"nova":
 			_nova_fx(player.global_position + Vector3(0, 1.0, 0), float(m.reach))
 		"slam":
-			HFx.shockwave(main, player.global_position, float(m.aoe) * 1.1, Color(0.85, 0.9, 1.0), 0.5)
+			Vfx.art_slam(main, player.global_position + fwd2 * 0.8, float(m.aoe)) # crater, ring, debris, dust
 			Audio.play_at("boss_slam_impact", player.global_position, 0.0) # AUDIO HOOK
+		"launch":
+			Vfx.art_launch(main, player.global_position + fwd2 * 1.0, fwd2)
+		"flurry":
+			Vfx.art_flurry_cut(main, player.global_position + fwd2 * 1.0 + Vector3(0, 1.1, 0), fwd2)
+		"whirl":
+			if ev.first:
+				var last_t := 0.0
+				for e2 in _events:
+					if e2.kind == "strike":
+						last_t = maxf(last_t, float(e2.t))
+				Vfx.art_whirl(main, player, last_t + 0.3)
 	if n > 0 and m.has("crit") and target != null:
 		_show_title("RIPOSTE")
 
@@ -658,6 +674,7 @@ func _sweep_tick() -> void:
 		if d < r:
 			_sweep_hit[e] = true
 			var dir: Vector3 = p._forward()
+			Vfx.pierce(main, e.global_position + Vector3(0, 1.1, 0) - dir * 0.3, dir)
 			_deal(e, dmg, dir, _sweep_m)
 			n += 1
 	_sweep_from = to_pos
@@ -701,7 +718,9 @@ func _deal(e, dmg: float, dir: Vector3, m: Dictionary = {}) -> void:
 	var hd: float = dmg * player._vs_mult(e)
 	var kick: bool = m.get("kick", false)
 	var winding: bool = kick and (player._winding_up(e) or (e.has_method("parry_open") and e.parry_open()))
+	Vfx.blunt = kick # a boot draws its own impact (Vfx.kick_hit), not a slash arc
 	e.take_hit(hd, dir)
+	Vfx.blunt = false
 	_shove(e, dir, m)
 	_recent[e] = Time.get_ticks_msec()
 	if m.has("bleed"):
@@ -717,7 +736,7 @@ func _deal(e, dmg: float, dir: Vector3, m: Dictionary = {}) -> void:
 
 
 ## A ground shockwave of `radius` around the strike point: everything the blade itself did not just hit.
-func _shockwave(m: Dictionary, mult: float, radius: float) -> int:
+func _shockwave(m: Dictionary, mult: float, radius: float, ring := true) -> int:
 	var p = player
 	var w: Dictionary = p.weapon_stats()
 	var at: Vector3 = p.global_position + p._forward() * 1.0
@@ -731,7 +750,8 @@ func _shockwave(m: Dictionary, mult: float, radius: float) -> int:
 		if to.length() < radius + (float(e.get("body_radius")) if e.get("body_radius") != null else 0.0):
 			_deal(e, float(w.dmg) * mult * p.damage_mult(), to.normalized() if to.length() > 0.01 else p._forward(), m)
 			n += 1
-	HFx.shockwave(main, at, radius, ArsenalData.AFFINITY_COLOR.get(String(wtype.get("affinity", "")), Color(1, 0.3, 0.1)), 0.4)
+	if ring:
+		HFx.shockwave(main, at, radius, ArsenalData.AFFINITY_COLOR.get(String(wtype.get("affinity", "")), Color(1, 0.3, 0.1)), 0.4)
 	_spray(at + Vector3(0, 0.3, 0), Vector3.UP, Color(0.35, 0.3, 0.28), 10) # grit off the street
 	p.shake = maxf(p.shake, float(m.get("shake", 0.3)))
 	return n
@@ -793,11 +813,13 @@ func _plunge_tick() -> void:
 func _fire_wave(mult: float) -> void:
 	var p = player
 	var fwd: Vector3 = p._forward()
-	var mi := _wave_node()
-	mi.visible = true
-	mi.global_position = p.global_position + Vector3(0, 1.1, 0) + fwd * 0.8
-	mi.basis = Basis(Vector3.UP, atan2(fwd.x, fwd.z)) * Basis(Vector3.FORWARD, deg_to_rad(-20.0))
-	mi.scale = Vector3.ONE * 1.2
+	# VFX: a crimson crescent from the kit, flying at 24 m/s with a blood trail behind it
+	var xf := Transform3D(Basis(Vector3.UP, atan2(fwd.x, fwd.z)) * Basis(Vector3.FORWARD, deg_to_rad(-20.0)), p.global_position + Vector3(0, 1.1, 0) + fwd * 0.8)
+	var mi = Vfx.art_wave(main, xf, 0.68, fwd * 24.0)
+	if mi == null:
+		mi = _wave_node() # no kit (no world): the old pooled crescent, moved below
+		mi.visible = true
+		mi.global_transform = xf
 	var w: Dictionary = p.weapon_stats()
 	_waves.append({"node": mi, "dir": fwd, "life": 0.68, "hit": {}, "dmg": float(w.dmg) * mult * p.damage_mult() * (1.0 + _stat("art_dmg"))})
 	Audio.play("blood_bolt", -1.0, 0.1) # AUDIO HOOK
@@ -824,8 +846,9 @@ func _tick_waves(delta: float) -> void:
 		var wv: Dictionary = _waves[i]
 		wv.life -= delta
 		var node: MeshInstance3D = wv.node
-		node.global_position += wv.dir * 24.0 * delta
-		node.scale = Vector3.ONE * (1.2 + (0.68 - wv.life) * 1.2)
+		if node.get_parent() == self: # the fallback crescent moves itself; the kit's flies on its own
+			node.global_position += wv.dir * 24.0 * delta
+		Vfx.wave_follow(main, node.global_position, wv.life <= 0.0)
 		for e in main.enemies_root.get_children():
 			if e.dead or e.staggered or wv.hit.has(e):
 				continue
@@ -835,16 +858,17 @@ func _tick_waves(delta: float) -> void:
 				wv.hit[e] = true
 				_deal(e, wv.dmg, wv.dir, {"bleed": 70.0})
 		if wv.life <= 0.0:
-			node.visible = false
+			if node.get_parent() == self:
+				node.visible = false
 			_waves.remove_at(i)
 
 
 ## Silver Nova: a ring of silver light.
 func _nova_fx(at: Vector3, radius: float) -> void:
-	HFx.shockwave(main, at - Vector3(0, 1.0, 0), radius, Color(0.75, 0.85, 1.0), 0.5)
-	HFx.shockwave(main, at - Vector3(0, 1.0, 0), radius * 0.6, Color(1.0, 1.0, 1.0), 0.35)
-	_spray(at, Vector3.UP, Color(0.8, 0.9, 1.0), 24)
+	# round VFX: a thin silver ring wave with sparks (vfx_kit.gd art_nova), never the old white discs
+	Vfx.art_nova(main, at, radius)
 	Audio.play("parry_clang", 0.0, 0.1) # AUDIO HOOK
+	Audio.play("metal_ring", -6.0, 0.05) # AUDIO HOOK
 
 
 ## Chain Lash: lash the nearest enemy in the cone up to 10 m and drag it to Sol's feet.
@@ -874,7 +898,7 @@ func _lash(m: Dictionary, mult: float) -> void:
 		best.knockback = back.normalized() * sqrt(2.0 * 25.0 * maxf(best_d - 1.4, 0.0))
 	_add_poise(best, 999.0) # dragged in off its feet
 	_burn(best, 2.5)
-	_spray(best.global_position + Vector3(0, 1.1, 0), back.normalized(), Color(1.0, 0.5, 0.15), 14)
+	Vfx.art_lash(main, p.global_position + Vector3(0, 1.2, 0), best.global_position + Vector3(0, 1.1, 0))
 	p.shake = maxf(p.shake, float(m.shake))
 	main.set_slowmo(0.08, float(m.stop))
 
@@ -892,8 +916,7 @@ func _rupture(at: Vector3, mult: float) -> void:
 		if to.length() < 1.7 + (float(e.get("body_radius")) if e.get("body_radius") != null else 0.0):
 			_deal(e, float(w.dmg) * mult * p.damage_mult() * (1.0 + _stat("art_dmg")), (e.global_position - p.global_position).normalized(), {"bleed": 40.0})
 			n += 1
-	HFx.shockwave(main, at, 1.8, Color(0.9, 0.05, 0.08), 0.35)
-	_spray(at + Vector3(0, 0.2, 0), Vector3.UP, Color(0.6, 0.02, 0.04), 18)
+	Vfx.art_rupture(main, at)
 	if n > 0:
 		main.set_slowmo(0.08, 0.05)
 
@@ -903,10 +926,6 @@ func _on_hit(e, dmg: float) -> void:
 	if _in_proc or e == null or not is_instance_valid(e):
 		return
 	_recent[e] = Time.get_ticks_msec()
-	var dir: Vector3 = (e.global_position - player.global_position)
-	dir.y = 0.0
-	dir = dir.normalized() if dir.length() > 0.01 else player._forward()
-	_spray(e.global_position + Vector3(0, 1.15, 0), dir + Vector3(0, 0.4, 0), Color(0.55, 0.0, 0.03), 12)
 	if e.dead:
 		return
 	var m: Dictionary = SolMoves.move(player.move_name) if SolMoves.has_move(player.move_name) else {}
@@ -1093,15 +1112,27 @@ func _build_trails() -> void:
 		_trails.append({"mi": mi, "im": im, "pts": [], "socket": sock, "left": left})
 
 
-static func _trail_mat() -> StandardMaterial3D:
+const TRAIL_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+void fragment() {
+	// UV.x: 0 newest .. 1 oldest; UV.y: 0 the inner edge .. 1 the blade's edge
+	float edge = smoothstep(0.0, 0.55, UV.y) * (1.0 - smoothstep(0.93, 1.0, UV.y) * 0.4);
+	float core = pow(UV.y, 8.0) * (1.0 - UV.x);
+	vec3 c = COLOR.rgb * (edge * 0.5 + core * 1.1);
+	ALBEDO = min(c, vec3(1.5)) * COLOR.a;
+	ALPHA = clamp(edge * COLOR.a, 0.0, 1.0);
+}
+"""
+
+
+## The trail's shader (VFX round): a soft inner edge, a hot core along the blade's edge, capped HDR.
+static func _trail_mat() -> Material:
 	if not _mats.has("trail"):
-		var m := StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.vertex_color_use_as_albedo = true
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		m.cull_mode = BaseMaterial3D.CULL_DISABLED
-		m.no_depth_test = false
+		var sh := Shader.new()
+		sh.code = TRAIL_SHADER
+		var m := ShaderMaterial.new()
+		m.shader = sh
 		_mats["trail"] = m
 	return _mats["trail"]
 
@@ -1145,13 +1176,15 @@ func _process(delta: float) -> void:
 			and not bool(SolMoves.move(player.move_name).get("kick", false)) # a kick leaves no blade trail
 	var k := vfx_amount()
 	var col: Color = wtype.get("trail", Color(0.8, 0.85, 1.0))
+	var aff: Color = ArsenalData.AFFINITY_COLOR.get(String(wtype.get("affinity", "")), col)
+	col = col.lerp(aff, 0.45) # affinity-coloured: silver, holy gold, fire, bleed red
 	if player.frenzy_t > 0.0:
 		col = Color(1.0, 0.05, 0.1)
 	for t in _trails:
 		var pts: Array = t.pts
 		for s in pts:
 			s[2] += delta
-		while not pts.is_empty() and pts[0][2] > 0.16:
+		while not pts.is_empty() and pts[0][2] > TRAIL_LIFE:
 			pts.pop_front()
 		if active and k > 0.01 and is_instance_valid(t.socket):
 			var xf: Transform3D = (t.socket as Node3D).global_transform
@@ -1162,18 +1195,54 @@ func _process(delta: float) -> void:
 			pts.append([base, tip, 0.0])
 			while pts.size() > TRAIL_LEN:
 				pts.pop_front()
-		var im: ImmediateMesh = t.im
-		im.clear_surfaces()
-		if pts.size() >= 2:
-			im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
-			for s in pts:
-				var a := clampf(1.0 - s[2] / 0.16, 0.0, 1.0) * 0.75 * minf(k, 1.0)
-				im.surface_set_color(Color(col.r, col.g, col.b, a * 0.25))
-				im.surface_add_vertex(s[0])
-				im.surface_set_color(Color(col.r, col.g, col.b, a))
-				im.surface_add_vertex(s[1])
-			im.surface_end()
+		_draw_trail(t.im, pts, col, k)
 	_update_hud()
+
+
+## The ribbon (VFX round): Catmull-Rom through the samples (TRAIL_SUB points per span, so a fast
+## swing reads as a smooth arc, not facets), tapered toward its tail (the inner edge closes on the
+## blade's edge as a sample ages) and faded with age. Rebuilt only while a move plays.
+const TRAIL_SUB := 3
+const TRAIL_LIFE := 0.16
+
+
+func _draw_trail(im: ImmediateMesh, pts: Array, col: Color, k: float) -> void:
+	im.clear_surfaces()
+	var n := pts.size()
+	if n < 2:
+		return
+	im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	var total := float((n - 1) * TRAIL_SUB)
+	var idx := 0
+	for i in n - 1:
+		var p0: Array = pts[maxi(i - 1, 0)]
+		var p1: Array = pts[i]
+		var p2: Array = pts[i + 1]
+		var p3: Array = pts[mini(i + 2, n - 1)]
+		var last := 1 if i == n - 2 else 0
+		for j in TRAIL_SUB + last:
+			var u := float(j) / TRAIL_SUB
+			var base := _cr(p0[0], p1[0], p2[0], p3[0], u)
+			var tip := _cr(p0[1], p1[1], p2[1], p3[1], u)
+			var age: float = lerpf(p1[2], p2[2], u)
+			var life := clampf(1.0 - age / TRAIL_LIFE, 0.0, 1.0)
+			var along := 1.0 - float(idx) / maxf(total, 1.0) # 0 newest .. 1 oldest (UV.x)
+			base = tip.lerp(base, 0.25 + 0.75 * life) # the taper: the tail narrows to the edge
+			var a := life * 0.85 * minf(k, 1.0)
+			im.surface_set_color(Color(col.r, col.g, col.b, a))
+			im.surface_set_uv(Vector2(along, 0.0))
+			im.surface_add_vertex(base)
+			im.surface_set_color(Color(col.r, col.g, col.b, a))
+			im.surface_set_uv(Vector2(along, 1.0))
+			im.surface_add_vertex(tip)
+			idx += 1
+	im.surface_end()
+
+
+static func _cr(a: Vector3, b: Vector3, c: Vector3, d: Vector3, t: float) -> Vector3:
+	var t2 := t * t
+	var t3 := t2 * t
+	return 0.5 * ((2.0 * b) + (-a + c) * t + (2.0 * a - 5.0 * b + 4.0 * c - d) * t2 + (-a + 3.0 * b - 3.0 * c + d) * t3)
 
 
 # ---------------------------------------------------------------- HUD: the art's cooldown ring
@@ -1189,6 +1258,10 @@ func _build_hud() -> void:
 
 
 func _show_title(t: String) -> void:
+	# owner: no on-screen names for moves, kicks, combos or special moves (they read as clutter).
+	# Only real feedback the player needs stays.
+	if t not in ["NOT ENOUGH BLOOD"]:
+		return
 	_title = t
 	_title_t = 1.1
 

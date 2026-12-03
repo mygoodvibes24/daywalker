@@ -99,9 +99,11 @@ func _initialize() -> void:
 	ok = await load("res://tests/arsenal_checks.gd").new().run(self, main, _check) and ok # the Arsenal (round 4)
 	ok = await load("res://tests/kick_checks.gd").new().run(self, main, _check) and ok # kicks and two-handed swings (round 5)
 	ok = await load("res://tests/r4_ui_checks.gd").new().run(self, main, _check) and ok # QA round 3 fixes
+	ok = await load("res://tests/vfx_checks.gd").new().run(self, main, _check) and ok # the VFX kit, Blood Tablets and Capsules
 	ok = await _fall_checks(main) and ok
 	ok = await _special_checks(main) and ok
 	ok = await _undercroft_checks(main) and ok
+	ok = await load("res://tests/manor_checks.gd").new().run(self, main, _check) and ok # Belle Rive (map/manor.gd)
 	ok = await _audio_checks(main) and ok
 	ok = await _asset_r3_checks(main) and ok
 	ok = await _perf_checks(main) and ok
@@ -2394,7 +2396,7 @@ func _micro_checks(m) -> bool:
 	for mp in h.micros:
 		types[mp.type] = mp
 		for poi in h.pois:
-			if poi.type != "undercroft" and mp.distance_to(poi.global_position) < Cfg.MICRO_CLEAR - 0.5:
+			if poi.type not in ["undercroft", "manor"] and mp.distance_to(poi.global_position) < Cfg.MICRO_CLEAR - 0.5:
 				spaced = false
 	ok = _check("micro-POIs fill the roads between the sites (%d, types %s)" % [h.micros.size(), ", ".join(types.keys())], h.micros.size() >= 8 and types.size() == 4) and ok
 	ok = _check("micro-POIs keep clear of the big sites", spaced) and ok
@@ -2551,6 +2553,11 @@ func _hunt_checks() -> bool:
 	for poi in h0.pois:
 		if poi.type == "undercroft":
 			uc_poi = poi
+	var mn_poi = null
+	for poi in h0.pois:
+		if poi.type == "manor":
+			mn_poi = poi
+	ok = _check("the Hunt map shows Belle Rive (a combat site on the plantation house)", mn_poi != null and mn_poi.is_combat() and mn_poi.def.has("color") and mn_poi.distance_to(Vector3(185, 0, -174)) < 0.1) and ok
 	ok = _check("the Hunt map shows the Undercroft Depths (a combat site on the plaza well)", uc_poi != null and uc_poi.is_combat() and not uc_poi.cleared and uc_poi.distance_to(Vector3.ZERO) < 1.0) and ok
 	# LANDMARKS: the cemetery office and the clock tower are on the Hunt's map; the watchman's
 	# [E] goes through the Hunt's interaction
@@ -2647,8 +2654,8 @@ func _hunt_checks() -> bool:
 	var with_enemies := 0
 	var types := {}
 	for poi in h.pois:
-		if poi.type in ["undercroft", "watchman", "clocktower"]:
-			continue # the Undercroft Depths and the landmarks: registered by the map, not generated sites
+		if poi.type in ["undercroft", "manor", "watchman", "clocktower"]:
+			continue # the Undercroft Depths, the manor and the landmarks: registered by the map, not generated sites
 		types[poi.type] = true
 		if poi.is_combat() and poi.total_alive() > 0:
 			with_enemies += 1

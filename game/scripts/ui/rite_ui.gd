@@ -238,7 +238,7 @@ func pick(id: String) -> bool:
 	main.hud.announce("BLOOD RITE\n" + Rites.name_of(id).to_upper())
 	main.rumble(0.4, 0.7, 0.4)
 	if main.fx != null and main.player != null:
-		main.fx.level_burst(main.player.global_position)
+		preload("res://scripts/vfx_kit.gd").rite_burst(main, main.player.global_position) # VFX: the crimson Rite pillar
 	chosen.emit(id)
 	return true
 

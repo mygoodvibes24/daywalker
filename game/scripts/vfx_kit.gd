@@ -1,0 +1,1201 @@
+extends Node3D
+## The VFX kit (the owner: "the special effects, like the clash of swords, special powers, special moves,
+## power-ups and taking hits, need to be better"). One node per world, made on first use under `main`,
+## holding FIXED pools of everything an effect needs. Nothing is allocated per hit: an effect takes the
+## oldest slot of its pool, re-aims it and restarts it. The smoke test counts `allocs` across a burst
+## of hits and checks it does not move.
+##
+##   sprites   additive quads / arcs / rings / pillars with one procedural shader (no textures):
+##             FLASH (camera-facing glow or radial streak star), FLAT (an oriented ring, disc or crack),
+##             ARC (a tapered crescent that wipes across: slash arcs, the Blood Wave, the Whirlwind),
+##             PILLAR (an open cylinder with a vertical fade: rank-ups, the Rite, the Nova's band)
+##   decals    alpha-blended ground splats (blood, a crater's scorch) that fade over a few seconds
+##   emitters  CPUParticles3D (the web build is GL Compatibility on one thread: CPU particles skip the
+##             shader-compile hitches GPU particles cost there, and these counts are small):
+##             SPARKS (velocity-stretched streaks), MIST (soft billboards: blood mist, dust), EMBERS
+##             (small glows that rise: fire, pickups, the Rite), DEBRIS (grit and stone chips)
+##   lights    two pooled OmniLights for the directional pop of a clash or a slam (Medium and High only)
+##   screen    one CanvasLayer shader: the red edge vignette on a hit, the Frenzy's veins and heartbeat
+##             throb, the crimson edge of a heal. Hidden when idle.
+##   aura      two emitters riding on Sol: the Frenzy's red aura and the heal's crimson wisp
+##
+## Scaling: every particle count is (base x Settings.vfx_amount), halved again on the Low tier, fixed
+## when the pool is built (rebuilt only if the setting changes, never per hit). Lights are off on Low.
+## Settings.reduce_flashing softens every flash, the vignette and the heartbeat throb.
+##
+## Effects (all static, all take `main` first):
+##   clash(main, pos, dir)                 parry / sword clash: sparks, radial streak, light pop, ring, punch
+##   enemy_hit(main, e, pos, dir, amount, c)   a localised impact: slash arc on the hit side, mist, splat
+##   player_hit(main, amount, dir)         Sol hurt: edge vignette, shake by damage, a blood burst
+##   kick_hit(main, pos, dir, big)         boot impact: a shockwave ring in the kick's line, dust, punch
+##   art(main, fx, ...)                    the nine Weapon Arts (see the art_* functions)
+##   pillar_burst(main, pos, c)            rank-up / level-up / the Blood Rite pick
+##   pickup(main, pos, c)                  loot sparkle
+##   heal_wisp(main, seconds)              the crimson wisp + heartbeat of a Blood Tablet / Capsule
+
+const SettingsScript = preload("res://scripts/settings.gd")
+
+const SPRITE_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+uniform vec4 color : source_color = vec4(1.0);
+uniform float energy = 1.0;
+uniform int mode = 0; // 0 glow, 1 star streak, 2 ring, 3 arc, 4 pillar, 5 streak line
+uniform float progress = 0.0; // 0..1 over the sprite's life
+uniform float thick = 0.12;
+uniform float spin = 0.0;
+uniform bool billboard = false;
+void vertex() {
+	if (billboard) {
+		mat4 mv = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
+		float sx = length(MODEL_MATRIX[0].xyz);
+		float c = cos(spin); float s = sin(spin);
+		vec2 r = vec2(VERTEX.x * c - VERTEX.y * s, VERTEX.x * s + VERTEX.y * c) * sx;
+		VERTEX = vec3(r, 0.0);
+		MODELVIEW_MATRIX = mv;
+	}
+}
+void fragment() {
+	vec2 q = UV * 2.0 - 1.0;
+	float r = length(q);
+	float a = 0.0;
+	float core = 0.0;
+	if (mode == 0) {
+		a = exp(-r * r * 5.0);
+		core = exp(-r * r * 40.0);
+	} else if (mode == 1) {
+		float rays = exp(-abs(q.x) * 30.0) * max(1.0 - abs(q.y), 0.0) + exp(-abs(q.y) * 30.0) * max(1.0 - abs(q.x), 0.0);
+		vec2 d = vec2(q.x + q.y, q.x - q.y) * 0.7071;
+		rays += 0.55 * (exp(-abs(d.x) * 40.0) * max(1.0 - abs(d.y) * 1.3, 0.0) + exp(-abs(d.y) * 40.0) * max(1.0 - abs(d.x) * 1.3, 0.0));
+		a = clamp(rays + exp(-r * r * 9.0) * 0.6, 0.0, 1.0);
+		core = exp(-r * r * 60.0);
+	} else if (mode == 2) {
+		float band = 1.0 - smoothstep(0.0, thick, abs(r - (1.0 - thick)));
+		a = band * step(r, 1.0);
+		core = pow(band, 4.0);
+	} else if (mode == 3) {
+		float taper = pow(max(sin(3.14159 * UV.x), 0.0), 0.8);
+		float head = progress < 0.0 ? 1.0 : smoothstep(progress * 1.4 - 0.05, progress * 1.4 - 0.35, UV.x); // the wipe's leading edge
+		float tail = progress < 0.0 ? 1.0 : smoothstep(progress * 1.4 - 1.1, progress * 1.4 - 0.5, UV.x); // and its tail (progress < 0: held, fully drawn)
+		float edge = pow(UV.y, 2.5);
+		a = taper * head * tail * (0.25 + edge);
+		core = taper * head * tail * pow(UV.y, 10.0);
+	} else if (mode == 4) {
+		float v = 1.0 - UV.y;
+		a = pow(v, 1.6) * (0.55 + 0.45 * sin(UV.x * 37.7 + TIME * 6.0) * sin(UV.x * 12.6 - TIME * 3.0));
+		core = pow(v, 6.0) * 0.5;
+	} else {
+		float across = exp(-q.y * q.y * 28.0);
+		float along = smoothstep(-1.0, -0.4, q.x) * (1.0 - smoothstep(0.6, 1.0, q.x));
+		a = across * along;
+		core = exp(-q.y * q.y * 200.0) * along;
+	}
+	vec3 c = color.rgb * (a + core * 1.2);
+	ALBEDO = min(c * energy, vec3(1.5)) * color.a; // HDR capped at 1.5 (the critic's V6): glows, never blows out
+	ALPHA = clamp(a * color.a, 0.0, 1.0);
+}
+"""
+
+const DECAL_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabled;
+uniform vec4 color : source_color = vec4(0.25, 0.0, 0.01, 0.8);
+uniform float seed = 0.0;
+uniform int mode = 0; // 0 blood splat, 1 crater scorch with cracks
+float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7)) + seed * 17.0) * 43758.5453); }
+float n2(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y);
+}
+void fragment() {
+	vec2 q = UV * 2.0 - 1.0;
+	float r = length(q);
+	float ang = atan(q.y, q.x);
+	float a = 0.0;
+	if (mode == 0) {
+		float edge = 0.55 + 0.25 * n2(vec2(ang * 2.0, seed)) + 0.2 * n2(q * 5.0 + seed);
+		a = 1.0 - smoothstep(edge - 0.12, edge, r);
+		float drops = step(0.82, n2(q * 9.0 + seed * 3.0)) * (1.0 - smoothstep(0.7, 1.0, r));
+		a = max(a, drops);
+		ALBEDO = color.rgb * (0.7 + 0.3 * n2(q * 14.0));
+	} else {
+		// a crater: a scorched bowl with a hard lip and cracks running out past it
+		float rim = 1.0 - smoothstep(0.0, 0.08, abs(r - 0.45 - 0.06 * n2(vec2(ang * 3.0, seed))));
+		float bowl = (1.0 - smoothstep(0.3, 0.45, r)) * 0.55;
+		float cr = 1.0 - smoothstep(0.0, 0.035, abs(fract(ang * 1.9099 + n2(vec2(r * 5.0, seed)) * 0.5) - 0.5) * max(r, 0.2) * 2.0);
+		cr *= smoothstep(0.15, 0.3, r) * (1.0 - smoothstep(0.6, 1.0, r + 0.25 * n2(vec2(ang * 4.0, seed + 3.0))));
+		a = max(max(bowl, rim * 0.9), cr * 0.85);
+		ALBEDO = color.rgb * (1.0 - rim * 0.4);
+	}
+	ALPHA = clamp(a, 0.0, 1.0) * color.a;
+}
+"""
+
+const SCREEN_SHADER := """
+shader_type canvas_item;
+uniform float hurt = 0.0;
+uniform float frenzy = 0.0;
+uniform float heal = 0.0;
+uniform float beat = 0.0;
+float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float n2(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y);
+}
+void fragment() {
+	vec2 q = UV - 0.5;
+	q.x *= 1.6;
+	float d = length(q);
+	float edge = smoothstep(0.42, 0.95, d);
+	vec3 col = vec3(0.0);
+	float a = 0.0;
+	// the hit: a red edge that pulses in and out (no full-screen tint)
+	float he = edge * hurt;
+	col += vec3(0.75, 0.0, 0.02) * he;
+	a = max(a, he * 0.85);
+	// the Frenzy: dark red edge, veins crawling in from the border, throbbing with the heartbeat
+	if (frenzy > 0.001) {
+		vec2 p = q * 7.0;
+		float n = n2(p + vec2(TIME * 0.15, 0.0)) * 0.6 + n2(p * 2.3 - TIME * 0.1) * 0.4;
+		float vein = 1.0 - smoothstep(0.0, 0.022, abs(n - 0.5));
+		float vmask = smoothstep(0.6, 1.05, d + beat * 0.05); // the veins stay in the outer band
+		float fe = (edge * 0.4 + vein * vmask * 0.7) * frenzy * (0.7 + 0.3 * beat);
+		col += vec3(0.55, 0.0, 0.03) * fe;
+		a = max(a, fe * 0.8);
+	}
+	// a heal: a soft crimson glow at the edge
+	float hl = smoothstep(0.5, 1.0, d) * heal;
+	col += vec3(0.6, 0.05, 0.1) * hl;
+	a = max(a, hl * 0.45);
+	COLOR = vec4(col / max(a, 0.001), clamp(a, 0.0, 0.9));
+}
+"""
+
+# sprite kinds
+enum { FLASH, FLAT, ARC, PILLAR, STREAK }
+# sprite modes (SPRITE_SHADER `mode`)
+const M_GLOW := 0
+const M_STAR := 1
+const M_RING := 2
+const M_ARC := 3
+const M_PILLAR := 4
+const M_STREAK := 5
+
+const POOL := {FLASH: 10, FLAT: 10, ARC: 10, PILLAR: 3, STREAK: 4}
+const DECALS := 12
+const EMIT_POOL := {"sparks": 6, "mist": 6, "embers": 5, "debris": 3}
+const EMIT_BASE := {"sparks": 26, "mist": 10, "embers": 18, "debris": 12}
+const LIGHTS := 2
+
+static var _kit: Node3D
+static var allocs := 0 # nodes / resources the kit has created (the smoke test: flat across hits)
+static var fired := {} # effect name -> times played (the smoke test reads it)
+
+static var _sprite_shader: Shader
+static var _decal_shader: Shader
+static var _arc_mesh: ArrayMesh
+static var _quad: QuadMesh
+static var _pillar_mesh: CylinderMesh
+static var _spark_mesh: ArrayMesh
+static var _soft_mesh: QuadMesh
+static var _ember_mesh: QuadMesh
+static var _debris_mesh: BoxMesh
+
+var main
+var _sprites := {} # kind -> Array of slot dictionaries
+var _next := {}
+var _decals: Array = []
+var _decal_next := 0
+var _emit := {} # preset -> Array[CPUParticles3D]
+var _emit_next := {}
+var _emit_off := {} # emitter -> msec when its burst is over (hidden after)
+var _built_k := -1.0
+var _lights: Array[OmniLight3D] = []
+var _light_t: Array = []
+var _light_e: Array = []
+var _light_next := 0
+var _screen: CanvasLayer
+var _screen_rect: ColorRect
+var _screen_mat: ShaderMaterial
+var hurt := 0.0
+var heal := 0.0
+var _beat_t := 0.0
+var _beat := 0.0
+var _heal_t := 0.0
+var _aura: CPUParticles3D
+var _wisp: CPUParticles3D
+var _trail_emit: CPUParticles3D # follows the Blood Wave
+
+
+# ---------------------------------------------------------------- access
+## The kit for this world (made under `main` on first use; a new world makes a new one).
+static func kit(m) -> Node3D:
+	if m == null or not is_instance_valid(m) or not m.is_inside_tree():
+		return null
+	if _kit != null and is_instance_valid(_kit) and _kit.main == m and _kit.is_inside_tree():
+		return _kit
+	var k = load("res://scripts/vfx_kit.gd").new()
+	k.name = "VfxKit"
+	k.main = m
+	m.add_child(k)
+	allocs += 1
+	_kit = k
+	return k
+
+
+## The particle multiplier: Settings.vfx_amount, halved on the Low tier.
+static func amount_k() -> float:
+	var k := clampf(float(SettingsScript.vfx_amount), 0.0, 1.5)
+	if int(SettingsScript.quality) <= 0:
+		k *= 0.5
+	return k
+
+
+static func _flash_k() -> float:
+	return 0.45 if bool(SettingsScript.reduce_flashing) else 1.0
+
+
+static func _bump(name: String) -> void:
+	fired[name] = int(fired.get(name, 0)) + 1
+
+
+# ---------------------------------------------------------------- build
+func _ready() -> void:
+	top_level = true
+	global_transform = Transform3D.IDENTITY
+	prewarm()
+
+
+## Build every pool now (the first fight then never hitches on a pool being made).
+func prewarm() -> void:
+	_shared()
+	for kind in POOL:
+		if not _sprites.has(kind):
+			_sprites[kind] = []
+			_next[kind] = 0
+			for i in POOL[kind]:
+				_sprites[kind].append(_make_sprite(kind))
+	if _decals.is_empty():
+		for i in DECALS:
+			var mi := MeshInstance3D.new()
+			mi.mesh = _quad
+			var m := ShaderMaterial.new()
+			m.shader = _decal_shader
+			mi.material_override = m
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.visible = false
+			add_child(mi)
+			allocs += 2
+			_decals.append({"mi": mi, "mat": m, "t": 0.0, "life": 0.0, "a": 0.0})
+	_build_emitters()
+	if _lights.is_empty():
+		for i in LIGHTS:
+			var l := OmniLight3D.new()
+			l.shadow_enabled = false
+			l.light_energy = 0.0
+			l.omni_range = 5.0
+			l.visible = false
+			add_child(l)
+			allocs += 1
+			_lights.append(l)
+			_light_t.append(0.0)
+			_light_e.append(0.0)
+	if _screen == null:
+		_screen = CanvasLayer.new()
+		_screen.layer = 1
+		add_child(_screen)
+		_screen_rect = ColorRect.new()
+		_screen_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_screen_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_screen_mat = ShaderMaterial.new()
+		var sh := Shader.new()
+		sh.code = SCREEN_SHADER
+		_screen_mat.shader = sh
+		_screen_rect.material = _screen_mat
+		_screen_rect.visible = false
+		_screen.add_child(_screen_rect)
+		allocs += 4
+
+
+static func _shared() -> void:
+	if _sprite_shader != null:
+		return
+	_sprite_shader = Shader.new()
+	_sprite_shader.code = SPRITE_SHADER
+	_decal_shader = Shader.new()
+	_decal_shader.code = DECAL_SHADER
+	_quad = QuadMesh.new()
+	_quad.size = Vector2(2.0, 2.0)
+	_arc_mesh = _make_arc()
+	_pillar_mesh = CylinderMesh.new()
+	_pillar_mesh.top_radius = 1.0
+	_pillar_mesh.bottom_radius = 1.0
+	_pillar_mesh.height = 1.0
+	_pillar_mesh.radial_segments = 24
+	_pillar_mesh.rings = 1
+	_pillar_mesh.cap_top = false
+	_pillar_mesh.cap_bottom = false
+	_spark_mesh = _make_spark()
+	_soft_mesh = QuadMesh.new()
+	_soft_mesh.size = Vector2(0.5, 0.5)
+	_ember_mesh = QuadMesh.new()
+	_ember_mesh.size = Vector2(0.09, 0.09)
+	_debris_mesh = BoxMesh.new()
+	_debris_mesh.size = Vector3(0.07, 0.05, 0.06)
+	allocs += 8
+
+
+## A crescent with UVs: u along the arc (0..1), v across (0 inner .. 1 outer). Lies in XZ, opens to +Z.
+static func _make_arc() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 20
+	for i in n:
+		var u0 := float(i) / n
+		var u1 := float(i + 1) / n
+		var a0 := lerpf(-1.25, 1.25, u0)
+		var a1 := lerpf(-1.25, 1.25, u1)
+		var w0 := 0.42 * sin(PI * u0) + 0.03
+		var w1 := 0.42 * sin(PI * u1) + 0.03
+		var o0 := Vector3(sin(a0), 0, cos(a0))
+		var o1 := Vector3(sin(a1), 0, cos(a1))
+		var i0 := o0 * (1.0 - w0)
+		var i1 := o1 * (1.0 - w1)
+		var verts := [[i0, Vector2(u0, 0)], [o0, Vector2(u0, 1)], [o1, Vector2(u1, 1)], [i0, Vector2(u0, 0)], [o1, Vector2(u1, 1)], [i1, Vector2(u1, 0)]]
+		for v in verts:
+			st.set_uv(v[1])
+			st.set_normal(Vector3.UP)
+			st.add_vertex(v[0])
+	return st.commit()
+
+
+## A spark: two crossed thin quads along +Y (seen from any side), stretched along its velocity
+## (CPUParticles3D align_y). Vertex colour fades along its length (a hot head, a cool tail).
+static func _make_spark() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var w := 0.012
+	var hgt := 0.22
+	for ax in [Vector3.RIGHT, Vector3.BACK]:
+		var side: Vector3 = ax * w
+		var quad := [[-side, 0.0], [side, 0.0], [side + Vector3.UP * hgt, 1.0], [-side, 0.0], [side + Vector3.UP * hgt, 1.0], [-side + Vector3.UP * hgt, 1.0]]
+		for v in quad:
+			st.set_color(Color(1, 1, 1, lerpf(0.15, 1.0, v[1])))
+			st.add_vertex(v[0] - Vector3.UP * hgt * 0.5)
+	return st.commit()
+
+
+func _make_sprite(kind: int) -> Dictionary:
+	var mi := MeshInstance3D.new()
+	match kind:
+		ARC:
+			mi.mesh = _arc_mesh
+		PILLAR:
+			mi.mesh = _pillar_mesh
+		_:
+			mi.mesh = _quad
+	var m := ShaderMaterial.new()
+	m.shader = _sprite_shader
+	m.set_shader_parameter("billboard", kind == FLASH)
+	m.render_priority = 2
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.extra_cull_margin = 4.0
+	mi.visible = false
+	add_child(mi)
+	allocs += 2
+	return {"mi": mi, "mat": m, "t": 0.0, "life": 0.0, "s0": Vector3.ONE, "s1": Vector3.ONE, "a0": 1.0, "follow": null,
+		"off": Vector3.ZERO, "hold": false, "mode": 0, "thick": 0.12, "spin": 0.0, "basis": Basis(), "vel": Vector3.ZERO, "c": Color.WHITE}
+
+
+func _build_emitters() -> void:
+	var k := amount_k()
+	if absf(k - _built_k) < 0.05 and not _emit.is_empty():
+		return
+	_built_k = k
+	for preset in EMIT_POOL:
+		if not _emit.has(preset):
+			_emit[preset] = []
+			_emit_next[preset] = 0
+			for i in EMIT_POOL[preset]:
+				_emit[preset].append(_make_emitter(preset))
+		for p in _emit[preset]:
+			(p as CPUParticles3D).amount = maxi(3, roundi(EMIT_BASE[preset] * maxf(k, 0.15)))
+	if _aura == null:
+		_aura = _make_emitter("embers")
+		_aura.one_shot = false
+		_aura.explosiveness = 0.0
+		_aura.lifetime = 0.9
+		_aura.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE_SURFACE
+		_aura.emission_sphere_radius = 0.45
+		_aura.direction = Vector3.UP
+		_aura.spread = 25.0
+		_aura.gravity = Vector3(0, 2.2, 0)
+		_aura.initial_velocity_min = 0.4
+		_aura.initial_velocity_max = 1.4
+		_aura.color = Color(1.0, 0.08, 0.06)
+		_aura.local_coords = false
+		_wisp = _make_emitter("mist")
+		_wisp.one_shot = false
+		_wisp.explosiveness = 0.0
+		_wisp.lifetime = 1.0
+		_wisp.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+		_wisp.emission_ring_axis = Vector3.UP
+		_wisp.emission_ring_radius = 0.5
+		_wisp.emission_ring_inner_radius = 0.35
+		_wisp.emission_ring_height = 0.1
+		_wisp.direction = Vector3.UP
+		_wisp.spread = 10.0
+		_wisp.gravity = Vector3(0, 2.6, 0)
+		_wisp.initial_velocity_min = 0.3
+		_wisp.initial_velocity_max = 0.8
+		_wisp.tangential_accel_min = 2.5
+		_wisp.tangential_accel_max = 4.0
+		_wisp.scale_amount_min = 0.35
+		_wisp.scale_amount_max = 0.6
+		_wisp.color = Color(0.85, 0.05, 0.12, 0.75)
+		_wisp.local_coords = false
+		_trail_emit = _make_emitter("mist")
+		_trail_emit.one_shot = false
+		_trail_emit.explosiveness = 0.0
+		_trail_emit.lifetime = 0.5
+		_trail_emit.gravity = Vector3(0, -3.0, 0)
+		_trail_emit.initial_velocity_min = 0.2
+		_trail_emit.initial_velocity_max = 0.9
+		_trail_emit.spread = 180.0
+		_trail_emit.color = Color(0.6, 0.0, 0.04, 0.8)
+	_aura.amount = maxi(6, roundi(28 * maxf(k, 0.2)))
+	_wisp.amount = maxi(5, roundi(16 * maxf(k, 0.2)))
+	_trail_emit.amount = maxi(6, roundi(24 * maxf(k, 0.2)))
+
+
+func _make_emitter(preset: String) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.emitting = false
+	p.explosiveness = 0.95
+	p.local_coords = false
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.visible = false
+	p.extra_cull_margin = 4.0
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.vertex_color_use_as_albedo = true
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var ramp := Gradient.new()
+	match preset:
+		"sparks":
+			p.mesh = _spark_mesh
+			m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+			p.particle_flag_align_y = true
+			p.lifetime = 0.3
+			p.spread = 70.0
+			p.initial_velocity_min = 3.5
+			p.initial_velocity_max = 9.0
+			p.gravity = Vector3(0, -12.0, 0)
+			p.damping_min = 6.0
+			p.damping_max = 12.0
+			p.scale_amount_min = 0.6
+			p.scale_amount_max = 1.5
+			ramp.set_color(0, Color(1.0, 0.97, 0.85, 1.0))
+			ramp.add_point(0.35, Color(1.0, 0.7, 0.3, 0.9))
+			ramp.set_color(ramp.get_point_count() - 1, Color(0.9, 0.25, 0.05, 0.0))
+		"mist":
+			p.mesh = _soft_mesh
+			m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+			m.albedo_texture = _soft_tex()
+			p.lifetime = 0.75
+			p.spread = 35.0
+			p.initial_velocity_min = 0.8
+			p.initial_velocity_max = 2.6
+			p.gravity = Vector3(0, -0.6, 0)
+			p.damping_min = 2.0
+			p.damping_max = 4.0
+			p.scale_amount_min = 0.5
+			p.scale_amount_max = 1.2
+			var sc := Curve.new()
+			sc.add_point(Vector2(0.0, 0.45))
+			sc.add_point(Vector2(1.0, 1.0))
+			p.scale_amount_curve = sc
+			ramp.set_color(0, Color(1, 1, 1, 0.75))
+			ramp.set_color(1, Color(1, 1, 1, 0.0))
+			allocs += 1
+		"embers":
+			p.mesh = _ember_mesh
+			m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+			m.albedo_texture = _soft_tex()
+			p.lifetime = 0.9
+			p.spread = 60.0
+			p.initial_velocity_min = 1.0
+			p.initial_velocity_max = 3.5
+			p.gravity = Vector3(0, 1.5, 0)
+			p.damping_min = 1.0
+			p.damping_max = 2.5
+			p.scale_amount_min = 0.5
+			p.scale_amount_max = 1.4
+			ramp.set_color(0, Color(1, 1, 1, 1))
+			ramp.add_point(0.6, Color(1, 1, 1, 0.7))
+			ramp.set_color(ramp.get_point_count() - 1, Color(1, 1, 1, 0.0))
+		"debris":
+			p.mesh = _debris_mesh
+			m.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+			p.lifetime = 0.85
+			p.spread = 50.0
+			p.direction = Vector3.UP
+			p.initial_velocity_min = 3.5
+			p.initial_velocity_max = 7.5
+			p.gravity = Vector3(0, -20.0, 0)
+			p.angular_velocity_min = -500.0
+			p.angular_velocity_max = 500.0
+			p.scale_amount_min = 0.5
+			p.scale_amount_max = 1.6
+			ramp.set_color(0, Color(1, 1, 1, 1))
+			ramp.set_color(1, Color(1, 1, 1, 1))
+	p.color_ramp = ramp
+	p.material_override = m
+	add_child(p)
+	allocs += 3
+	return p
+
+
+static var _soft: ImageTexture
+static func _soft_tex() -> ImageTexture:
+	if _soft != null:
+		return _soft
+	var n := 32
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var u := (x + 0.5) / n * 2.0 - 1.0
+			var v := (y + 0.5) / n * 2.0 - 1.0
+			var a := clampf(1.0 - sqrt(u * u + v * v), 0.0, 1.0)
+			img.set_pixel(x, y, Color(1, 1, 1, a * a))
+	_soft = ImageTexture.create_from_image(img)
+	allocs += 1
+	return _soft
+
+
+# ---------------------------------------------------------------- slots
+func _take(kind: int) -> Dictionary:
+	var arr: Array = _sprites[kind]
+	# a free slot first, else the oldest (by its share of life used)
+	var best := -1
+	var best_f := -1.0
+	for i in arr.size():
+		var s: Dictionary = arr[(int(_next[kind]) + i) % arr.size()]
+		if not (s.mi as MeshInstance3D).visible:
+			best = (int(_next[kind]) + i) % arr.size()
+			break
+		var f: float = s.t / maxf(s.life, 0.001)
+		if f > best_f:
+			best_f = f
+			best = (int(_next[kind]) + i) % arr.size()
+	_next[kind] = (best + 1) % arr.size()
+	return arr[best]
+
+
+## Start a sprite: `xf` its transform at full scale 1, growing s0 -> s1 over `life`, alpha a0 -> 0.
+func _sprite(kind: int, mode: int, xf: Transform3D, c: Color, life: float, s0: Vector3, s1: Vector3, energy := 1.0, thick := 0.12, follow: Node3D = null) -> Dictionary:
+	var s := _take(kind)
+	var mi: MeshInstance3D = s.mi
+	var m: ShaderMaterial = s.mat
+	m.set_shader_parameter("mode", mode)
+	m.set_shader_parameter("energy", energy)
+	m.set_shader_parameter("thick", thick)
+	m.set_shader_parameter("progress", 0.0)
+	m.set_shader_parameter("spin", randf() * TAU if kind == FLASH else 0.0)
+	m.set_shader_parameter("color", c)
+	s.t = 0.0
+	s.life = maxf(life, 0.02)
+	s.s0 = s0
+	s.s1 = s1
+	s.a0 = c.a
+	s.c = c
+	s.basis = xf.basis
+	s.follow = follow
+	s.off = xf.origin - (follow.global_position if follow != null else Vector3.ZERO)
+	s.spin = 0.0
+	s.hold = false
+	s.mode = mode
+	s.thick = thick
+	s.vel = Vector3.ZERO
+	mi.global_transform = Transform3D(xf.basis.scaled(s0), xf.origin)
+	mi.visible = true
+	return s
+
+
+func _decal(pos: Vector3, radius: float, c: Color, life: float, mode := 0) -> void:
+	var d: Dictionary = _decals[_decal_next]
+	_decal_next = (_decal_next + 1) % _decals.size()
+	var mi: MeshInstance3D = d.mi
+	var gy := _gy(pos)
+	mi.global_transform = Transform3D(Basis(Vector3.UP, randf() * TAU).scaled(Vector3(radius, 1.0, radius)) * Basis(Vector3.RIGHT, -PI / 2.0), Vector3(pos.x, gy + 0.03 + randf() * 0.01, pos.z))
+	(d.mat as ShaderMaterial).set_shader_parameter("color", c)
+	(d.mat as ShaderMaterial).set_shader_parameter("seed", randf() * 10.0)
+	(d.mat as ShaderMaterial).set_shader_parameter("mode", mode)
+	d.t = 0.0
+	d.life = life
+	d.a = c.a
+	d.c = c
+	mi.visible = true
+
+
+func _burst(preset: String, pos: Vector3, dir: Vector3, c: Color, spread := -1.0, vel := 1.0, flat := 0.0) -> CPUParticles3D:
+	if amount_k() <= 0.01:
+		return null
+	_build_emitters()
+	var arr: Array = _emit[preset]
+	var p: CPUParticles3D = arr[_emit_next[preset]]
+	_emit_next[preset] = (int(_emit_next[preset]) + 1) % arr.size()
+	p.global_position = pos
+	p.direction = dir.normalized() if dir.length() > 0.01 else Vector3.UP
+	p.color = c
+	p.flatness = flat
+	var base := {"sparks": 70.0, "mist": 35.0, "embers": 60.0, "debris": 50.0}
+	p.spread = spread if spread >= 0.0 else float(base[preset])
+	var vb := {"sparks": [3.5, 9.0], "mist": [0.8, 2.6], "embers": [1.0, 3.5], "debris": [3.5, 7.5]}
+	p.initial_velocity_min = vb[preset][0] * vel
+	p.initial_velocity_max = vb[preset][1] * vel
+	p.visible = true
+	p.restart()
+	p.emitting = true
+	_emit_off[p] = Time.get_ticks_msec() + int((p.lifetime + 0.2) * 1000.0 / maxf(Engine.time_scale, 0.05))
+	return p
+
+
+func _light(pos: Vector3, c: Color, energy: float, rng := 5.0, life := 0.14) -> void:
+	if int(SettingsScript.quality) <= 0 or _lights.is_empty():
+		return # Low: no light pops
+	var i := _light_next
+	_light_next = (_light_next + 1) % _lights.size()
+	var l := _lights[i]
+	l.global_position = pos
+	l.light_color = c
+	l.omni_range = rng
+	_light_e[i] = energy * _flash_k()
+	_light_t[i] = life
+	l.light_energy = _light_e[i]
+	l.visible = true
+
+
+static func _ground(p: Vector3) -> float:
+	if _kit != null and is_instance_valid(_kit) and _kit.is_inside_tree():
+		return _kit._gy(p)
+	return preload("res://scripts/map/terrain.gd").height_at(p.x, p.z)
+
+
+## The floor under `p`: a ray down from just above it (rooftops, interiors, stairs), else the terrain.
+func _gy(p: Vector3) -> float:
+	var space := get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(p + Vector3(0, 0.6, 0), p + Vector3(0, -4.0, 0))
+	var pl = _player(main)
+	if pl != null and is_instance_valid(pl) and pl is CollisionObject3D:
+		q.exclude = [(pl as CollisionObject3D).get_rid()]
+	var hit := space.intersect_ray(q)
+	if not hit.is_empty() and (hit.normal as Vector3).y > 0.7:
+		return float(hit.position.y)
+	return preload("res://scripts/map/terrain.gd").height_at(p.x, p.z)
+
+
+static func _player(m):
+	return m.get("player") if m != null else null
+
+
+## A directional camera kick on Sol's camera (player.gd `punch`), plus the existing shake.
+static func punch(m, amount: float, shake := 0.0) -> void:
+	var p = _player(m)
+	if p == null:
+		return
+	if p.get("punch") != null:
+		var a := randf_range(-0.6, 0.6)
+		p.punch += Vector2(sin(a), -cos(a) * 0.6) * amount
+	if shake > 0.0:
+		p.shake = maxf(p.shake, shake)
+
+
+# ---------------------------------------------------------------- per frame
+func _process(delta: float) -> void:
+	var real_dt := delta / maxf(Engine.time_scale, 0.01)
+	var now := Time.get_ticks_msec()
+	for kind in _sprites:
+		for s in _sprites[kind]:
+			var mi: MeshInstance3D = s.mi
+			if not mi.visible:
+				continue
+			s.t += delta
+			var f: float = clampf(s.t / s.life, 0.0, 1.0)
+			if f >= 1.0 or (s.follow != null and not is_instance_valid(s.follow)):
+				mi.visible = false
+				s.follow = null
+				continue
+			var e := 1.0 - (1.0 - f) * (1.0 - f) # ease out
+			var sc: Vector3 = (s.s0 as Vector3).lerp(s.s1, e)
+			var b: Basis = s.basis
+			if s.spin != 0.0:
+				b = Basis(Vector3.UP, s.spin * s.t) * b
+			var origin: Vector3 = s.off + (s.follow.global_position if s.follow != null else Vector3.ZERO)
+			if s.vel != Vector3.ZERO:
+				s.off += s.vel * delta
+			mi.global_transform = Transform3D(b.scaled(sc), origin)
+			var m: ShaderMaterial = s.mat
+			m.set_shader_parameter("progress", -1.0 if s.hold else f)
+			var fade := 1.0 - smoothstep(0.35 if not s.hold else 0.6, 1.0, f) if (kind != ARC or s.hold) else 1.0
+			var c: Color = s.c
+			m.set_shader_parameter("color", Color(c.r, c.g, c.b, s.a0 * fade))
+	for d in _decals:
+		var mi2: MeshInstance3D = d.mi
+		if not mi2.visible:
+			continue
+		d.t += delta
+		if d.t >= d.life:
+			mi2.visible = false
+			continue
+		var c2: Color = d.c
+		(d.mat as ShaderMaterial).set_shader_parameter("color", Color(c2.r, c2.g, c2.b, d.a * (1.0 - smoothstep(d.life * 0.6, d.life, d.t))))
+	for p in _emit_off.keys():
+		if now >= int(_emit_off[p]):
+			(p as CPUParticles3D).visible = false
+			_emit_off.erase(p)
+	for i in _lights.size():
+		if _light_t[i] <= 0.0:
+			continue
+		_light_t[i] -= real_dt
+		if _light_t[i] <= 0.0:
+			_lights[i].visible = false
+		else:
+			_lights[i].light_energy = _light_e[i] * clampf(_light_t[i] / 0.14, 0.0, 1.0)
+	_tick_body(delta, real_dt)
+	_tick_screen(real_dt)
+
+
+func _tick_body(_delta: float, real_dt: float) -> void:
+	var p = _player(main)
+	if p == null or not is_instance_valid(p):
+		return
+	var frenzy: bool = p.get("frenzy_t") != null and float(p.frenzy_t) > 0.0 and not p.dead and amount_k() > 0.01
+	if frenzy != _aura.emitting:
+		_aura.emitting = frenzy
+	_aura.visible = frenzy or _aura.emitting
+	if frenzy:
+		_aura.global_position = p.global_position + Vector3(0, 1.0, 0)
+	_heal_t = maxf(_heal_t - real_dt, 0.0)
+	var healing := _heal_t > 0.0 and amount_k() > 0.01
+	if healing != _wisp.emitting:
+		_wisp.emitting = healing
+	_wisp.visible = healing or _wisp.emitting
+	if healing:
+		_wisp.global_position = p.global_position + Vector3(0, 0.6, 0)
+	# the heartbeat: the Frenzy's (fast) and the heal's (soft, slow)
+	if frenzy or healing:
+		_beat_t -= real_dt
+		if _beat_t <= 0.0:
+			_beat_t = 0.62 if frenzy else 0.95
+			_beat = 1.0
+			if not Engine.is_editor_hint():
+				Audio.play("heartbeat", -4.0 if frenzy else -10.0, 0.02) # AUDIO HOOK
+	_beat = maxf(_beat - real_dt * 3.2, 0.0)
+
+
+func _tick_screen(real_dt: float) -> void:
+	var p = _player(main)
+	var frenzy := 0.0
+	if p != null and is_instance_valid(p) and p.get("frenzy_t") != null and float(p.frenzy_t) > 0.0 and not p.dead:
+		frenzy = clampf(float(p.frenzy_t) * 2.0, 0.0, 1.0)
+	hurt = maxf(hurt - real_dt * 2.6, 0.0)
+	var hk := _flash_k()
+	var hl := heal * (1.0 if _heal_t > 0.0 else 0.0)
+	heal = maxf(heal - real_dt * 0.25, 0.0) if _heal_t > 0.0 else maxf(heal - real_dt * 2.0, 0.0)
+	var on := hurt > 0.005 or frenzy > 0.005 or heal > 0.005
+	_screen_rect.visible = on
+	if on:
+		_screen_mat.set_shader_parameter("hurt", hurt * hk)
+		_screen_mat.set_shader_parameter("frenzy", frenzy * (0.6 if hk < 1.0 else 1.0))
+		_screen_mat.set_shader_parameter("heal", maxf(hl, heal) * 0.8)
+		_screen_mat.set_shader_parameter("beat", _beat * (0.3 if hk < 1.0 else 1.0))
+
+
+# ---------------------------------------------------------------- effects: combat
+## A parry / sword clash at `pos` (dir: from Sol toward the enemy): a bright spark burst, a radial
+## streak flash, a short directional light pop, the metallic ring and a camera punch (the hit-stop is
+## the caller's set_slowmo).
+static func clash(m, pos: Vector3, dir: Vector3, c := Color(1.0, 0.85, 0.55)) -> void:
+	var k := kit(m)
+	if k == null:
+		return
+	_bump("clash")
+	var fk := _flash_k()
+	var cam_xf := Transform3D(Basis(), pos)
+	k._sprite(FLASH, M_STAR, cam_xf, Color(c.r, c.g, c.b, 1.0), 0.16, Vector3.ONE * 0.25, Vector3.ONE * 1.25 * fk, 1.4)
+	k._sprite(FLASH, M_GLOW, cam_xf, Color(1.0, 0.6, 0.25, 0.8), 0.22, Vector3.ONE * 0.3, Vector3.ONE * 0.9 * fk, 1.0)
+	var side := dir.cross(Vector3.UP).normalized()
+	k._burst("sparks", pos, side + Vector3.UP * 0.4, c, 80.0, 1.15)
+	k._burst("sparks", pos, -side + Vector3.UP * 0.4, c, 80.0, 1.0)
+	k._light(pos - dir * 0.3, Color(1.0, 0.75, 0.45), 6.0, 6.0, 0.14)
+	Audio.play_at("metal_ring", pos, -3.0, 0.06) # AUDIO HOOK: the steel rings on
+	punch(m, 0.09, 0.3)
+
+
+## A blade hit on an enemy (enemy.gd / boss_base.gd take_hit): a slash arc on the side it was hit
+## from, blood mist and droplets thrown along the cut, a splat on the street. `amount` scales it.
+## The enemy's own fresnel rim pulse is in its shader.
+static var blunt := false # arsenal.gd sets it around a kick's take_hit: the boot draws its own impact
+
+
+static func enemy_hit(m, pos: Vector3, dir: Vector3, amount: float, c := Color(1.0, 0.75, 0.6), blood := true) -> void:
+	if blunt:
+		return
+	var k := kit(m)
+	if k == null:
+		return
+	_bump("enemy_hit")
+	var d := Vector3(dir.x, 0.0, dir.z)
+	d = d.normalized() if d.length() > 0.01 else Vector3.FORWARD
+	var heavy := amount >= 25.0
+	var at := pos - d * 0.32 # on the near (hit) side of the body
+	# the arc lies across the cut: its plane faces back along the blow, rolled to a slash angle
+	var side := d.cross(Vector3.UP).normalized()
+	var b := Basis(side, d, side.cross(d).normalized())
+	b = b * Basis(Vector3.UP, randf_range(-0.6, 0.6) + (PI * 0.5 if randf() < 0.5 else 0.0))
+	b = Basis(d, randf_range(-0.9, 0.9)) * b
+	var sz := 0.45 if not heavy else 0.62
+	k._sprite(ARC, M_ARC, Transform3D(b, at), Color(c.r, c.g * 0.85, c.b * 0.75, 0.8), 0.16, Vector3.ONE * sz * 0.8, Vector3.ONE * sz * 1.2, 1.3)
+	k._sprite(FLASH, M_GLOW, Transform3D(Basis(), at), Color(1.0, 0.45, 0.3, 0.55), 0.1, Vector3.ONE * 0.15, Vector3.ONE * (0.45 if heavy else 0.32) * _flash_k(), 1.0)
+	if blood:
+		k._burst("mist", at + d * 0.25, d + Vector3.UP * 0.25, Color(0.45, 0.0, 0.02, 0.8), 30.0, 1.0 if heavy else 0.7)
+		if heavy or randf() < 0.6:
+			k._decal(pos + d * randf_range(0.6, 1.4), randf_range(0.35, 0.6) * (1.3 if heavy else 1.0), Color(0.2, 0.0, 0.01, 0.85), 7.0)
+	else:
+		k._burst("sparks", at, d + Vector3.UP * 0.3, Color(1.0, 0.8, 0.5), 60.0, 0.8)
+
+
+## Sol is hit: a red edge vignette pulse (softened by reduce_flashing), camera shake scaled by the
+## damage, and a blood burst from his body.
+static func player_hit(m, amount: float, dir := Vector3.ZERO) -> void:
+	var k := kit(m)
+	if k == null:
+		return
+	_bump("player_hit")
+	var p = _player(m)
+	var dmg := clampf(amount / 30.0, 0.15, 1.0)
+	k.hurt = clampf(maxf(k.hurt, 0.45 + dmg * 0.55), 0.0, 1.0)
+	if p == null:
+		return
+	p.shake = maxf(p.shake, 0.18 + dmg * 0.55)
+	punch(m, 0.05 + dmg * 0.08)
+	var d := Vector3(dir.x, 0.0, dir.z)
+	if d.length() < 0.01:
+		d = -p._forward() if p.has_method("_forward") else Vector3.BACK
+	d = d.normalized()
+	var at: Vector3 = p.global_position + Vector3(0, 1.25, 0) + d * 0.15
+	k._burst("mist", at, d + Vector3.UP * 0.3, Color(0.5, 0.0, 0.03, 0.85), 40.0, 0.6 + dmg * 0.6)
+	preload("res://scripts/hunt/hunt_fx.gd").blood_spray(m, at, d, 12 if dmg < 0.5 else 18, 0.8 + dmg * 0.5)
+	if dmg >= 0.5:
+		k._decal(p.global_position + d * 0.8, 0.45, Color(0.2, 0.0, 0.01, 0.85), 6.0)
+
+
+## A boot connects: a shockwave ring in the kick's line at the impact, dust kicked up off the street,
+## a small camera punch. `big`: the heavy kicks (a bigger ring, a ground ring and debris).
+static func kick_hit(m, pos: Vector3, dir: Vector3, big := false) -> void:
+	var k := kit(m)
+	if k == null:
+		return
+	_bump("kick")
+	var d := dir.normalized() if dir.length() > 0.01 else Vector3.FORWARD
+	# the ring stands across the kick (its plane faces along the blow)
+	var side := d.cross(Vector3.UP)
+	side = side.normalized() if side.length() > 0.01 else Vector3.RIGHT
+	var b := Basis(side, side.cross(d).normalized(), d) # quad faces +Z = along the kick
+	k._sprite(FLAT, M_RING, Transform3D(b, pos), Color(0.95, 0.9, 0.8, 0.85), 0.22, Vector3.ONE * 0.15, Vector3.ONE * (0.9 if big else 0.6), 1.1, 0.16)
+	k._sprite(FLASH, M_GLOW, Transform3D(Basis(), pos), Color(1.0, 0.9, 0.75, 0.5), 0.1, Vector3.ONE * 0.2, Vector3.ONE * 0.5 * _flash_k(), 1.0)
+	var gp := Vector3(pos.x, _ground(pos) + 0.06, pos.z)
+	k._burst("mist", gp, d + Vector3.UP * 0.6, Color(0.42, 0.38, 0.33, 0.55), 55.0, 1.1)
+	if big:
+		k._sprite(FLAT, M_RING, Transform3D(Basis(Vector3.RIGHT, -PI / 2.0), gp), Color(0.8, 0.75, 0.65, 0.6), 0.32, Vector3.ONE * 0.3, Vector3.ONE * 1.6, 1.0, 0.1)
+		k._burst("debris", gp, Vector3.UP + d * 0.4, Color(0.18, 0.16, 0.15), 40.0, 0.8)
+	punch(m, 0.07 if big else 0.045)
+
+
+# ---------------------------------------------------------------- effects: the Weapon Arts
+## Silver Nova (longsword): a controlled silver ring wave along the ground with a thin shimmering band
+## and radial sparks. No disc, no white screen: the ring is thin and the band is faint.
+static func art_nova(m, at: Vector3, radius: float) -> void:
+	var k := kit(m)
+	if k == null:
+		return
+	_bump("nova")
+	var silver := Color(0.72, 0.84, 1.0)
+	var g := Vector3(at.x, _ground(at) + 0.08, at.z)
+	var flat := Basis(Vector3.RIGHT, -PI / 2.0)
+	k._sprite(FLAT, M_RING, Transform3D(flat, g), Color(silver.r, silver.g, silver.b, 0.95), 0.55, Vector3.ONE * 0.4, Vector3.ONE * radius, 2.4, 0.05)
+	k._sprite(FLAT, M_RING, Transform3D(flat, g + Vector3(0, 0.02, 0)), Color(0.85, 0.9, 1.0, 0.45), 0.4, Vector3.ONE * 0.3, Vector3.ONE * radius * 0.62, 2.0, 0.06)
+	k._sprite(PILLAR, M_PILLAR, Transform3D(Basis(), g + Vector3(0, 0.25, 0)), Color(silver.r, silver.g, silver.b, 0.22), 0.45, Vector3(0.4, 0.5, 0.4), Vector3(radius, 0.35, radius), 0.8)
+	k._sprite(FLASH, M_STAR, Transform3D(Basis(), at), Color(0.85, 0.92, 1.0, 0.9), 0.2, Vector3.ONE * 0.3, Vector3.ONE * 1.1 * _flash_k(), 1.0)
+	k._burst("sparks", g + Vector3(0, 0.4, 0), Vector3.UP * 0.15, silver, 180.0, 1.3, 0.92)
+	k._burst("embers", g + Vector3(0, 0.3, 0), Vector3.UP, silver, 180.0, 1.6, 0.8)
+	k._light(at, silver, 4.0, 7.0, 0.2)
+	punch(m, 0.06)
+
+
+## Blood Wave (katana): a crimson crescent that flies forward, a blood trail streaming behind it.
+## Returns the crescent's slot so arsenal.gd can move it (its hit test stays there).
+static func art_wave(m, xf: Transform3D, life: float, vel := Vector3.ZERO) -> MeshInstance3D:
+	var k := kit(m)
+	if k == null:
+		return null
+	_bump("wave")
+	var s: Dictionary = k._sprite(ARC, M_ARC, xf, Color(1.0, 0.06, 0.1, 1.0), life, Vector3.ONE * 1.3, Vector3.ONE * 2.2, 1.3)
+	s.hold = true # fully drawn while it flies
+	s.vel = vel
+	k._trail_emit.global_position = xf.origin
+	k._trail_emit.visible = true
+	k._trail_emit.emitting = true
+	k._emit_off[k._trail_emit] = Time.get_ticks_msec() + int((life + 0.6) * 1000.0)
+	return s.mi
+
+
+## Called while the wave flies: the trail emitter follows it; `done` stops the trail.
+static func wave_follow(m, pos: Vector3, done := false) -> void:
+	var k := kit(m)
+	if k == null:
+		return
+	k._trail_emit.global_position = pos
+	if done:
+		k._trail_emit.emitting = false
+
+
+## Crimson Flurry (twin stakes): each cut of the flurry leaves a quick gold-and-crimson arc at a
+## random angle around the target point, with a spit of sparks.
+static func art_flurry_cut(m, at: Vector3, fwd: Vector3) -> void:
+	var k := kit(m)
+	if k == null:
+		return
+	_bump("flurry")
+	var side := fwd.cross(Vector3.UP).normalized()
+	var b := Basis(side, fwd, side.cross(fwd).normalized())
+	b = Basis(fwd, randf() * TAU) * b
+	var c := Color(1.0, 0.75, 0.35) if randf() < 0.5 else Color(1.0, 0.12, 0.15)
+	k._sprite(ARC, M_ARC, Transform3D(b, at), Color(c.r, c.g, c.b, 1.0), 0.14, Vector3.ONE * 0.7, Vector3.ONE * 1.0, 1.3)
+	k._burst("sparks", at, fwd + Vector3.UP * 0.2, Color(1.0, 0.8, 0.45), 60.0, 0.8)
+
+
+## Rising Launcher (greatsword, fire): a vertical arc sweeping up, embers rising, a scorch ring.
+static func art_launch(m, at: Vector3, fwd: Vector3) -> void:
+	var k := kit(m)
+	if k == null:
+		return
+	_bump("launch")
+	var side := fwd.cross(Vector3.UP).normalized()
+	# the crescent stands upright in the plane of fwd and up, opening upward
+	k._sprite(ARC, M_ARC, Transform3D(Basis(side, -PI / 2.0) * Basis(Vector3.UP, atan2(fwd.x, fwd.z)), at + Vector3(0, 0.9, 0)), Color(1.0, 0.5, 0.12, 1.0), 0.28, Vector3.ONE * 1.4, Vector3.ONE * 1.9, 1.3)
+	var g := Vector3(at.x, _ground(at) + 0.06, at.z)
+	k._sprite(FLAT, M_RING, Transform3D(Basis(Vector3.RIGHT, -PI / 2.0), g), Color(1.0, 0.45, 0.1, 0.7), 0.35, Vector3.ONE * 0.3, Vector3.ONE * 2.0, 1.1, 0.1)
+	k._decal(g, 1.1, Color(0.06, 0.03, 0.02, 0.7), 4.0, 1)
+	k._burst("embers", g + Vector3(0, 0.3, 0), Vector3.UP, Color(1.0, 0.45, 0.1), 30.0, 2.2)
+	k._burst("sparks", at + Vector3(0, 1.0, 0), Vector3.UP, Color(1.0, 0.6, 0.2), 30.0, 1.2)
+	k._light(at + Vector3(0, 1.2, 0), Color(1.0, 0.5, 0.2), 4.0, 6.0, 0.2)
+	punch(m, 0.06)
+
+
+## Impaling Rush (halberd): a silver thrust streak laid along the rush's path.
+static func art_rush(m, from: Vector3, fwd: Vector3, length: float) -> void:
+	var k := kit(m)
+	if k == null:
+		return
+	_bump("rush")
+	var f := Vector3(fwd.x, 0, fwd.z).normalized()
+	var side := f.cross(Vector3.UP).normalized()
+	# a quad along the path, laid flat at chest height and tilted a little toward the camera side
+	var b := Basis(f, Vector3.UP, -side).orthonormalized() # an upright ribbon along the path
+	var mid := from + f * length * 0.5 + Vector3(0, 1.1, 0)
+	k._sprite(STREAK, M_STREAK, Transform3D(b, mid), Color(0.8, 0.9, 1.0, 0.9), 0.32, Vector3(length * 0.25, 0.25, 1.0), Vector3(length * 0.55, 0.12, 1.0), 1.2)
+	k._sprite(STREAK, M_STREAK, Transform3D(Basis(f, side, Vector3.UP).orthonormalized(), mid), Color(0.8, 0.9, 1.0, 0.6), 0.32, Vector3(length * 0.25, 0.2, 1.0), Vector3(length * 0.55, 0.1, 1.0), 1.0)
+	k._burst("mist", from + Vector3(0, 0.1, 0), -f + Vector3.UP * 0.4, Color(0.4, 0.37, 0.33, 0.5), 50.0, 1.2)
+
+
+## A skewer of the rush (or any thrust that lands): a spit of sparks and a small star.
+static func pierce(m, at: Vector3, fwd: Vector3) -> void:
+	var k := kit(m)
+	if k == null:
+		return
+	k._sprite(FLASH, M_STAR, Transform3D(Basis(), at), Color(0.85, 0.92, 1.0, 0.9), 0.14, Vector3.ONE * 0.2, Vector3.ONE * 0.8 * _flash_k(), 1.2)
+	k._burst("sparks", at, fwd, Color(0.85, 0.9, 1.0), 35.0, 1.1)
+
+
+## Whirlwind (scythe): three crimson arcs swirl around Sol through the spin, mist thrown out.
+static func art_whirl(m, p: Node3D, seconds: float) -> void:
+	var k := kit(m)
+	if k == null or p == null:
+		return
+	_bump("whirl")
+	for i in 3:
+		var y := 0.55 + i * 0.4
+		var b := Basis(Vector3.UP, TAU * i / 3.0) * Basis(Vector3.FORWARD, deg_to_rad(10.0 - i * 10.0))
+		var s: Dictionary = k._sprite(ARC, M_ARC, Transform3D(b, p.global_position + Vector3(0, y, 0)), Color(0.85, 0.05, 0.22, 1.0), seconds, Vector3.ONE * (1.7 + i * 0.15), Vector3.ONE * (2.1 + i * 0.15), 1.25, 0.12, p)
+		s.spin = -14.0 - i * 2.0
+		s.hold = true
+	k._burst("mist", p.global_position + Vector3(0, 0.8, 0), Vector3.UP * 0.2, Color(0.45, 0.0, 0.08, 0.7), 180.0, 1.6, 0.85)
+
+
+## Leaping Slam (war hammer): a crater (a scorched, cracked splat), a bright ring, debris and dust.
+static func art_slam(m, at: Vector3, radius: float) -> void:
+	var k := kit(m)
+	if k == null:
+		return
+	_bump("slam")
+	var g := Vector3(at.x, _ground(at) + 0.06, at.z)
+	var flat := Basis(Vector3.RIGHT, -PI / 2.0)
+	k._decal(g, radius * 0.45, Color(0.04, 0.035, 0.03, 0.9), 5.0, 1)
+	k._sprite(FLAT, M_RING, Transform3D(flat, g), Color(0.9, 0.92, 1.0, 0.85), 0.4, Vector3.ONE * 0.5, Vector3.ONE * radius * 1.1, 1.2, 0.06)
+	k._sprite(FLAT, M_RING, Transform3D(flat, g + Vector3(0, 0.02, 0)), Color(1.0, 0.8, 0.55, 0.5), 0.25, Vector3.ONE * 0.4, Vector3.ONE * radius * 0.5, 1.0, 0.2)
+	k._burst("debris", g + Vector3(0, 0.1, 0), Vector3.UP, Color(0.2, 0.18, 0.17), 55.0, 1.2)
+	k._burst("debris", g + Vector3(0, 0.1, 0), Vector3.UP, Color(0.32, 0.3, 0.28), 70.0, 0.9)
+	k._burst("mist", g + Vector3(0, 0.2, 0), Vector3.UP * 0.3, Color(0.45, 0.42, 0.38, 0.6), 180.0, 2.0, 0.9)
+	k._burst("sparks", g + Vector3(0, 0.3, 0), Vector3.UP, Color(0.9, 0.92, 1.0), 75.0, 1.0)
+	k._light(g + Vector3(0, 0.8, 0), Color(0.85, 0.9, 1.0), 5.0, 7.0, 0.18)
+	punch(m, 0.14, 0.5)
+
+
+## Chain Lash (chain-whip, fire): a burning streak from Sol to the target and a burst of embers on it.
+static func art_lash(m, from: Vector3, to: Vector3) -> void:
+	var k := kit(m)
+	if k == null:
+		return
+	_bump("lash")
+	var d := to - from
+	var len := maxf(d.length(), 0.5)
+	var f := d / len
+	var side := f.cross(Vector3.UP)
+	side = side.normalized() if side.length() > 0.01 else Vector3.RIGHT
+	var b := Basis(f, side.cross(f).normalized(), side).orthonormalized()
+	k._sprite(STREAK, M_STREAK, Transform3D(b, from + d * 0.5), Color(1.0, 0.55, 0.15, 0.9), 0.25, Vector3(len * 0.5, 0.18, 1.0), Vector3(len * 0.5, 0.08, 1.0), 1.2)
+	k._burst("embers", to, Vector3.UP, Color(1.0, 0.5, 0.12), 80.0, 1.3)
+	k._burst("sparks", to, -f + Vector3.UP * 0.3, Color(1.0, 0.6, 0.2), 60.0, 0.9)
+	k._light(to, Color(1.0, 0.5, 0.15), 3.5, 5.0, 0.15)
+
+
+## Butcher's Cleave (cleaver): one rupture of the street: a cracked crimson splat, a geyser of blood
+## mist and grit, a short ring.
+static func art_rupture(m, at: Vector3) -> void:
+	var k := kit(m)
+	if k == null:
+		return
+	_bump("rupture")
+	var g := Vector3(at.x, _ground(at) + 0.06, at.z)
+	k._decal(g, 0.9, Color(0.16, 0.0, 0.01, 0.85), 5.0, 1)
+	k._sprite(FLAT, M_RING, Transform3D(Basis(Vector3.RIGHT, -PI / 2.0), g), Color(0.95, 0.08, 0.1, 0.8), 0.3, Vector3.ONE * 0.3, Vector3.ONE * 1.8, 1.2, 0.12)
+	k._burst("mist", g + Vector3(0, 0.2, 0), Vector3.UP, Color(0.5, 0.0, 0.03, 0.8), 18.0, 2.4)
+	k._burst("debris", g, Vector3.UP, Color(0.2, 0.17, 0.16), 30.0, 1.0)
+	preload("res://scripts/hunt/hunt_fx.gd").blood_spray(m, g + Vector3(0, 0.3, 0), Vector3.UP, 18, 1.2)
+
+
+# ---------------------------------------------------------------- effects: power-ups and pickups
+## A rank-up / level-up / Blood Rite pick: a pillar of light rising off Sol, a ground ring, motes.
+static func pillar_burst(m, pos: Vector3, c := Color(1.0, 0.72, 0.3)) -> void:
+	var k := kit(m)
+	if k == null:
+		return
+	_bump("pillar")
+	var g := Vector3(pos.x, _ground(pos) + 0.05, pos.z)
+	k._sprite(PILLAR, M_PILLAR, Transform3D(Basis(), g + Vector3(0, 1.6, 0)), Color(c.r, c.g, c.b, 0.7), 1.1, Vector3(0.35, 3.2, 0.35), Vector3(0.7, 3.6, 0.7), 1.0)
+	k._sprite(PILLAR, M_PILLAR, Transform3D(Basis(), g + Vector3(0, 1.0, 0)), Color(1.0, 0.95, 0.85, 0.45), 0.8, Vector3(0.15, 2.0, 0.15), Vector3(0.3, 2.4, 0.3), 1.0)
+	k._sprite(FLAT, M_RING, Transform3D(Basis(Vector3.RIGHT, -PI / 2.0), g), Color(c.r, c.g, c.b, 0.8), 0.6, Vector3.ONE * 0.3, Vector3.ONE * 2.6, 1.1, 0.08)
+	k._burst("embers", g + Vector3(0, 0.2, 0), Vector3.UP, c, 25.0, 1.4)
+	k._light(g + Vector3(0, 1.5, 0), c, 3.0, 6.0, 0.4)
+
+
+## The Blood Rite pick: the pillar in crimson, a second ring and blood motes.
+static func rite_burst(m, pos: Vector3) -> void:
+	pillar_burst(m, pos, Color(0.95, 0.06, 0.12))
+	var k := kit(m)
+	if k == null:
+		return
+	_bump("rite")
+	k._burst("mist", pos + Vector3(0, 0.3, 0), Vector3.UP, Color(0.5, 0.0, 0.05, 0.7), 180.0, 1.2, 0.85)
+
+
+## A loot pickup: a small sparkle in the item's rarity colour.
+static func pickup(m, pos: Vector3, c := Color(1.0, 0.85, 0.5)) -> void:
+	var k := kit(m)
+	if k == null:
+		return
+	_bump("pickup")
+	k._sprite(FLASH, M_STAR, Transform3D(Basis(), pos + Vector3(0, 0.5, 0)), Color(c.r, c.g, c.b, 0.9), 0.3, Vector3.ONE * 0.1, Vector3.ONE * 0.7 * _flash_k(), 1.0)
+	k._burst("embers", pos + Vector3(0, 0.3, 0), Vector3.UP, c, 50.0, 0.8)
+
+
+## A Blood Tablet / Capsule: the crimson wisp curling up around Sol for `seconds`, a soft heartbeat
+## and a crimson edge glow.
+static func heal_wisp(m, seconds: float) -> void:
+	var k := kit(m)
+	if k == null:
+		return
+	_bump("heal")
+	k._heal_t = maxf(k._heal_t, seconds)
+	k.heal = maxf(k.heal, 0.7)
+	k._beat_t = 0.0
+
+
+static func heal_stop(m) -> void:
+	var k := kit(m)
+	if k != null:
+		k._heal_t = 0.0
+
+
+# ---------------------------------------------------------------- the smoke test's read of brightness
+## An estimate of the screen-average brightness the kit's additive sprites add right now (0..1): each
+## visible sprite's projected screen area x its alpha x energy x luminance, over the viewport. The
+## smoke test runs headless (no pixels to read), so this stands in for the frame: Silver Nova must stay
+## under 0.12 at its peak. The contact-sheet script measures the real frame too.
+func screen_energy(cam: Camera3D) -> float:
+	if cam == null:
+		return 0.0
+	var vp := cam.get_viewport().get_visible_rect().size
+	var area := maxf(vp.x * vp.y, 1.0)
+	var sum := 0.0
+	for kind in _sprites:
+		for s in _sprites[kind]:
+			var mi: MeshInstance3D = s.mi
+			if not mi.visible:
+				continue
+			var xf := mi.global_transform
+			var r := maxf(xf.basis.get_scale().x, maxf(xf.basis.get_scale().y, xf.basis.get_scale().z))
+			var c: Color = (s.mat as ShaderMaterial).get_shader_parameter("color")
+			var e := float((s.mat as ShaderMaterial).get_shader_parameter("energy"))
+			# blend_add adds src.rgb * src.a, and the shader folds color.a into both: alpha counts twice
+			var lum := (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) * c.a * c.a * minf(e, 1.5)
+			# the share of its bounding disc a sprite lights (mean of a * a over the disc, per shader mode)
+			var fill := 0.2
+			match int(s.mode):
+				M_GLOW: fill = 0.2
+				M_STAR: fill = 0.12
+				M_RING: fill = minf(2.0 * float(s.thick) + 0.02, 1.0)
+				M_ARC: fill = 0.2
+				M_PILLAR: fill = 0.3
+				M_STREAK: fill = 0.15
+			if cam.is_position_behind(xf.origin):
+				continue
+			var cpos := cam.unproject_position(xf.origin)
+			var edge := cam.unproject_position(xf.origin + cam.global_transform.basis.x * r)
+			var pr := cpos.distance_to(edge)
+			var px: float = minf(PI * pr * pr, area) * fill
+			sum += px * lum
+	return sum / area
+
+
+## Visible pooled nodes right now (the draw budget check).
+func live_draws() -> int:
+	var n := 0
+	for kind in _sprites:
+		for s in _sprites[kind]:
+			if (s.mi as MeshInstance3D).visible:
+				n += 1
+	for d in _decals:
+		if (d.mi as MeshInstance3D).visible:
+			n += 1
+	for preset in _emit:
+		for p in _emit[preset]:
+			if (p as CPUParticles3D).visible:
+				n += 1
+	return n

@@ -3,6 +3,7 @@ extends CharacterBody3D
 ## Vampires of the Velvet Court and the Hollow Pack (who change at night).
 
 const U = preload("res://scripts/util.gd")
+const Vfx = preload("res://scripts/vfx_kit.gd")
 const HFx = preload("res://scripts/hunt/hunt_fx.gd") # glints, blood spray, the soft landing cue
 enum { VAMPIRE, WEREWOLF }
 
@@ -38,7 +39,7 @@ const FLIP := {"from": 0.2, "speed": 1.3, "iframes": [0.55, 1.45], "air": [0.35,
 ## The tells: the cue (hiss / growl) and the eye glint come this long before the strike.
 const CUE_LEAD := 0.3
 const HIT_RIM := Color(1.0, 0.32, 0.18) # the hit read: a short hot rim on the body, not a white flash
-const RIM_TIME := 0.09
+const RIM_TIME := 0.06 # VFX round: a 60 ms fresnel pulse (the critic's C7), not a flat body
 const HITSTOP := 0.06 # the victim's own freeze on a hit (animation and slide hold)
 const FX_SHADER := """
 shader_type spatial;
@@ -47,8 +48,8 @@ uniform vec4 tint : source_color = vec4(0.0);
 uniform vec4 rim_color : source_color = vec4(1.0, 0.32, 0.18, 1.0);
 uniform float rim = 0.0;
 void fragment() {
-	float f = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.2);
-	float r = clamp(f * rim * 1.8, 0.0, 1.0);
+	float f = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	float r = clamp(f * rim * 1.5, 0.0, 0.6); // a rim band, at most a 0.6 mix: never the whole body
 	float a = clamp(tint.a + r, 0.0, 1.0);
 	ALBEDO = mix(tint.rgb, rim_color.rgb, r / max(a, 0.001));
 	ALPHA = a;
@@ -655,6 +656,8 @@ func _physics_process(delta: float) -> void:
 		var to: Vector3 = player.global_position - global_position
 		to.y = 0.0
 		var dist := to.length()
+		if absf(player.global_position.y - global_position.y) > 2.4:
+			dist = maxf(dist, attack_range + 4.6) # MANOR HOOK: Sol on another storey: path up (or down) to him, never swing through the floor
 		var look := to
 		if windup_t > 0.0:
 			look = strike_dir # committed: the strike goes where he was
@@ -1222,7 +1225,7 @@ func _animate(delta: float, spd: float) -> void:
 		if burning:
 			c = c.lerp(Color(1.0, 0.35, 0.05), 0.5 + 0.5 * sin(phase * 3.0))
 		if rim > 0.0:
-			c = c.lerp(HIT_RIM, rim * 0.35)
+			c = c.lerp(HIT_RIM, rim * 0.12) # primitive bodies only: a faint warm push (the rim is the read)
 		body_mat.albedo_color = c
 	if model != null:
 		var o := Color(1, 1, 1, 0)
@@ -1264,6 +1267,7 @@ func _hit_feedback(amount: float, dir: Vector3) -> void:
 	recoil_v += Vector2(local.z, -local.x) * 5.5 * k
 	var h := 2.0 if model_name == "werewolf" else 1.25
 	HFx.blood_spray(main, global_position + Vector3(0, h, 0) - d * 0.15, d, 12 if amount < 25.0 else 18, k)
+	Vfx.enemy_hit(main, global_position + Vector3(0, h, 0), d, amount) # VFX: slash arc on the hit side, mist, splat
 
 
 func take_hit(amount: float, dir: Vector3) -> void:
