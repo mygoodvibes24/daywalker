@@ -61,6 +61,12 @@ static func warm_resources(main_) -> int:
 	var audio = tree.root.get_node_or_null("Audio") if tree != null else null
 	if audio != null and audio.has_method("crypt_stream"):
 		audio.crypt_stream() # build the crypt's synthesised bed now, not as Sol walks in
+	# PERF (lag round): Belle Rive's synthesised creaks, drips and wind were built the frame Sol came
+	# within 40 m of the house: an 85-100 ms hitch natively (a few hundred on the web) on the way in
+	var manor = main_.find_child("BelleRive", true, false) if main_ is Node else null
+	if manor != null and manor.has_method("_init_audio"):
+		manor._init_audio()
+		n += 1
 	if audio != null and audio.has_method("stream") and audio.get("SFX") is Dictionary:
 		for name in audio.SFX:
 			for path in audio.SFX[name]:

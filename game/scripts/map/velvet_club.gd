@@ -56,7 +56,6 @@ var music: AudioStreamPlayer3D
 var fight := false # fighting has started in the club (the crowd fled)
 var den_entered := false
 var reveal_count := 0
-var _gen := {} # chunked synthesis state
 var _rain_hid := false
 var _rain_was := true
 
@@ -795,33 +794,51 @@ static func synth(buf: PackedFloat32Array, from: int, to: int) -> void:
 		buf[i] = clampf(s * 0.8, -1.0, 1.0)
 
 
-func _music_tick() -> void:
+## PERF (lag round): the loop is synthesised in the background from the start of the night, in
+## small slices inside a time budget per frame (it used to be 12000 samples a frame once Sol came
+## near: 26-42 ms frames natively, ~100 ms on the web, for the first seconds in the club), and each
+## slice is encoded to 16 bits as it's made (the old one-frame encode of the whole loop was a hitch
+## of its own).
+const MUSIC_BUDGET_US := 900
+const MUSIC_SLICE := 512
+
+var _mbuf := PackedFloat32Array() # members, not Dictionary values: a packed array taken out of a
+var _mbytes := PackedByteArray() # Dictionary and written to is copied whole (copy on write)
+var _mi := -1
+
+func _music_tick(budget_us := MUSIC_BUDGET_US) -> void:
 	if music.stream != null:
 		return
-	if _gen.is_empty():
-		var b := PackedFloat32Array()
-		b.resize(loop_len())
-		_gen = {"buf": b, "i": 0}
 	var n: int = loop_len()
-	var to := mini(int(_gen.i) + 12000, n)
-	synth(_gen.buf, int(_gen.i), to)
-	_gen.i = to
-	if to >= n:
-		var bytes := PackedByteArray()
-		bytes.resize(n * 2)
-		var buf: PackedFloat32Array = _gen.buf
-		for i in n:
-			bytes.encode_s16(i * 2, int(buf[i] * 30000.0))
+	if _mi < 0:
+		_mbuf.resize(n)
+		_mbytes.resize(n * 2)
+		_mi = 0
+	var t0 := Time.get_ticks_usec()
+	while _mi < n and Time.get_ticks_usec() - t0 < budget_us:
+		var from := _mi
+		_mi = mini(from + MUSIC_SLICE, n)
+		synth(_mbuf, from, _mi)
+		for i in range(from, _mi):
+			_mbytes.encode_s16(i * 2, int(_mbuf[i] * 30000.0))
+	if _mi >= n:
 		var w := AudioStreamWAV.new()
 		w.format = AudioStreamWAV.FORMAT_16_BITS
 		w.mix_rate = RATE
 		w.stereo = false
-		w.data = bytes
+		w.data = _mbytes
 		w.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		w.loop_begin = 0
 		w.loop_end = n
 		music.stream = w
-		_gen.clear()
+		_mbuf = PackedFloat32Array()
+		_mbytes = PackedByteArray()
+
+
+## Finish the loop now (tests).
+func finish_music() -> void:
+	if music != null:
+		_music_tick(1 << 40)
 
 
 # ================================================================ runtime
@@ -852,7 +869,6 @@ func in_hall(p: Vector3) -> bool:
 func tick_room(delta: float, pp: Vector3) -> void:
 	super.tick_room(delta, pp)
 	if music != null:
-		_music_tick()
 		var want: bool = not fight and music.stream != null
 		if want and not music.playing:
 			music.play()
@@ -888,6 +904,8 @@ func tick_room(delta: float, pp: Vector3) -> void:
 
 func _process(delta: float) -> void:
 	super._process(delta)
+	if music != null and music.stream == null:
+		_music_tick()
 	if main == null or main.player == null:
 		return
 	var p = main.player
