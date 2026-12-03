@@ -3,10 +3,17 @@
 Requests from the owner's playtests that aren't built yet, in the order they'll be picked up. Agents remove an item when it lands. The coordinator keeps this current.
 
 ## In progress
-- (nothing)
+- **Round 5 fixes** from docs/CRITIC_REPORT_R4.md (R4: 6.5 overall):
+  - **K, boss presentation:** staged entrances, auras only at the intro and enrage, a calmer Curfew wall, boss moves, Seraphine.
+  - **N, combat camera:** a closer camera in fights, interior camera limits, kick knockdowns, a real scabbard.
+  - **O, HUD diet:** fewer words, pad button icons, a parchment map.
+  - QA round 4 finishing.
 
 ## Next, in this order
-1. **QA round 4**, then **critic round 4**, then a fix round from their reports.
+1. **M, desktop look and Steam:** Windows and Linux presets, Forward+ look and budget, fix the sparkle and the first-shot buildings, a light on Sol at night.
+2. **L, faces:** blinks and a voice-driven jaw, reframe the cutscene shots, the neck seam.
+3. QA round 5, then critic round 5.
+
 
 ## Done recently
 - Vehicles: generated 1970s sedans and pickups park across the city, each with its own paint, grime, wet gloss and the odd light glint (10 credits).
