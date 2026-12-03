@@ -1337,6 +1337,7 @@ func build() -> void:
 	car_bodies = StaticBody3D.new()
 	car_bodies.name = "ParkedCars"
 	add_child(car_bodies)
+	ground_holes.append_array(Velvet.ground_holes()) # VELVET UNDER HOOK
 	_build_ground()
 	# the Old Quarter grid round the cathedral plaza
 	# Owner's playtest: "in the city part the streets are too short". The north-south streets
@@ -1368,8 +1369,8 @@ func build() -> void:
 			continue
 		for j in range(Layout.VM_J[0], Layout.VM_J[1]):
 			var c := Vector2i(i, j)
-			if Layout.VM_SQUARE.has_point(c) or Layout.VM_OPERA.has_point(c):
-				continue # paved by velvet.gd
+			if Layout.VM_SQUARE.has_point(c) or Layout.VM_OPERA.has_point(c) or c == Layout.VM_CLUB:
+				continue # paved by velvet.gd (the club block: map/velvet_club.gd)
 			street_cells[c] = true
 			_build_block(i * GRID + GRID * 0.5, j * GRID + GRID * 0.5, "velvet")
 	_near = true
@@ -1692,7 +1693,9 @@ func _build_ground() -> void:
 	var x1 := 240.0
 	var z1 := Layout.RIVER_Z
 	var h := PIT_HOLE
-	for r in [[x0, z0, x1, -h], [x0, h, x1, z1], [x0, -h, -h, h], [h, -h, x1, h]]:
+	# VELVET UNDER HOOK: holes for the Vesper Line's stair and the Sanguine club's lot as well
+	var holes: Array = [Rect2(-h, -h, 2.0 * h, 2.0 * h)] + ground_holes
+	for r in rect_minus(Rect2(x0, z0, x1 - x0, z1 - z0), holes):
 		var a := Vector3(r[0], 0, r[3])
 		var b := Vector3(r[0], 0, r[1])
 		var d := Vector3(r[2], 0, r[1])
@@ -1706,6 +1709,38 @@ func _build_ground() -> void:
 	mi.mesh = mesh
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
+
+
+## Extra holes in the street asphalt (XZ rects), added by the builders before _build_ground.
+var ground_holes: Array = []
+
+
+## `r` minus non-overlapping `holes` (Rect2s), as [x0, z0, x1, z1] strips.
+static func rect_minus(r: Rect2, holes: Array) -> Array:
+	var xs := [r.position.x, r.end.x]
+	for hr: Rect2 in holes:
+		for x in [hr.position.x, hr.end.x]:
+			if x > r.position.x and x < r.end.x and not xs.has(x):
+				xs.append(x)
+	xs.sort()
+	var out: Array = []
+	for k in xs.size() - 1:
+		var xa: float = xs[k]
+		var xb: float = xs[k + 1]
+		var xm := (xa + xb) * 0.5
+		var cuts: Array = []
+		for hr: Rect2 in holes:
+			if xm > hr.position.x and xm < hr.end.x:
+				cuts.append([maxf(hr.position.y, r.position.y), minf(hr.end.y, r.end.y)])
+		cuts.sort_custom(func(a, b): return a[0] < b[0])
+		var z := r.position.y
+		for cu in cuts:
+			if cu[0] > z + 0.001:
+				out.append([xa, z, xb, cu[0]])
+			z = maxf(z, cu[1])
+		if r.end.y > z + 0.001:
+			out.append([xa, z, xb, r.end.y])
+	return out
 
 
 ## A flat ground quad (y slightly above 0) into the current chunk's `mat` batch, UVs in metres.

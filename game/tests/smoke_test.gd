@@ -103,6 +103,7 @@ func _initialize() -> void:
 	ok = await _fall_checks(main) and ok
 	ok = await _special_checks(main) and ok
 	ok = await _undercroft_checks(main) and ok
+	ok = await load("res://tests/velvet_under_checks.gd").new().run(self, main, _check) and ok # the Vesper Line subway and the Sanguine club
 	ok = await load("res://tests/manor_checks.gd").new().run(self, main, _check) and ok # Belle Rive (map/manor.gd)
 	ok = await _audio_checks(main) and ok
 	ok = await _asset_r3_checks(main) and ok
@@ -2448,7 +2449,7 @@ func _micro_checks(m) -> bool:
 	for mp in h.micros:
 		types[mp.type] = mp
 		for poi in h.pois:
-			if poi.type not in ["undercroft", "manor"] and mp.distance_to(poi.global_position) < Cfg.MICRO_CLEAR - 0.5:
+			if poi.type not in ["undercroft", "manor", "vesper", "club"] and mp.distance_to(poi.global_position) < Cfg.MICRO_CLEAR - 0.5:
 				spaced = false
 	ok = _check("micro-POIs fill the roads between the sites (%d, types %s)" % [h.micros.size(), ", ".join(types.keys())], h.micros.size() >= 8 and types.size() == 4) and ok
 	ok = _check("micro-POIs keep clear of the big sites", spaced) and ok
@@ -2696,8 +2697,8 @@ func _hunt_checks() -> bool:
 	var with_enemies := 0
 	var types := {}
 	for poi in h.pois:
-		if poi.type in ["undercroft", "manor"]:
-			continue # the Undercroft Depths: registered on the plaza well, not a generated site
+		if poi.type in ["undercroft", "manor", "vesper", "club"]:
+			continue # fixed sites (the Undercroft Depths, Belle Rive, the Vesper Line, Sanguine), not generated
 		types[poi.type] = true
 		if poi.is_combat() and poi.total_alive() > 0:
 			with_enemies += 1
@@ -2707,6 +2708,11 @@ func _hunt_checks() -> bool:
 		if poi.type != "undercroft" and Vector2(poi.global_position.x, poi.global_position.z).length() < 20.0:
 			far_ok = false
 	ok = _check("POIs stay off the plaza", far_ok) and ok
+	var under_types := []
+	for poi in h.pois:
+		if poi.type in ["vesper", "club"]:
+			under_types.append(poi.type)
+	ok = _check("the Hunt map shows the Vesper Line and Sanguine (%s)" % [under_types], "vesper" in under_types and "club" in under_types) and ok
 	ok = await _modifier_checks(m) and ok
 	ok = await _micro_checks(m) and ok
 	var dists := {}

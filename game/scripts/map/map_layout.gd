@@ -35,6 +35,7 @@ const VM_J := [-3, 10] # z -60..200
 const VM_MILE_I := 7 # x 140..160: the boulevard, streetcar line down the middle
 const VM_SQUARE := Rect2i(6, 5, 3, 2) # cells left open for the Palm Square (x 120..180, z 100..140)
 const VM_OPERA := Rect2i(8, 2, 2, 2) # Le Velours opera house (x 160..200, z 40..80)
+const VM_CLUB := Vector2i(8, -2) # Sanguine, the club under the fan marquee (map/velvet_club.gd builds the block)
 
 const DISTRICTS := [
 	{"id": "quarter", "name": "THE OLD QUARTER", "color": Color(0.78, 0.6, 0.36), "label": Vector2(-30, 48),
@@ -131,7 +132,7 @@ const DEPLOY_POINTS := [
 	{"name": "Tank Farm Drain", "type": "manhole", "pos": Vector3(-130, 0, -200), "face": Vector3(0, 0, 1)},
 	{"name": "Hollow Pines Trail", "type": "trail", "pos": Vector3(-40, 0, -212), "face": Vector3(0, 0, 1)},
 	{"name": "Bayou Landing", "type": "boat", "pos": Vector3(210, 0, -112), "face": Vector3(-1, 0, 0)},
-	{"name": "Velvet Mile Station", "type": "subway", "pos": Vector3(150, 0, -50), "face": Vector3(0, 0, 1), "look": Vector3(0.7071, 0, 0.7071)},
+	{"name": "Velvet Mile Station", "type": "subway", "pos": Vector3(150, 0, -46.5), "face": Vector3(0, 0, 1), "look": Vector3(0.7071, 0, 0.7071), "built": true}, # the Vesper Line's real stair (map/vesper_subway.gd)
 	{"name": "Promenade Rooftops", "type": "rooftop", "pos": Vector3(120, 0, 210), "face": Vector3(0, 0, -1)},
 	{"name": "Riverside Drain", "type": "manhole", "pos": Vector3(-20, 0, 214), "face": Vector3(0, 0, -1), "look": Vector3(1, 0, 0)},
 	{"name": "Cannery Station", "type": "subway", "pos": Vector3(-130, 0, 200), "face": Vector3(0, 0, -1)},
