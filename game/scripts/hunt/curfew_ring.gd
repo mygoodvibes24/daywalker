@@ -187,12 +187,12 @@ func _apply() -> void:
 		mat.set_shader_parameter("radius", radius)
 		# round 5 (critic R4 V3): round a boss arena the wall is calmer still: a deep, darker blood
 		# instead of a red-magenta glare, a thin foot instead of a burning band, a dim base line
-		mat.set_shader_parameter("intensity", lerpf(0.3, 1.35, k))
-		mat.set_shader_parameter("foot_amt", lerpf(0.35, 1.4, k))
+		mat.set_shader_parameter("intensity", lerpf(0.22, 1.35, k))
+		mat.set_shader_parameter("foot_amt", lerpf(0.2, 1.4, k))
 		mat.set_shader_parameter("color", CALM_COLOR.lerp(WILD_COLOR, k))
 		var rm := base_ring.material_override as StandardMaterial3D
 		if rm != null:
-			rm.albedo_color = Color(0.5, 0.05, 0.05).lerp(Color(1.0, 0.12, 0.1), k)
+			rm.albedo_color = Color(0.32, 0.03, 0.03).lerp(Color(1.0, 0.12, 0.1), k)
 		calm = k < 0.25
 
 

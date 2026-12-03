@@ -401,7 +401,16 @@ func card_collapsed() -> bool:
 func _card_hidden() -> bool:
 	if director != null and director.get("map_screen") != null and director.map_screen.is_open():
 		return true
+	if director != null and director.get("state") == "boss" and director.get("boss") != null:
+		return true # round 5 (critic R4 U5): in the boss fight the name card and the bar name the boss, once each
 	return main != null and (main.menu_open() or (main.pause_menu != null and main.pause_menu.visible))
+
+
+## The night card is held back while a night boss is up (tests).
+func card_held_for_boss() -> bool:
+	if director != null and director.get("state") == "boss" and director.get("boss") != null:
+		return true
+	return false
 
 
 func card_text() -> String:

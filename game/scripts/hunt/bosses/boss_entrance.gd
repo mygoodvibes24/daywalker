@@ -249,8 +249,8 @@ func _stage_stair() -> void:
 	cs.at(walk_t1, func(): _play("boss/stance", 0.2, 0.6))
 	cs.line(1.6, line_id)
 	# 3.6-6.6: a slow push in on him at the foot of the stair, head and shoulders
-	cs.shot(3.6, 6.6, [end_pos + f * 2.9 + s * 0.8 + Vector3(0, h * 0.72, 0), end_pos + Vector3(0, h * 0.86, 0), 36.0],
-		[end_pos + f * 2.2 + s * 0.6 + Vector3(0, h * 0.76, 0), end_pos + Vector3(0, h * 0.88, 0), 34.0])
+	cs.shot(3.6, 6.6, [end_pos + f * 4.2 + s * 1.1 + Vector3(0, h * 0.6, 0), end_pos + Vector3(0, h * 0.66, 0), 40.0],
+		[end_pos + f * 3.5 + s * 0.9 + Vector3(0, h * 0.62, 0), end_pos + Vector3(0, h * 0.68, 0), 38.0])
 	_card_at(4.4)
 	_over_shoulder(6.6, 8.6)
 
@@ -604,14 +604,7 @@ void fragment() {
 	for x in [-0.032, 0.032]:
 		var e := U.part(root, U.sphere(0.012), em, Vector3(x, 1.63, 0.1))
 		e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# the moon behind her
-	var back := OmniLight3D.new()
-	back.light_color = Color(0.6, 0.68, 0.95)
-	back.light_energy = 2.2
-	back.omni_range = 5.0
-	back.shadow_enabled = false
-	back.position = Vector3(0, 2.2, -1.6)
-	root.add_child(back)
+	# no real light (owner: lag): the moonlit edge is the silhouette shader's rim
 	var tw := root.create_tween().set_loops()
 	tw.tween_property(cape, "rotation:x", 0.22, 2.2).set_trans(Tween.TRANS_SINE)
 	tw.tween_property(cape, "rotation:x", 0.08, 2.4).set_trans(Tween.TRANS_SINE)
@@ -694,12 +687,14 @@ func _hold_player(dt: float) -> void:
 
 
 func _hud(on: bool) -> void:
+	# every gameplay layer under the world (the HUD, the Hunt HUD, the Art ring, the night card):
+	# the letterbox (40), the name card (45) and subtitles (60) stay
 	var nodes: Array = []
 	if main.get("hud") != null:
 		nodes.append(main.hud)
-	var d = boss.get("director")
-	if d != null and d.get("hud") != null:
-		nodes.append(d.hud)
+	for n in main.find_children("*", "CanvasLayer", true, false):
+		if (n as CanvasLayer).layer < 40 and not nodes.has(n):
+			nodes.append(n)
 	if not on:
 		_hud_state.clear()
 		for n in nodes:
