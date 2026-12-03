@@ -20,7 +20,7 @@ static func mats() -> Dictionary:
 	M.velvet = U.mat(Color(0.35, 0.0, 0.04), 0.6)
 	M.iron = U.mat(Color(0.12, 0.12, 0.13), 0.45, 0.8)
 	M.rust = U.mat(Color(0.3, 0.14, 0.08), 0.8, 0.3)
-	M.stone = U.mat(Color(0.58, 0.55, 0.5), 0.9)
+	M.stone = stone_mat() # QA4 #1: textured, not a flat grey block
 	M.trailer = U.mat(Color(0.62, 0.6, 0.54), 0.55, 0.45)
 	M.trailer_band = U.mat(Color(0.18, 0.36, 0.36), 0.6, 0.3)
 	M.trailer_rib = U.mat(Color(0.5, 0.49, 0.45), 0.45, 0.6)
@@ -39,6 +39,19 @@ static func mats() -> Dictionary:
 	M.subway = U.glow(Color(0.25, 0.9, 0.5), 2.5)
 	M.asphalt = U.mat(Color(0.05, 0.05, 0.05), 0.4)
 	return M
+
+
+## Weathered limestone (the cemetery's library texture), triplanar so any box reads as cut stone.
+static func stone_mat() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.82, 0.78, 0.72)
+	m.albedo_texture = load("res://assets/textures/library/limestone_albedo.jpg")
+	m.normal_enabled = true
+	m.normal_texture = load("res://assets/textures/library/limestone_normal.jpg")
+	m.roughness = 0.92
+	m.uv1_triplanar = true
+	m.uv1_scale = Vector3(0.45, 0.45, 0.45)
+	return m
 
 
 static func _p(parent: Node3D, mesh: Mesh, mat: Material, pos: Vector3, rot := Vector3.ZERO, scl := Vector3.ONE, shadow := false) -> MeshInstance3D:

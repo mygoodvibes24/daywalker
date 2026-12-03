@@ -13,6 +13,7 @@ const Wet = preload("res://scripts/wet_materials.gd")
 const RainScript = preload("res://scripts/rain.gd")
 const PostFxScript = preload("res://scripts/post_fx.gd")
 
+const SolLight = preload("res://scripts/sol_light.gd")
 const SOL_LIGHT_LAYER := 1 << 19 # render layer 20: only Sol receives the rim and fill lights
 
 const WEB_LOD_THRESHOLD := 4.0 # px of allowed LOD error (default 1)
@@ -320,8 +321,9 @@ func _dress_sol() -> void:
 	fill.light_cull_mask = SOL_LIGHT_LAYER
 	fill.omni_range = 9.0
 	fill.light_specular = 0.3
-	fill.position = Vector3(0.4, 0.8, 0.0)
-	p.camera.add_child(fill)
+	fill.omni_attenuation = 1.0
+	p.add_child(fill) # placed each frame by sol_light.gd: a fixed distance on the camera side
+	SolLight.place(fill, p, p.camera)
 	_set_far(p.camera)
 	_sol_done = true
 
@@ -397,11 +399,20 @@ func update_lighting(d: float, night: float, full_moon: bool) -> void:
 		# Sol: SOL_LIGHT_LAYER) carries more at night, and the crypt gets its own warm key
 		var crypt: bool = main != null and main.get("depths") != null and main.depths.get("inside") == true
 		var lq: int = int(load("res://scripts/settings.gd").light_quality)
-		rim.light_energy = 1.6 if crypt else lerpf(2.5, 0.4, d)
+		# QA4 #6: the fill now sits a fixed 2.4 m from Sol on the camera side (sol_light.gd), so it
+		# no longer bleaches him when a tight room pulls the camera in (the crypt stair foot) or
+		# fades when the arm is long; by day it rises as the camera turns into the sun (backlit)
+		var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+		if cam == null:
+			cam = main.player.camera
+		SolLight.place(fill, main.player, cam)
+		var back := SolLight.backlit(-sun.global_transform.basis.z, cam) if sun.is_inside_tree() else 0.0
+		rim.light_energy = 1.2 if crypt else lerpf(2.5, 0.5 + 0.6 * back, d)
 		rim.light_color = Color(1.0, 0.72, 0.45) if crypt else Color(0.62, 0.74, 1.0).lerp(Color(1.0, 0.9, 0.8), d)
-		fill.light_energy = (2.0 if crypt else lerpf(1.7, 0.15, d)) * (0.8 if lq == 0 else 1.0)
-		fill.light_color = Color(1.0, 0.84, 0.7) if crypt else Color(0.9, 0.85, 0.8)
-		fill.visible = lq > 0 or night > 0.3 or crypt # Very Low by day: the rim alone
+		var day_fill := lerpf(0.35, 1.15, back) # the sun keys him front-lit; backlit, the fill carries his front
+		fill.light_energy = (0.85 if crypt else lerpf(1.1, day_fill, d)) * (0.8 if lq == 0 else 1.0)
+		fill.light_color = Color(1.0, 0.86, 0.74) if crypt else Color(0.9, 0.85, 0.8)
+		fill.visible = lq > 0 or night > 0.3 or crypt or back > 0.3 # Very Low by day: the rim alone, unless backlit
 	rain.set_light(d)
 
 

@@ -70,7 +70,11 @@ const MUSIC := {
 	# Silas Crowe's duel in the Undercroft Depths (map/undercroft_rival.gd)
 	"rival_crowe": "music/rival_crowe",
 }
-const MUSIC_DB := {"menu": -4.0, "explore": -6.0, "combat": -5.0, "boss": -4.0, "boss_marcus": -5.5, "boss_abomination": -4.5, "boss_knight": -5.0, "boss_hollow": -4.5, "rival_crowe": -4.0}
+## Per-track gain, balanced by measured loudness (ffmpeg ebur128, QA4 #14): explore sits at about
+## -26 LUFS after gain, the menu at -22; the fight tracks were mastered ~8 dB hotter than explore
+## and peaked the output at 0.23 RMS, so they now land near -21 LUFS: louder than exploring, not a
+## jump scare. The Master bus's compressor and limiter (default_bus_layout.tres) catch the stacks.
+const MUSIC_DB := {"menu": -4.0, "explore": -6.0, "combat": -9.2, "boss": -7.3, "boss_marcus": -9.0, "boss_abomination": -8.2, "boss_knight": -8.4, "boss_hollow": -8.1, "rival_crowe": -7.7}
 ## Boss id (hunt_config.gd) -> its music context; a boss not listed here plays "boss".
 const BOSS_THEMES := {"marcus": "boss_marcus", "abomination": "boss_abomination", "knight": "boss_knight", "alpha": "boss_hollow"}
 ## A duel (a woken field boss, the Undercroft rival) keeps its music while Sol is this close.
@@ -585,7 +589,7 @@ func set_crypt(on: bool) -> void:
 	crypt = on
 
 
-const CRYPT_DB := -9.0
+const CRYPT_DB := -13.0 # QA4 #14: the drone plus the music peaked the crypt walk; a bed, not a lead
 
 
 ## A 12 s seamless loop, built once in code (no new file, no credits): a low drone on A1 / E2 with a

@@ -1988,6 +1988,15 @@ func _menu_checks(main) -> bool:
 	for f in ["res://scripts/settings.gd", "res://scripts/audio/audio.gd", "res://scripts/audio/dialogue.gd"]:
 		no_add_bus = no_add_bus and not FileAccess.get_file_as_string(f).contains("AudioServer.add_bus(")
 	ok = _check("web audio: no runtime AudioServer.add_bus() (breaks the Web Audio buses)", no_add_bus) and ok
+	# QA4 #14: a gentle compressor then a limiter on Master, from the layout (not added at runtime)
+	var fx_ok := AudioServer.get_bus_effect_count(0) >= 2 and AudioServer.get_bus_effect(0, 0) is AudioEffectCompressor \
+		and AudioServer.get_bus_effect(0, 1) is AudioEffectLimiter and AudioServer.is_bus_effect_enabled(0, 1)
+	var AudioS = load("res://scripts/audio/audio.gd")
+	var hot := 0.0
+	for k in ["combat", "boss", "boss_marcus", "boss_abomination", "boss_knight", "boss_hollow", "rival_crowe"]:
+		hot = maxf(hot, float(AudioS.MUSIC_DB[k]))
+	ok = _check("audio peaks: Master compressor + limiter, fight music trimmed (loudest %.1f dB), crypt bed %.0f dB" % [hot, AudioS.CRYPT_DB],
+		fx_ok and hot <= -7.0 and AudioS.CRYPT_DB <= -12.0) and ok
 
 	# the main menu scene loads, builds the lair and its screens
 	main.queue_free()
@@ -2449,6 +2458,36 @@ func _modifier_checks(m) -> bool:
 	return ok
 
 
+## QA4 #1: over 30 seeds, no generated site or micro-POI stands on a landmark's door or footprint
+## (a field boss and its plinth filled Sanguine's doorway), and every seed still fills its Hunt.
+func _keep_out_checks(m) -> bool:
+	var Sp = load("res://scripts/hunt/poi_spawner.gd")
+	var Mi = load("res://scripts/hunt/micro_poi.gd")
+	var bad: Array = []
+	var fewest_sites := 1 << 20
+	var fewest_micros := 1 << 20
+	for seed_ in 30:
+		var sites: Array = Sp.generate(1000 + seed_ * 7919, m.city)
+		var avoid: Array = []
+		for e in sites:
+			avoid.append(e.pos)
+			var hit: String = Sp.in_keep_out(Vector2(e.pos.x, e.pos.z), 4.0)
+			if hit != "":
+				bad.append("%s@%s" % [e.type, hit])
+		var micros: Array = Mi.generate(1000 + seed_ * 7919, m.city, avoid)
+		for e in micros:
+			var hit: String = Sp.in_keep_out(Vector2(e.pos.x, e.pos.z))
+			if hit != "":
+				bad.append("%s@%s" % [e.type, hit])
+		fewest_sites = mini(fewest_sites, sites.size())
+		fewest_micros = mini(fewest_micros, micros.size())
+	var ok := _check("30 seeds: no site or micro-POI on a landmark door (Sanguine, Belle Rive, the Vesper stair, the office, the clock tower, the well) %s" % [bad.slice(0, 6)], bad.is_empty())
+	ok = _check("30 seeds still fill the Hunt (fewest %d sites, %d micro-POIs)" % [fewest_sites, fewest_micros], fewest_sites >= 18 and fewest_micros >= 8) and ok
+	var dressed = load("res://scripts/hunt/poi_dressing.gd").mats().get("stone")
+	ok = _check("the Landmark plinth's stone is textured, not flat grey", dressed is StandardMaterial3D and dressed.albedo_texture != null) and ok
+	return ok
+
+
 ## L2: micro-POIs between the camps: a cache, a captive, a blood fridge and a shrine, each one use.
 func _micro_checks(m) -> bool:
 	var ok := true
@@ -2785,6 +2824,7 @@ func _hunt_checks() -> bool:
 	ok = _check("the Hunt map shows the Vesper Line and Sanguine (%s)" % [under_types], "vesper" in under_types and "club" in under_types) and ok
 	ok = await _modifier_checks(m) and ok
 	ok = await _micro_checks(m) and ok
+	ok = _keep_out_checks(m) and ok
 	var dists := {}
 	for poi in h.pois:
 		dists[load("res://scripts/map/map_layout.gd").district_at(poi.global_position.x, poi.global_position.z)] = true

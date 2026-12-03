@@ -28,6 +28,8 @@ const Cfg = preload("res://scripts/hunt/hunt_config.gd")
 const SaveSlots = preload("res://scripts/save_slots.gd")
 const HuntCutscene = preload("res://scripts/cutscene/hunt_cutscene.gd")
 const GAME_SCENE := "res://scenes/main.tscn"
+const SolLight = preload("res://scripts/sol_light.gd")
+const SOL_LIGHT_LAYER := 1 << 19 # atmosphere.gd's: lights on this layer touch Sol alone
 const SPAWN := Vector3(1.7, 0.2, 0.7) # in the front bay, looking down the lab toward the fridges
 const SPAWN_YAW := PI # facing -Z
 
@@ -56,6 +58,7 @@ var game_over := false
 var lair_pos := Vector3(0, -500, 0) # no bagged-blood drink prompt here
 var lair_stock := 0
 var pause_menu: CanvasLayer
+var sol_fill: OmniLight3D # QA4 #6: Sol's camera-side fill (sol_light.gd)
 var ui_block_until := 0
 
 var set_ # lair_set.gd
@@ -120,6 +123,18 @@ func _ready() -> void:
 	fill.omni_range = 3.2
 	fill.omni_attenuation = 1.4
 	player.add_child(fill)
+	# QA4 #6: a camera-side fill on Sol alone (he was a black shape at the subway gate, in both
+	# the walk-up and the gate's own framing); sol_light.gd keeps it a fixed distance from him
+	for mi in player.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).layers |= SOL_LIGHT_LAYER
+	sol_fill = OmniLight3D.new()
+	sol_fill.name = "SolCamFill"
+	sol_fill.light_cull_mask = SOL_LIGHT_LAYER
+	sol_fill.light_color = Color(0.95, 0.88, 0.8)
+	sol_fill.light_energy = 0.9
+	sol_fill.omni_range = 7.0
+	sol_fill.light_specular = 0.3
+	player.add_child(sol_fill)
 	var idle = set_.get_node_or_null("NiaIdle")
 	if idle != null:
 		idle.face = player
@@ -396,6 +411,8 @@ func _load_game() -> void:
 
 
 func _process(_delta: float) -> void:
+	if sol_fill != null and player != null:
+		SolLight.place(sol_fill, player, get_viewport().get_camera_3d())
 	if not _load_threaded:
 		return
 	var st := ResourceLoader.load_threaded_get_status(GAME_SCENE)
