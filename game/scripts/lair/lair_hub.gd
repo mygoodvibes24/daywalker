@@ -114,23 +114,15 @@ func _ready() -> void:
 	player.hp = player.max_hp
 	if player.sheath != null:
 		player.sheath.sheathe(true)
-	# a soft warm fill that walks with him, so he reads in the dark bays (no shadows: cheap)
-	var fill := OmniLight3D.new()
-	fill.name = "SolFill"
-	fill.position = Vector3(0.0, 2.3, 0.9)
-	fill.light_color = Color(1.0, 0.72, 0.5)
-	fill.light_energy = 0.7
-	fill.omni_range = 3.2
-	fill.omni_attenuation = 1.4
-	player.add_child(fill)
-	# QA4 #6: a camera-side fill on Sol alone (he was a black shape at the subway gate, in both
-	# the walk-up and the gate's own framing); sol_light.gd keeps it a fixed distance from him
+	# Sol's one fill (no shadows: cheap). QA4 #6: he was a black shape at the subway gate, in both
+	# the walk-up and the gate's own framing, so the fill now lights Sol alone from the camera side,
+	# a fixed distance away (sol_light.gd), instead of hanging over his head
 	for mi in player.find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).layers |= SOL_LIGHT_LAYER
 	sol_fill = OmniLight3D.new()
-	sol_fill.name = "SolCamFill"
+	sol_fill.name = "SolFill"
 	sol_fill.light_cull_mask = SOL_LIGHT_LAYER
-	sol_fill.light_color = Color(0.95, 0.88, 0.8)
+	sol_fill.light_color = Color(1.0, 0.86, 0.72)
 	sol_fill.light_energy = 0.9
 	sol_fill.omni_range = 7.0
 	sol_fill.light_specular = 0.3
