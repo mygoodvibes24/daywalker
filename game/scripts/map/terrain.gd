@@ -297,6 +297,9 @@ static func build() -> void:
 ## plane follow him underground. Empty (the default) everywhere else and at any other time.
 static var under_rect := Rect2()
 static var under_y := 0.0
+## VELVET UNDER HOOK: more spaces below the street (map/under_kit.gd: the Vesper Line subway,
+## the Sanguine club): key -> [Rect2, Callable(x, z) -> floor y], set while Sol is down there.
+static var unders := {}
 ## MANOR HOOK (map/manor.gd): while Sol is inside Belle Rive, ground height inside the house is
 ## the floor he stands on (either storey), so loot and motes land on it.
 static var manor_rect := Rect2()
@@ -307,6 +310,11 @@ static var manor_y := 0.0
 static func height_at(x: float, z: float) -> float:
 	if under_rect.has_area() and under_rect.has_point(Vector2(x, z)):
 		return under_y # UNDERCROFT HOOK
+	if not unders.is_empty():
+		for k in unders:
+			var u: Array = unders[k]
+			if (u[0] as Rect2).has_point(Vector2(x, z)):
+				return (u[1] as Callable).call(x, z)
 	if manor_rect.has_area() and manor_rect.has_point(Vector2(x, z)):
 		return manor_y # MANOR HOOK
 	if not _built:

@@ -108,11 +108,13 @@ func _initialize() -> void:
 	ok = await _fall_checks(main) and ok
 	ok = await _special_checks(main) and ok
 	ok = await _undercroft_checks(main) and ok
+	ok = await load("res://tests/velvet_under_checks.gd").new().run(self, main, _check) and ok # the Vesper Line subway and the Sanguine club
 	ok = await load("res://tests/manor_checks.gd").new().run(self, main, _check) and ok # Belle Rive (map/manor.gd)
 	ok = await _audio_checks(main) and ok
 	ok = await _asset_r3_checks(main) and ok
 	ok = await _perf_checks(main) and ok
 	ok = await _cemetery_checks(main) and ok
+	ok = await load("res://tests/landmark_checks.gd").new().run(self, main, _check) and ok # the office and the clock tower
 	ok = await _locomotion_checks(main) and ok
 	ok = await _menu_checks(main) and ok
 	ok = await load("res://tests/lair_checks.gd").new().run(self, _check) and ok # the walkable lair + the wardrobe
@@ -235,6 +237,8 @@ func _terrain_checks(main) -> bool:
 	ok = _check("terrain collision matches height_at", not hit.is_empty() and absf(hit.position.y - c.height_at(30, -150)) < 0.15) and ok
 	var on_ground := true
 	for s in c.cache_spots:
+		if s.get("fixed", false):
+			continue # LANDMARKS: the clock tower's chest stands on its top floor
 		if absf(s.pos.y - 0.1 - c.height_at(s.pos.x, s.pos.z)) > 0.05:
 			on_ground = false
 	for a in c.poi_anchors:
@@ -635,6 +639,61 @@ func _coat_checks(main) -> bool:
 	p.mod_anim.tree.active = true
 	ok = _check("coat comes to rest on a still body (%.4f m/s)" % rest_motion, rest_motion < 0.03) and ok # the standing breeze keeps a slight drift
 	ok = _check("modular model animates with clips", p.mod_anim != null and p.mod_anim.tree != null and p.mod_anim.tree.active) and ok
+	ok = await _afterimage_checks(p, sim) and ok
+	return ok
+
+
+## Dash afterimages are frozen silhouettes of Sol himself: his real meshes (the same Mesh and Skin
+## resources as the live body and coat), posed exactly as he was, coat chains included, at spawn.
+func _afterimage_checks(p, sim) -> bool:
+	var ok := true
+	var skel: Skeleton3D = p.model_root.get_node("Skeleton3D")
+	_pad_axis(JOY_AXIS_LEFT_Y, -1.0)
+	for i in 30: await physics_frame # running: the coat chains are swung out
+	_pad_axis(JOY_AXIS_LEFT_Y, 0.0)
+	p._spawn_ghost()
+	var gi: int = (p.ghost_next - 1 + p.ghost_count()) % p.ghost_count()
+	var g: Node3D = p.ghosts[gi]
+	var gsk: Skeleton3D = p.ghost_skels[gi]
+	var live_meshes := {}
+	for mi in p.model_root.find_children("*", "MeshInstance3D", true, false):
+		live_meshes[(mi as MeshInstance3D).mesh] = true
+	var coat_live := p.model_root.find_child("Coat", true, false) as MeshInstance3D
+	var body_live := p.model_root.find_child("Body", true, false) as MeshInstance3D
+	var shares_coat := false
+	var shares_body := false
+	var all_real := true
+	var n_vis := 0
+	for mi in g.find_children("*", "MeshInstance3D", true, false):
+		var gm := mi as MeshInstance3D
+		if not gm.visible:
+			continue
+		n_vis += 1
+		all_real = all_real and live_meshes.has(gm.mesh) and gm.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if gm.mesh == coat_live.mesh and gm.skin == coat_live.skin:
+			shares_coat = true
+		if gm.mesh == body_live.mesh and gm.skin == body_live.skin:
+			shares_body = true
+	# the coat chain bones (and the rest) match the live pose at spawn
+	var worst := 0.0
+	var swung := 0.0
+	for b in skel.get_bone_count():
+		var d := skel.get_bone_global_pose(b).origin.distance_to(gsk.get_bone_global_pose(b).origin)
+		worst = maxf(worst, d)
+		if skel.get_bone_name(b).begins_with("Coat"):
+			swung = maxf(swung, gsk.get_bone_pose_rotation(b).angle_to(skel.get_bone_rest(b).basis.get_rotation_quaternion()))
+	var frozen := gsk.get_parent() == g and g.find_children("*", "AnimationPlayer", true, false).is_empty() and g.find_children("*", "AnimationTree", true, false).is_empty() \
+		and g.find_child("CoatSim", true, false) == null
+	ok = _check("dash afterimage is Sol's real body and coat (%d meshes, coat %s, body %s, all real %s, frozen %s)" % [n_vis, shares_coat, shares_body, all_real, frozen],
+		shares_coat and shares_body and all_real and n_vis >= 4 and frozen and g.visible) and ok
+	ok = _check("afterimage pose matches the live pose at spawn, coat chains included (worst %.4f m, coat swing %.3f rad)" % [worst, swung], worst < 0.002 and swung > 0.01) and ok
+	# reused, not allocated per dash; the fade hides it again
+	var pool_n: int = p.ghosts.size()
+	for i in 20:
+		p._spawn_ghost()
+	for i in 30: await physics_frame
+	ok = _check("afterimages come from a fixed pool and fade out (%d ghosts, %d visible after 0.5 s)" % [p.ghosts.size(), p.ghosts.filter(func(x): return x.visible).size()],
+		p.ghosts.size() == pool_n and p.ghosts.filter(func(x): return x.visible).is_empty()) and ok
 	return ok
 
 
@@ -2399,7 +2458,7 @@ func _micro_checks(m) -> bool:
 	for mp in h.micros:
 		types[mp.type] = mp
 		for poi in h.pois:
-			if poi.type not in ["undercroft", "manor"] and mp.distance_to(poi.global_position) < Cfg.MICRO_CLEAR - 0.5:
+			if poi.type not in ["undercroft", "manor", "vesper", "club"] and mp.distance_to(poi.global_position) < Cfg.MICRO_CLEAR - 0.5:
 				spaced = false
 	ok = _check("micro-POIs fill the roads between the sites (%d, types %s)" % [h.micros.size(), ", ".join(types.keys())], h.micros.size() >= 8 and types.size() == 4) and ok
 	ok = _check("micro-POIs keep clear of the big sites", spaced) and ok
@@ -2562,6 +2621,16 @@ func _hunt_checks() -> bool:
 			mn_poi = poi
 	ok = _check("the Hunt map shows Belle Rive (a combat site on the plantation house)", mn_poi != null and mn_poi.is_combat() and mn_poi.def.has("color") and mn_poi.distance_to(Vector3(185, 0, -174)) < 0.1) and ok
 	ok = _check("the Hunt map shows the Undercroft Depths (a combat site on the plaza well)", uc_poi != null and uc_poi.is_combat() and not uc_poi.cleared and uc_poi.distance_to(Vector3.ZERO) < 1.0) and ok
+	# LANDMARKS: the cemetery office and the clock tower are on the Hunt's map; the watchman's
+	# [E] goes through the Hunt's interaction
+	var lm := {}
+	for poi in h0.pois:
+		if poi.type in ["watchman", "clocktower"]:
+			lm[poi.type] = poi
+	var wpoi = lm.get("watchman")
+	var talk: Dictionary = wpoi.interaction(wpoi.talk_target.global_position + Vector3(-1.2, 0, 0)) if wpoi != null else {}
+	ok = _check("the Hunt map shows the night-watch office and the clock tower (%s), not as combat sites; the watchman offers [E] %s" % [lm.keys(), talk.get("text", "")],
+		lm.size() == 2 and not lm.watchman.is_combat() and not lm.clocktower.is_combat() and talk.get("act", "") == "micro" and wpoi.interaction(Vector3(0, 0, 0)).is_empty()) and ok
 	h0.deploy.finish()
 	p0.hp = 1e9
 	p0.max_hp = 1e9
@@ -2647,8 +2716,8 @@ func _hunt_checks() -> bool:
 	var with_enemies := 0
 	var types := {}
 	for poi in h.pois:
-		if poi.type in ["undercroft", "manor"]:
-			continue # the Undercroft Depths: registered on the plaza well, not a generated site
+		if poi.type in ["undercroft", "manor", "vesper", "club", "watchman", "clocktower"]:
+			continue # fixed sites registered by the map (the Undercroft Depths, Belle Rive, the Vesper Line, Sanguine, the night-watch office, the clock tower), not generated
 		types[poi.type] = true
 		if poi.is_combat() and poi.total_alive() > 0:
 			with_enemies += 1
@@ -2658,6 +2727,11 @@ func _hunt_checks() -> bool:
 		if poi.type != "undercroft" and Vector2(poi.global_position.x, poi.global_position.z).length() < 20.0:
 			far_ok = false
 	ok = _check("POIs stay off the plaza", far_ok) and ok
+	var under_types := []
+	for poi in h.pois:
+		if poi.type in ["vesper", "club"]:
+			under_types.append(poi.type)
+	ok = _check("the Hunt map shows the Vesper Line and Sanguine (%s)" % [under_types], "vesper" in under_types and "club" in under_types) and ok
 	ok = await _modifier_checks(m) and ok
 	ok = await _micro_checks(m) and ok
 	var dists := {}

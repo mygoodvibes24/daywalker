@@ -322,6 +322,10 @@ func _landmark_icon(c: Vector2, icon: String) -> void:
 			for k in 4:
 				cv.draw_line(c + Vector2(-6 + k * 4, 7), c + Vector2(-6 + k * 4, -5 + (k % 2) * 3), col, 2.0)
 			cv.draw_line(c + Vector2(-8, -6), c + Vector2(4, -6), col, 2.0)
+		"clock":
+			cv.draw_rect(Rect2(c + Vector2(-4, -6), Vector2(8, 14)), col)
+			cv.draw_colored_polygon(PackedVector2Array([c + Vector2(-5, -6), c + Vector2(0, -12), c + Vector2(5, -6)]), col)
+			cv.draw_circle(c + Vector2(0, -2), 2.5, Color(0.1, 0.1, 0.1))
 		"dome":
 			cv.draw_arc(c + Vector2(0, 2), 7.0, PI, TAU, 12, col, 2.5)
 			cv.draw_line(c + Vector2(-8, 3), c + Vector2(8, 3), col, 2.0)

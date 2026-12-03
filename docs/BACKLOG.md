@@ -3,27 +3,26 @@
 Requests from the owner's playtests that aren't built yet, in the order they'll be picked up. Agents remove an item when it lands. The coordinator keeps this current.
 
 ## In progress
-- **Kicks and two-handed sword moves (top priority).** 8 bought clips: two-handed chains with a left-hand grip, a kick input, kick combos.
-- **QA3 fixes.** Coat fits the phone, Descent T-pose, floating sign, pck size (52 to about 38 MB), map cost, Rite text, night card, crypt ambience, a rim light on Sol. Music: hip-hop only once a boss fight is engaged. Touch buttons off (behind `?touch`). The duplicate sound when walking.
-- **Gear visuals** (58 credits approved).
-  - Generated models for 3 hats, 6 weapons and a loot chest, plus a calm idle clip.
-  - Gloves, boots and scarves fitted properly.
-  - The wardrobe menu shows the item you've selected.
-  - The idle look-around that twists the neck is replaced.
-  - Better captive models and loot pickup visuals.
+- **Main menu save slots** (Continue, Load Game, New Game) and the **Begin the Hunt cutscene**: Sol tightens his boots, straightens his jacket, puts on his shades and leaves the bunker, then cut to the drop-in.
 
 ## Next, in this order
-0. **Wardrobe coats (owner, high priority).** The coats on show in the wardrobe, such as the duster, must be the real coat Sol wears, not a stand-in. Make each coat variant a better 3D model that moves like his coat (driven by the coat cloth sim), on Sol and on display.
-1. **Velvet Mile underground.** Stairs down at the Vesper Line station into an underground subway area. A nightclub in the Velvet Mile you can walk into, with dancers.
-2. **Saint Roch cemetery.** An enterable building, a cemetery security office, with a friendly NPC inside to talk to (the cemetery worker; not an enemy).
-3. **Clock tower.** Climb up inside to the top, with loot there.
-4. **Vehicles.** The parked car models don't look good yet; they need better models.
-5. **Main menu.** Continue, Load Game and New Game (save slots).
-6. **Begin the Hunt cutscene.** Sol tightens his boots, straightens his jacket, puts on his shades and leaves the bunker, then cut to the spawn area.
+1. **Vehicles.** The parked car models don't look good yet; they need better models. This needs credits, so ask the owner first (about 13 left).
+2. **QA round 4**, then **critic round 4**, then a fix round from their reports.
+
+## Done recently
+- Kicks and two-handed sword moves.
+- QA3 fixes (touch off, boss-only hip-hop, smaller download, one footstep per step).
+- Gear visuals: generated hats, weapons and chest; a calm idle with neck limits; captives; the wardrobe preview.
+- Belle Rive manor.
+- VFX kit, Blood Tablets and Capsules.
+- No on-screen move names.
+- Dash afterimages are now silhouettes of Sol. The owner's "coats" note meant these, not the wardrobe.
+- The Vesper Line subway and the Sanguine nightclub with dancers.
+- The St. Roch night-watch office (Lionel) and the Vesper Clock Tower.
 
 ## Rules learned
 - Never vertex-compress skinned meshes. It shreds characters in Godot 4.3. `tools/compress_char_meshes.gd` skips them, and the smoke test guards it.
 
-## After that
-- QA round 4, then critic round 4, then the next fix round. The loop runs until 10/10 or a documented ceiling.
+## The loop
+- QA round, then critic round, then fix round, repeated until 10/10 or a documented ceiling.
 - Bar: Until Dawn for realism, the Blade film for animation and action, Elden Ring Nightreign for gameplay. Target platform: Steam.

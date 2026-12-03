@@ -6,6 +6,8 @@ extends RefCounted
 ## landmark) and the harbour promenade at the south end with a tall ship in the river.
 
 const Layout = preload("res://scripts/map/map_layout.gd")
+const Subway = preload("res://scripts/map/vesper_subway.gd") # VELVET UNDER HOOK
+const Club = preload("res://scripts/map/velvet_club.gd") # VELVET UNDER HOOK
 
 const MILE_X := 150.0
 const Z0 := -60.0
@@ -23,6 +25,16 @@ static func build(c) -> void:
 	_clubs(c, r)
 	_promenade(c, r, 60.0, 226.0)
 	_tall_ship(c, Vector3(150, 0, 248))
+	# VELVET UNDER HOOK: the Vesper Line's station head and Sanguine's block (their rooms below the
+	# street are map/vesper_subway.gd and map/velvet_club.gd, built by main.gd)
+	Subway.build_street(c)
+	Club.build_street(c)
+	var door: Vector3 = Club.DOOR
+	c.ck = c._chunk_of(door.x, door.z)
+	_marquee(c, door + Vector3(-0.1, 4.3, 0), Vector3(-1, 0, 0), 6.2, 0)
+	_ropes(c, door + Vector3(-1.5, 0.1, -1.6), Vector3(-1, 0, 0), 4.5)
+	_ropes(c, door + Vector3(-1.5, 0.1, 1.6), Vector3(-1, 0, 0), 4.5)
+	c._light_pool(door + Vector3(-2.0, 0, 0), 4.0)
 	c.add_anchor(Vector3(166, 0, 60), "landmark")
 	for p in [Vector3(135.2, 0, -28), Vector3(164.8, 0, 92), Vector3(135.2, 0, 172), Vector3(164.8, 0, 12)]:
 		c.cache_spots.append({"pos": p + Vector3(0, 0.1, 0), "yaw": 0.0, "coffin": true})
@@ -35,7 +47,20 @@ static func _mile(c, r: RandomNumberGenerator) -> void:
 		var z1 := z + 20.0
 		c.ck = c._chunk_of(MILE_X, z + 10.0)
 		var in_square := z >= SQUARE.position.y - 0.1 and z1 <= SQUARE.end.y + 0.1
-		if not in_square:
+		var op: Rect2 = Subway.OPENING
+		if not in_square and z < op.position.y and z1 > op.end.y:
+			# VELVET UNDER HOOK: the median opens on the Vesper Line's stair
+			var sc := Color(0.6, 0.5, 0.48)
+			var kc := Color(0.62, 0.6, 0.57)
+			c._slab(MILE_X - 2.6, z + 0.6, MILE_X + 2.6, op.position.y, "cobble_fan", sc, kc)
+			c._slab(MILE_X - 2.6, op.end.y, MILE_X + 2.6, z1 - 0.6, "cobble_fan", sc, kc)
+			c._slab(MILE_X - 2.6, op.position.y, op.position.x, op.end.y, "cobble_fan", sc, kc)
+			c._slab(op.end.x, op.position.y, MILE_X + 2.6, op.end.y, "cobble_fan", sc, kc)
+			for sx in [-1.0, 1.0]: # (no palm here: the station head has the median)
+				var lp := Vector3(MILE_X + sx * 1.6, 0.1, z1 - 4.0)
+				c.path_lamp(lp, Vector3(sx, 0, 0))
+				_banner(c, lp, sx)
+		elif not in_square:
 			c._slab(MILE_X - 2.6, z + 0.6, MILE_X + 2.6, z1 - 0.6, "cobble_fan", Color(0.6, 0.5, 0.48), Color(0.62, 0.6, 0.57))
 			c._palm(Vector3(MILE_X, 0.1, z + 5.0))
 			for sx in [-1.0, 1.0]:
@@ -51,6 +76,12 @@ static func _mile(c, r: RandomNumberGenerator) -> void:
 		c.add_road(Vector3(MILE_X + 6.0, 0, z + 10.0))
 		z = z1
 	_streetcar(c, Vector3(MILE_X + 5.4, 0, 28.0))
+
+
+## VELVET UNDER HOOK: holes in the street asphalt (city.gd _build_ground): the station stair and
+## the club's lot (its lobby floor and stair opening are the club's own).
+static func ground_holes() -> Array:
+	return [Subway.OPENING, Club.LOT]
 
 
 static func _banner(c, lp: Vector3, sx: float) -> void:
