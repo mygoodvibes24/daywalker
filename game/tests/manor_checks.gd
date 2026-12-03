@@ -229,9 +229,26 @@ func run(tree_: SceneTree, main_, check_: Callable) -> bool:
 		worst.tris = maxi(worst.tris, r.tris)
 	ok = _ok("inside Belle Rive, worst estimated view %d draws (%s) and %dk triangles (<= 280 / 900k estimated, i.e. <= 350 / 600k real)" % [worst.draws, worst.at, worst.tris / 1000],
 		worst.draws <= 280 and worst.tris <= 900000) and ok
+	# QA4 #4: inside, the world outside is hidden (656k real primitives in the hall on Medium before)
+	var vcam: Camera3D = main.get_viewport().get_camera_3d()
+	if vcam != null and vcam != p.camera:
+		vcam.current = false
+	p.camera.make_current()
+	var probe_node: Node3D = null
+	for ch in main.city.get_children():
+		if ch is MeshInstance3D and ch != m and ch != m.facade and (ch as Node3D).visible:
+			probe_node = ch
+			break
+	p.global_position = m.to_global(Vector3(-1.0, m.F0 + 0.1, -3.0))
+	p.velocity = Vector3.ZERO
+	p.cam_yaw = 0.0
+	await _frames(12)
+	var culled: bool = m.world_culled and probe_node != null and not probe_node.visible
 	p.global_position = Vector3(0, 0.3, 6.0)
 	p.velocity = Vector3.ZERO
 	await _frames(5)
+	ok = _ok("inside Belle Rive the city and the wilds are culled (as in the subway and the club), and come back outside",
+		culled and not m.world_culled and probe_node != null and probe_node.visible) and ok
 	main.time_of_day = tod
 	main.spawn_timer = spawn_t
 	p.max_hp = 100.0
