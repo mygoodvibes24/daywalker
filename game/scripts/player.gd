@@ -1636,7 +1636,7 @@ func add_hunger(v: float) -> void:
 	hunger = minf(hunger + v, 100.0)
 	if hunger >= 100.0 and frenzy_t <= 0.0:
 		frenzy_t = 8.0 * (1.0 + stat("frenzy_time")) # PROGRESSION HOOK
-		main.hud.announce("FRENZY\nThe beast is loose")
+		# (no "FRENZY" banner: the owner wants no text for moves; the red aura, veins and heartbeat show it)
 		Dialogue.play("bark_frenzy") # AUDIO HOOK
 
 

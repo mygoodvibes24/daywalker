@@ -549,7 +549,7 @@ func _update_slowmo() -> void:
 
 
 func perfect_dodge() -> void:
-	hud.popup("PERFECT DODGE")
+	# (no "PERFECT DODGE" caption: the owner wants no text for moves; the slow-mo and sound sell it)
 	Audio.play("perfect_dodge"); Dialogue.play_group("bark_dodge_") # AUDIO HOOK
 	player.dash_charges = minf(player.dash_charges + 1.0, player.MAX_DASH)
 	set_slowmo(0.3, 0.8)
