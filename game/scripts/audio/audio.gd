@@ -44,6 +44,9 @@ const SFX := {
 	"land_thud": ["sfx/land_thud"],
 	# a successful parry (player.parried, connected in attach_world)
 	"parry_clang": ["sfx/parry_clang"],
+	"metal_ring": ["sfx/metal_ring"], # VFX: the ring of a sword clash (ffmpeg-synthesised)
+	"heartbeat": ["sfx/heartbeat"], # VFX: Frenzy and the heal (ffmpeg-synthesised)
+	"pill_pop": ["sfx/pill_pop"], # a Blood Tablet / Capsule popped (ffmpeg-synthesised)
 	# creatures (asset round 3), timed to the creature clips from enemy_bark / on_enemy_died
 	"wolf_roar": ["sfx/werewolf_roar"],
 	"claw_swipe": ["sfx/claw_swipe"],

@@ -498,11 +498,15 @@ static func _lantern_post(c, p: Vector3) -> void:
 static func _plantation(c) -> void:
 	var p := Vector3(185, 0.09, -174)
 	var size: Vector3 = c.place_glb("plantation_facade", 15.0, Transform3D(Basis(Vector3.UP, -PI * 0.5), p), true)
+	var facade: Node3D = null
 	if size == Vector3.ZERO:
 		size = Vector3(19, 15, 16)
 		c.ck = "M"
 		c.box(c._b("stucco"), p + Vector3(0, 6, 0), Vector3(19, 12, 14), Color(0.8, 0.78, 0.72))
-	c.box_collider(p + Vector3(0, 4.0, 0), Vector3(size.x * 0.82, 8.0, size.z * 0.7))
+	else:
+		facade = c.get_child(c.get_child_count() - 1)
+	# MANOR HOOK: the enterable house (rooms, stairs, colliders, the POI) behind the facade
+	preload("res://scripts/map/manor.gd").build_into(c, p, facade)
 	c.lots.append(Rect2(p.x - size.x * 0.45, p.z - size.z * 0.4, size.x * 0.9, size.z * 0.8))
 	c.add_anchor(Vector3(185, 0, p.z + size.z * 0.5 + 8.0), "landmark")
 	# lanterns on the porch steps and a light in a downstairs window

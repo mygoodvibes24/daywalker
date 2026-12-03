@@ -61,6 +61,8 @@ const FAMILIES := {
 	"candle": {"label": "Candle", "icon": "candle"},
 	"mirror": {"label": "Mirror", "icon": "mirror"},
 	"vial": {"label": "Vial", "icon": "vial"},
+	"tablet": {"label": "Tablet", "icon": "tablet"},
+	"capsule": {"label": "Capsule", "icon": "capsule"},
 	"flare": {"label": "Flare", "icon": "flare"},
 }
 
@@ -216,6 +218,15 @@ const ITEMS := {
 		"desc": "Bagged blood, decanted. Quick to drink, quiet on the hunger."},
 	"vintage_vial": {"name": "Vintage Vial", "kind": "vial", "family": "vial", "heal": 60.0, "hunger": -15.0, "stack": 9,
 		"desc": "A Courtier's private stock. Smooth, heavy, and it settles the beast."},
+	# Blood Tablets and Capsules (VFX round, the owner: "a blood capsule or blood tablet to regain health").
+	# The three heals: a Tablet is the small, common instant top-up; a Vial is the mid instant drink; a
+	# Capsule is the big heal, but it takes a hand-to-mouth beat (use_time) and then heals over `over` s,
+	# and a hit stops it (inventory.gd). drop_w weighs the consumable drop pool (default 1).
+	"blood_tablet": {"name": "Blood Tablet", "kind": "vial", "family": "tablet", "heal": 18.0, "hunger": 0.0, "stack": 12,
+		"drop_w": 3.0, "desc": "Freeze-dried plasma pressed into a pill. Bitter, fast, never enough."},
+	"blood_capsule": {"name": "Blood Capsule", "kind": "vial", "family": "capsule", "heal": 75.0, "hunger": -5.0, "stack": 6,
+		"over": 2.5, "use_time": 0.55, "drop_w": 0.7,
+		"desc": "Nia's slow-release serum. It takes a breath to swallow and a few heartbeats to work. Don't get hit."},
 	"dawn_flare": {"name": "Dawn Flare", "kind": "flare", "family": "flare", "radius": 6.0, "power": 60.0, "stack": 9,
 		"desc": "A road flare packed with UV salts. Crack it and the street becomes noon for a breath."},
 }
@@ -326,7 +337,8 @@ static func describe(inst: Dictionary) -> String:
 				var cost := ("  ·  %d blood" % roundi(art.blood)) if float(art.blood) > 0.0 else ""
 				lines.append("Weapon Art: %s  (%ds%s)  %s" % [art.name, roundi(art.cd), cost, art.desc])
 		"vial":
-			lines.append("Restores %d blood" % roundi(heal_amount(inst)) + ("  ·  eases hunger" if d.get("hunger", 0.0) < 0.0 else ""))
+			var over := ("  over %.1f s  ·  a hit stops it" % float(d.over)) if d.has("over") else "  at once"
+			lines.append("Restores %d blood" % roundi(heal_amount(inst)) + over + ("  ·  eases hunger" if d.get("hunger", 0.0) < 0.0 else ""))
 		"flare":
 			lines.append("Burns vampires for %d within %d m  ·  scorches wolves" % [roundi(flare_power(inst)), roundi(d.radius)])
 	for k in item_mods(inst):
@@ -389,6 +401,16 @@ static func random_item(rng: RandomNumberGenerator, night: bool, full_moon: bool
 				continue
 			pool.append(id)
 	var id: String = pool[rng.randi() % pool.size()]
+	if kind == "consumable": # weighted: Tablets are common, Capsules rare (drop_w)
+		var tot := 0.0
+		for c in pool:
+			tot += float(ITEMS[c].get("drop_w", 1.0))
+		var pick := rng.randf() * tot
+		for c in pool:
+			pick -= float(ITEMS[c].get("drop_w", 1.0))
+			if pick <= 0.0:
+				id = c
+				break
 	var count := 1
 	if ITEMS[id].get("stack", 1) > 1:
 		count = 1 + (1 if rng.randf() < 0.3 else 0)
@@ -419,7 +441,7 @@ static func _fallback_icon(fam: String) -> Texture2D:
 	img.fill(Color(0.05, 0.03, 0.04))
 	var c := Color(0.8, 0.8, 0.85)
 	match fam:
-		"vial":
+		"vial", "tablet", "capsule":
 			c = Color(0.75, 0.05, 0.08)
 		"flare":
 			c = Color(0.75, 0.5, 1.0)
@@ -427,6 +449,23 @@ static func _fallback_icon(fam: String) -> Texture2D:
 			c = Color(0.7, 0.15, 0.12)
 		"medal", "rosary":
 			c = Color(0.9, 0.75, 0.35)
+	if fam == "tablet": # three round tablets
+		for k in 3:
+			var cx := 16 + k * 16
+			for y in 64:
+				for x in 64:
+					var dd := Vector2(x - cx, y - 32).length()
+					if dd < 7.0:
+						img.set_pixel(x, y, c.lerp(Color(1, 0.6, 0.6), 0.25 if dd < 3.0 else 0.0))
+		return ImageTexture.create_from_image(img)
+	if fam == "capsule": # a diagonal two-tone pill
+		for y in 64:
+			for x in 64:
+				var u := Vector2(x - 32, y - 32).rotated(-PI / 4.0)
+				var q := Vector2(maxf(absf(u.x) - 13.0, 0.0), u.y)
+				if q.length() < 9.0:
+					img.set_pixel(x, y, c if u.x < 0.0 else Color(0.9, 0.82, 0.78))
+		return ImageTexture.create_from_image(img)
 	if Arsenal.FAMILY_TYPE.has(fam) and fam in ["katana", "daggers", "greatsword", "halberd", "scythe", "hammer", "whip"]:
 		_arsenal_icon(img, fam)
 	elif BLADE_LOOK.has(fam):

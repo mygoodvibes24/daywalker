@@ -300,6 +300,10 @@ static var under_y := 0.0
 ## VELVET UNDER HOOK: more spaces below the street (map/under_kit.gd: the Vesper Line subway,
 ## the Sanguine club): key -> [Rect2, Callable(x, z) -> floor y], set while Sol is down there.
 static var unders := {}
+## MANOR HOOK (map/manor.gd): while Sol is inside Belle Rive, ground height inside the house is
+## the floor he stands on (either storey), so loot and motes land on it.
+static var manor_rect := Rect2()
+static var manor_y := 0.0
 
 
 ## Ground height at (x, z), on the same triangles as the collision shape and the meshes.
@@ -311,6 +315,8 @@ static func height_at(x: float, z: float) -> float:
 			var u: Array = unders[k]
 			if (u[0] as Rect2).has_point(Vector2(x, z)):
 				return (u[1] as Callable).call(x, z)
+	if manor_rect.has_area() and manor_rect.has_point(Vector2(x, z)):
+		return manor_y # MANOR HOOK
 	if not _built:
 		build()
 	var gx := (x - ORIGIN) / STEP
