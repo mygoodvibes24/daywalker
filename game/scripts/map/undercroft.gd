@@ -63,7 +63,7 @@ var candle_xfs: Array = [] # Transform3D per candle
 var halo_xfs: Array = []
 var mats := {}
 static var record := {} # user://undercroft.json: {"rival_kills": n}
-static var record_path := "user://undercroft.json"
+static var record_path := "user://slots/test/undercroft.json" # save_slots.gd points it at the slot in play
 
 
 # ================================================================ build
@@ -1463,6 +1463,7 @@ static func load_record() -> void:
 
 
 static func save_record() -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(record_path.get_base_dir())) # save slots: the slot folder may be new
 	var f := FileAccess.open(record_path, FileAccess.WRITE)
 	if f != null:
 		f.store_string(JSON.stringify(record, "\t"))

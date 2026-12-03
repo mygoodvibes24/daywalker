@@ -7,6 +7,13 @@ const W_DATA = preload("res://scripts/items/wardrobe_data.gd")
 func _initialize() -> void:
 	# never touch the player's real save; start from a fresh one
 	load("res://scripts/progression.gd").save_path = SMOKE_SAVE
+	# ...nor its save slots: every menu the test opens reads a sandbox (tests/slot_checks.gd has its own)
+	var SS = load("res://scripts/save_slots.gd")
+	SS.root = "user://smoke_slots_all"
+	SS.legacy_dir = "user://smoke_legacy_none"
+	SS.deactivate()
+	for id in SS.SLOTS + [SS.AUTO, SS.TEST]: # a clean sandbox every run
+		SS._wipe(id)
 	if FileAccess.file_exists(SMOKE_SAVE):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SMOKE_SAVE))
 	# the free-roam sandbox is debug-only now (--freeroam / ?freeroam); these checks use it
@@ -113,6 +120,7 @@ func _initialize() -> void:
 	ok = await _locomotion_checks(main) and ok
 	ok = await _menu_checks(main) and ok
 	ok = await load("res://tests/lair_checks.gd").new().run(self, _check) and ok # the walkable lair + the wardrobe
+	ok = await load("res://tests/slot_checks.gd").new().run(self, _check) and ok # save slots + Continue / Load Game / New Game
 	ok = await _hunt_checks() and ok
 	ok = _download_checks() and ok
 	if FileAccess.file_exists(SMOKE_SAVE):
@@ -1994,7 +2002,7 @@ func _menu_checks(main) -> bool:
 	for i in 5: await process_frame
 	var set_ = menu.get_node("LairMenuSet")
 	ok = _check("menu lair set builds with Sol and Nia", set_.sol_skel != null and set_.nia != null and set_.camera != null) and ok
-	ok = _check("menu has Start / Controls / Options", menu.buttons.size() >= 3 and menu.buttons[0].text == "Start") and ok
+	ok = _check("menu has Continue / Load Game / New Game / Controls / Options", menu.buttons.size() >= 5 and menu.buttons[0].text == "Continue" and menu.buttons[1].text == "Load Game" and menu.buttons[2].text == "New Game") and ok
 	menu.debug_show("options")
 	await process_frame
 	ok = _check("Options screen opens", menu.options.visible and not menu.menu_box.visible) and ok

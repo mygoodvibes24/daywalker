@@ -10,7 +10,7 @@ extends CanvasLayer
 
 const S = preload("res://scripts/ui/ui_style.gd")
 const MS = preload("res://scripts/menu/menu_style.gd")
-const SEEN_PATH := "user://story.cfg"
+static var seen_path := "user://slots/test/story.cfg" # save_slots.gd points it at the slot in play
 
 ## [voice line id (data/dialogue.json), caption title, caption body]
 const BRIEFING := [
@@ -69,14 +69,15 @@ static func intro_wanted(short: bool) -> bool:
 	if mm != null and mm.has_method("_autohunt_wanted") and mm._autohunt_wanted():
 		return false # the CI web render check wants gameplay on screen
 	var cf := ConfigFile.new()
-	return cf.load(SEEN_PATH) != OK or not cf.get_value("story", "intro_seen", false)
+	return cf.load(seen_path) != OK or not cf.get_value("story", "intro_seen", false)
 
 
 static func mark_seen() -> void:
 	var cf := ConfigFile.new()
-	cf.load(SEEN_PATH)
+	cf.load(seen_path)
 	cf.set_value("story", "intro_seen", true)
-	cf.save(SEEN_PATH)
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(seen_path.get_base_dir())) # save slots: the slot folder may be new
+	cf.save(seen_path)
 
 
 func play_intro(done: Callable) -> void:

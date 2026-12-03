@@ -22,7 +22,7 @@ const KILL_TITHE := {"vampire": 8, "civilian": 12, "werewolf": 25, "moon_wolf": 
 const DRAIN_BONUS := 1.5
 
 ## Overridden by the smoke test so it never touches the player's real save.
-static var save_path := "user://save.json"
+static var save_path := "user://slots/test/save.json" # save_slots.gd points it at the slot in play
 
 ## Vows: one is offered from three on every new rank. Flags are read by fx.gd / this file.
 const VOWS := {
@@ -338,6 +338,7 @@ func from_dict(d: Dictionary) -> void:
 func save() -> bool:
 	if not persist:
 		return true # HUNT HOOK: nothing run-scoped is written
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(save_path.get_base_dir())) # save slots: the slot folder may be new
 	var f := FileAccess.open(save_path, FileAccess.WRITE)
 	if f == null:
 		return false

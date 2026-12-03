@@ -25,6 +25,8 @@ const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
 const MainScript = preload("res://scripts/main.gd")
 const Meta = preload("res://scripts/hunt/hunt_meta.gd")
 const Cfg = preload("res://scripts/hunt/hunt_config.gd")
+const SaveSlots = preload("res://scripts/save_slots.gd")
+const HuntCutscene = preload("res://scripts/cutscene/hunt_cutscene.gd")
 const GAME_SCENE := "res://scenes/main.tscn"
 const SPAWN := Vector3(1.7, 0.2, 0.7) # in the front bay, looking down the lab toward the fridges
 const SPAWN_YAW := PI # facing -Z
@@ -75,6 +77,7 @@ var _pad_a_was := false
 func _ready() -> void:
 	get_tree().paused = false
 	Engine.time_scale = 1.0
+	SaveSlots.restore() # the slot in play (main menu Continue / Load / New Game)
 	var m = MainScript.new() # the input map lives in main.gd: borrow its bindings
 	m._setup_input()
 	m.free()
@@ -144,6 +147,9 @@ func _ready() -> void:
 	if Meta.return_to_hub:
 		Meta.return_to_hub = false
 		hud.popup("HOME\nNia has the kettle on")
+		SaveSlots.autosave() # home from a Hunt: autosave
+	else:
+		SaveSlots.touch()
 	print("Daywalker: LAIR_READY")
 
 
@@ -168,6 +174,7 @@ func preview_blade(item: Dictionary) -> void:
 
 
 func _on_changed(what: String) -> void:
+	SaveSlots.autosave() # every purchase or change of kit in the lair autosaves
 	match what:
 		"blade":
 			player.set_weapon_visual(Meta.start_blade())
@@ -322,24 +329,64 @@ func _talk_to_nia() -> void:
 
 
 # ---------------------------------------------------------------- begin the Hunt
+## Begin the Hunt (the table's or the gate's panel): the Begin the Hunt cutscene (cutscene/
+## hunt_cutscene.gd: boots, jacket, shades, out through the subway tunnel) unless it is switched off
+## in Options or a test flag is on, then the fade and main.tscn, whose drop-in follows as before.
+var cutscene # hunt_cutscene.gd while it plays
+
+
 func begin_hunt() -> void:
 	if leaving:
 		return
 	leaving = true
 	Meta.save_meta()
+	SaveSlots.touch()
 	HuntDirector.requested = true
 	HuntDirector.next_seed = hunt_seed
 	MainScript.started_once = true
-	Audio.set_music("", 1.0)
 	Audio.play("ui_click", -3.0, 0.0)
 	hud.set_prompt("")
+	if HuntCutscene.wanted():
+		_play_cutscene()
+		return
+	_leave()
+
+
+func _play_cutscene() -> void:
+	panel.visible = false
+	hud.set_walking(false)
+	player.set_physics_process(false)
+	cutscene = HuntCutscene.new()
+	cutscene.name = "HuntCutscene"
+	add_child(cutscene)
+	cutscene.setup(self)
+	cutscene.cs.finished.connect(func(_skipped: bool):
+		hud.fade.color.a = maxf(hud.fade.color.a, cutscene.cs.fade_alpha())
+		_leave())
+	cutscene.play()
+
+
+## Fade (if not already black) and load the Hunt.
+var left := false # tests: the fade to the Hunt has begun
+
+
+func _leave() -> void:
+	left = true
+	Audio.set_music("", 1.0)
 	var tw := create_tween()
-	tw.tween_property(hud.fade, "color:a", 1.0, 0.8).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(hud.fade, "color:a", 1.0, 0.8 * (1.0 - hud.fade.color.a)).set_trans(Tween.TRANS_SINE)
 	tw.tween_callback(_load_game)
+
+
+var hold_load := false # tests: stop short of the scene change
+var load_requested := false # tests: the Hunt's load has begun
 
 
 func _load_game() -> void:
 	panel.visible = false
+	load_requested = true
+	if hold_load:
+		return
 	_load_threaded = not OS.has_feature("web") and OS.get_processor_count() > 1
 	if _load_threaded and ResourceLoader.load_threaded_request(GAME_SCENE, "PackedScene", true) == OK:
 		return

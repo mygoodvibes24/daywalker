@@ -3,7 +3,7 @@
 Requests from the owner's playtests that aren't built yet, in the order they'll be picked up. Agents remove an item when it lands. The coordinator keeps this current.
 
 ## In progress
-- **Main menu save slots** (Continue, Load Game, New Game) and the **Begin the Hunt cutscene**: Sol tightens his boots, straightens his jacket, puts on his shades and leaves the bunker, then cut to the drop-in.
+- (nothing)
 
 ## Next, in this order
 1. **QA round 4**, then **critic round 4**, then a fix round from their reports.
@@ -19,6 +19,8 @@ Requests from the owner's playtests that aren't built yet, in the order they'll 
 - Dash afterimages are now silhouettes of Sol. The owner's "coats" note meant these, not the wardrobe.
 - The Vesper Line subway and the Sanguine nightclub with dancers.
 - The St. Roch night-watch office (Lionel) and the Vesper Clock Tower.
+- Save slots (3 slots plus an autosave; the old save moved into slot 1) and a main menu with Continue, Load Game and New Game.
+- The Begin the Hunt cutscene (boots, jacket, shades, out through the tunnel), skippable, with an Options toggle.
 
 ## Rules learned
 - Never vertex-compress skinned meshes. It shreds characters in Godot 4.3. `tools/compress_char_meshes.gd` skips them, and the smoke test guards it.
