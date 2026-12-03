@@ -228,6 +228,8 @@ func _terrain_checks(main) -> bool:
 	ok = _check("terrain collision matches height_at", not hit.is_empty() and absf(hit.position.y - c.height_at(30, -150)) < 0.15) and ok
 	var on_ground := true
 	for s in c.cache_spots:
+		if s.get("fixed", false):
+			continue # LANDMARKS: the clock tower's chest stands on its top floor
 		if absf(s.pos.y - 0.1 - c.height_at(s.pos.x, s.pos.z)) > 0.05:
 			on_ground = false
 	for a in c.poi_anchors:
@@ -2645,8 +2647,8 @@ func _hunt_checks() -> bool:
 	var with_enemies := 0
 	var types := {}
 	for poi in h.pois:
-		if poi.type == "undercroft":
-			continue # the Undercroft Depths: registered on the plaza well, not a generated site
+		if poi.type in ["undercroft", "watchman", "clocktower"]:
+			continue # the Undercroft Depths and the landmarks: registered by the map, not generated sites
 		types[poi.type] = true
 		if poi.is_combat() and poi.total_alive() > 0:
 			with_enemies += 1
