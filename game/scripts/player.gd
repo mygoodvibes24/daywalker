@@ -22,6 +22,18 @@ const ATTACK_BUFFER := 0.2 # an attack pressed this long before Sol can swing ag
 const ACCEL_TIME := 0.08 # seconds from standing to full speed
 const STOP_TIME := 0.12 # seconds from full run to a stop
 const CAM_RADIUS := 0.42 # the camera's collision sphere (keeps the lens out of trunks, posts and walls)
+## ROUND 5 COMBAT CAMERA (player.gd _camera_tick): the street arm is cam_arm (4.8 m); a fight (an
+## enemy within COMBAT_CAM_RANGE, a lock-on, a hit given or taken) eases the arm in to COMBAT_ARM and
+## drops the pitch a touch, so Sol fills a third of the frame (Blade's fights are shot close). A boss
+## eases it back out to frame him. After COMBAT_CALM s with no fight it eases back out. Interiors
+## keep their own shorter arm (cam_arm, arm_cap). Heavy connects punch in (cam_punch_in).
+const COMBAT_ARM := 3.6
+const COMBAT_CAM_RANGE := 7.5
+const COMBAT_CALM := 1.6
+const COMBAT_PITCH := 0.07 # radians the pitch rises toward level while fighting (a lower camera)
+const CAM_SHOULDER := 0.55 # the over-the-shoulder offset (shrinks against a wall at his right)
+const CAM_MIN_ARM := 0.35 # the shortest arm the clearance pass leaves (right behind his head)
+const CAM_LENS := 0.16 # the lens's own clearance from any collider (near plane plus a margin)
 ## The coat at runtime: matte black leather (the generated texture's metal map made it read silver).
 const COAT_DARKEN := 0.35
 const COAT_ROUGHNESS := 0.62
@@ -69,6 +81,11 @@ var burn_t := 0.0
 var frenzy_t := 0.0
 var shake := 0.0
 var punch := Vector2.ZERO # a directional camera kick (vfx_kit.gd punch): springs back in ~0.15 s
+var combat_k := 0.0 # 0 calm .. 1 fighting: eases the combat camera in and out (_camera_tick)
+var _combat_hold := 0.0 # seconds the camera stays in after the last sign of a fight
+var _punch_in := 0.0 # 0..1 camera punch-in on a heavy connect (cam_punch_in), decays in ~0.3 s
+var _arm_cur := 4.8 # the camera arm before the punch-in and the clearance pass
+var cam_self_fade := 0.0 # Sol fades when the lens is right behind his head (tight interiors)
 var ghost_t := 0.0
 var facing := PI
 var sprinting := false
@@ -200,7 +217,7 @@ func _ready() -> void:
 	spring.shape = cam_shape
 	spring.add_excluded_object(get_rid())
 	spring.margin = 0.12
-	spring.position.x = 0.55
+	spring.position.x = CAM_SHOULDER
 	pivot.add_child(spring)
 	camera = Camera3D.new()
 	camera.fov = 70.0
@@ -569,6 +586,126 @@ func recover_from_fall() -> void:
 	main.hud.popup("You claw back out of the dark")
 
 
+## ROUND 5 COMBAT CAMERA: the FOV (dash and sprint kicks, the punch-in), the arm (street, fight,
+## boss, interior, execution), the over-the-shoulder offset against walls, and the clearance pass.
+var _fov_base := 70.0
+var _fight_arm := COMBAT_ARM
+var _self_fade_nodes: Array = []
+
+
+func _camera_tick(delta: float, real_dt: float) -> void:
+	var rm: bool = Settings.reduce_motion
+	var motion := 0.35 if rm else 1.0 # settings: reduce motion softens every camera kick
+	var target_fov: float = Settings.fov # SETTINGS HOOK: field of view (the dash / sprint kicks ride on it)
+	if dash_t > 0.0:
+		target_fov += 20.0 * motion
+	elif sprinting:
+		target_fov += 8.0 * motion
+	if finisher_t > 0.0:
+		target_fov = 55.0 # the execution: the camera arm pulls in tight, then eases back out
+	_fov_base = lerpf(_fov_base, target_fov, minf((8.0 if finisher_t > 0.0 else 10.0) * delta, 1.0))
+	_punch_in = move_toward(_punch_in, 0.0, real_dt * 3.2)
+	var pk := _punch_in * _punch_in * motion # sharp in, eased out
+	camera.fov = _fov_base - 7.0 * pk
+	# the fight: an enemy close, a lock-on; the camera stays in COMBAT_CALM s after the last one
+	var locked: bool = lock_target != null and _lock_valid(lock_target)
+	var foe = lock_target if locked else _combat_foe()
+	if foe != null and not peaceful:
+		_combat_hold = COMBAT_CALM
+		_fight_arm = COMBAT_ARM
+		if foe.has_method("parry_open"): # a boss: ease back out to frame him
+			var br = foe.get("body_radius")
+			_fight_arm = 4.4 + (clampf(float(br) * 0.9, 0.0, 1.6) if br != null else 0.0)
+	else:
+		_combat_hold = maxf(_combat_hold - real_dt, 0.0)
+	var fighting := _combat_hold > 0.0
+	combat_k = move_toward(combat_k, 1.0 if fighting else 0.0, real_dt * (1.5 if fighting else 0.8))
+	var ek := combat_k * combat_k * (3.0 - 2.0 * combat_k)
+	pivot.rotation.x = cam_pitch + COMBAT_PITCH * ek
+	var arm := lerpf(cam_arm, _fight_arm, ek)
+	if arm_cap > 0.0 or cam_arm < COMBAT_ARM + 0.3: # an interior keeps its own short arm (a touch shorter in a fight)
+		arm = minf(arm, cam_arm * (1.0 - 0.06 * ek))
+	if arm_cap > 0.0:
+		arm = minf(arm, arm_cap) # MANOR HOOK
+	if finisher_t > 0.0:
+		arm = minf(arm, 2.7)
+	_arm_cur = lerpf(_arm_cur, arm, minf((7.0 if finisher_t > 0.0 else 3.0) * delta, 1.0))
+	_shoulder_clear()
+	spring.spring_length = _arm_cur
+	_camera_obstruction() # may shorten spring_length (bodies, crowded lens, walls)
+	_arm_cur = minf(_arm_cur, spring.spring_length) # ease back out from wherever a wall held it
+	var final_len := maxf(spring.spring_length - 0.55 * pk, minf(spring.spring_length, CAM_MIN_ARM))
+	spring.spring_length = final_len
+	# the spring places the lens on its next physics tick; place it now so a fast turn never shows a
+	# frame from inside the wall
+	camera.position = Vector3(0.0, 0.0, minf(final_len, spring.get_hit_length()) if spring.get_hit_length() > 0.05 else final_len)
+	_self_fade()
+
+
+## A heavy connect (a kick, a heavy or a finisher strike): a short punch-in of the arm and the FOV.
+## `k` 0..1; reduce motion scales it down (_camera_tick).
+func cam_punch_in(k: float) -> void:
+	_punch_in = clampf(maxf(_punch_in, k), 0.0, 1.0)
+	_combat_hold = COMBAT_CALM
+
+
+## The nearest enemy close enough to put the camera in its fight framing (null when calm).
+func _combat_foe():
+	if main == null or main.enemies_root == null:
+		return null
+	var best = null
+	var best_d := COMBAT_CAM_RANGE
+	for e in main.enemies_root.get_children():
+		if not (e is Node3D) or e.get("dead") == true or e.get("dormant") == true:
+			continue
+		var br = e.get("body_radius")
+		var d: float = e.global_position.distance_to(global_position) - (float(br) if br != null else 0.0)
+		if d < best_d:
+			best_d = d
+			best = e
+	return best
+
+
+## The over-the-shoulder offset shrinks when a wall is at his right (the arm would start inside it).
+var _shoulder_q: PhysicsShapeQueryParameters3D
+
+
+func _shoulder_clear() -> void:
+	if not is_inside_tree():
+		return
+	var space := get_world_3d().direct_space_state
+	if _shoulder_q == null:
+		_shoulder_q = PhysicsShapeQueryParameters3D.new()
+		var sh := SphereShape3D.new()
+		sh.radius = 0.24
+		_shoulder_q.shape = sh
+		_shoulder_q.collision_mask = 1 | 512
+		_shoulder_q.exclude = [get_rid()]
+	var right: Vector3 = pivot.global_transform.basis.x.normalized()
+	_shoulder_q.transform = Transform3D(Basis(), pivot.global_position)
+	_shoulder_q.motion = right * CAM_SHOULDER
+	var r := space.cast_motion(_shoulder_q)
+	var want: float = CAM_SHOULDER * (r[0] if r.size() > 0 else 1.0)
+	# in at once, back out gently
+	spring.position.x = want if want < spring.position.x else move_toward(spring.position.x, want, get_process_delta_time() * 1.5)
+
+
+## Sol fades out when the lens is pressed right behind his head (a tight corner indoors).
+func _self_fade() -> void:
+	var d: float = camera.global_position.distance_to(pivot.global_position)
+	var f := clampf((1.05 - d) / 0.5, 0.0, 1.0) * 0.8
+	if absf(f - cam_self_fade) < 0.04 and not (f == 0.0 and cam_self_fade > 0.0):
+		return
+	if cam_self_fade == 0.0 and f > 0.0:
+		_self_fade_nodes = visual.find_children("*", "GeometryInstance3D", true, false)
+	cam_self_fade = f
+	for n in _self_fade_nodes:
+		if is_instance_valid(n):
+			(n as GeometryInstance3D).transparency = f
+	if f == 0.0:
+		_self_fade_nodes.clear()
+
+
 ## QA2 #8: the lens never sits inside a body. A street enemy the camera is inside is hidden for
 ## those frames; a boss (too big to hide) pulls the camera arm in short of its body instead.
 var cam_hidden := {} # enemy -> true while its visual is hidden from the lens
@@ -598,6 +735,7 @@ func _camera_obstruction() -> void:
 				if d < 0.8 and cp.y > ep.y - 0.3 and cp.y < ep.y + 2.7:
 					_cam_hide(e, true)
 	want = minf(want, _cam_clear_length(o, dirv, want))
+	want = minf(want, _cam_safe_length(o, dirv, want))
 	if want < spring.spring_length:
 		spring.spring_length = want
 	# give back the ones the lens has left
@@ -659,6 +797,49 @@ func _cam_clear_length(o: Vector3, dirv: Vector3, length: float) -> float:
 			hi = mid
 		else:
 			lo = mid
+	return lo
+
+
+## ROUND 5: the hard guarantee under the comfort pass above. The lens point needs CAM_LENS of open air
+## and a clear line from Sol's head (the spring's sphere cast misses walls it starts inside, and thin
+## or one-sided interior walls); otherwise the arm shortens, down to CAM_MIN_ARM.
+var _lens_q: PhysicsShapeQueryParameters3D
+var _lens_ray: PhysicsRayQueryParameters3D
+
+
+func _lens_ok(pt: Vector3, space: PhysicsDirectSpaceState3D) -> bool:
+	_lens_q.transform = Transform3D(Basis(), pt)
+	if not space.intersect_shape(_lens_q, 1).is_empty():
+		return false
+	_lens_ray.from = pivot.global_position
+	_lens_ray.to = pt
+	return space.intersect_ray(_lens_ray).is_empty()
+
+
+func _cam_safe_length(o: Vector3, dirv: Vector3, length: float) -> float:
+	if not is_inside_tree():
+		return length
+	var space := get_world_3d().direct_space_state
+	if _lens_q == null:
+		_lens_q = PhysicsShapeQueryParameters3D.new()
+		var sh := SphereShape3D.new()
+		sh.radius = CAM_LENS
+		_lens_q.shape = sh
+		_lens_q.collision_mask = 1 | 512
+		_lens_q.exclude = [get_rid()]
+		_lens_ray = PhysicsRayQueryParameters3D.create(Vector3.ZERO, Vector3.ONE, 1 | 512, [get_rid()])
+	if _lens_ok(o + dirv * length, space):
+		return length
+	var lo := CAM_MIN_ARM
+	if not _lens_ok(o + dirv * lo, space):
+		lo = 0.0 # pressed into a corner: the lens sits at the (wall-clamped) shoulder
+	var hi := length
+	for i in 6:
+		var mid := (lo + hi) * 0.5
+		if _lens_ok(o + dirv * mid, space):
+			lo = mid
+		else:
+			hi = mid
 	return lo
 
 
@@ -1713,24 +1894,7 @@ func _process(delta: float) -> void:
 		punch = punch.lerp(Vector2.ZERO, minf(real_dt * 18.0, 1.0))
 		if punch.length() < 0.002:
 			punch = Vector2.ZERO
-	var target_fov: float = Settings.fov # SETTINGS HOOK: field of view (the dash / sprint kicks ride on it)
-	var kick := 0.35 if Settings.reduce_motion else 1.0
-	if dash_t > 0.0:
-		target_fov += 20.0 * kick
-	elif sprinting:
-		target_fov += 8.0 * kick
-	camera.fov = lerpf(camera.fov, target_fov, 10.0 * delta)
-	# the execution: the camera arm pulls in tight, then eases back out
-	if finisher_t > 0.0:
-		camera.fov = lerpf(camera.fov, 55.0, 8.0 * delta)
-	var arm := cam_arm
-	if lock_target != null and _lock_valid(lock_target):
-		var br = lock_target.get("body_radius")
-		arm = 5.3 + (clampf(float(br) * 0.9, 0.0, 1.6) if br != null else 0.0) # a boss: pull out to frame him
-	if arm_cap > 0.0:
-		arm = minf(arm, arm_cap) # MANOR HOOK
-	spring.spring_length = lerpf(spring.spring_length, 2.7 if finisher_t > 0.0 else arm, (7.0 if finisher_t > 0.0 else 3.0) * delta)
-	_camera_obstruction()
+	_camera_tick(delta, real_dt)
 	if dead:
 		return
 
