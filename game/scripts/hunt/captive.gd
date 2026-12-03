@@ -11,6 +11,7 @@ extends Node3D
 ##            idle), turns to Sol for a beat, then runs off down the street (the run clip) and fades.
 ## One skinned mesh (the shared civilian scene), a few rope primitives without shadows.
 
+const NpcLook = preload("res://scripts/world/npc_look.gd")
 const U = preload("res://scripts/util.gd")
 const SCENE := "res://assets/characters/civilian/civilian_anim.scn"
 const POST := Vector3(0, 0, -0.32) # the post behind him (micro_poi.gd places it)
@@ -33,6 +34,7 @@ func _ready() -> void:
 		return
 	model = _scene.instantiate()
 	add_child(model)
+	NpcLook.apply(model, NpcLook.look_for("captive")) # QA4 #8: not Amos's twin
 	for mi in model.find_children("*", "MeshInstance3D", true, false):
 		var g := mi as MeshInstance3D
 		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

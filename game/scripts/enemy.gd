@@ -2,6 +2,7 @@ class_name Enemy
 extends CharacterBody3D
 ## Vampires of the Velvet Court and the Hollow Pack (who change at night).
 
+const NpcLook = preload("res://scripts/world/npc_look.gd")
 const U = preload("res://scripts/util.gd")
 const Vfx = preload("res://scripts/vfx_kit.gd")
 const HFx = preload("res://scripts/hunt/hunt_fx.gd") # glints, blood spray, the soft landing cue
@@ -520,7 +521,9 @@ func _build_civilian() -> void:
 	body_mat = U.mat(body_color, 0.9)
 	skin_mat = U.mat(skin_color, 0.6)
 	eye_mat = U.glow(eye_color, 0.0)
-	if not _set_model("civilian"):
+	if _set_model("civilian"):
+		NpcLook.apply(model, NpcLook.random_look(randi())) # QA4 #8: no two passers-by alike
+	else:
 		_limbs(U.mat(Color(0.15, 0.18, 0.3), 0.9), body_mat, body_mat)
 		U.part(visual, U.sphere(0.175), U.mat(Color(0.08, 0.06, 0.05), 0.9), Vector3(0, 1.84, -0.02), Vector3.ZERO, Vector3(1, 0.7, 1))
 	max_hp = 50.0

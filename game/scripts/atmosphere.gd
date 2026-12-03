@@ -407,9 +407,9 @@ func update_lighting(d: float, night: float, full_moon: bool) -> void:
 			cam = main.player.camera
 		SolLight.place(fill, main.player, cam)
 		var back := SolLight.backlit(-sun.global_transform.basis.z, cam) if sun.is_inside_tree() else 0.0
-		rim.light_energy = 1.2 if crypt else lerpf(2.5, 0.5 + 0.6 * back, d)
+		rim.light_energy = 1.2 if crypt else lerpf(2.5, 0.5 + 1.0 * back, d)
 		rim.light_color = Color(1.0, 0.72, 0.45) if crypt else Color(0.62, 0.74, 1.0).lerp(Color(1.0, 0.9, 0.8), d)
-		var day_fill := lerpf(0.35, 1.15, back) # the sun keys him front-lit; backlit, the fill carries his front
+		var day_fill := lerpf(0.45, 1.9, back) # the sun keys him front-lit; backlit, the fill carries his front
 		fill.light_energy = (0.85 if crypt else lerpf(1.1, day_fill, d)) * (0.8 if lq == 0 else 1.0)
 		fill.light_color = Color(1.0, 0.86, 0.74) if crypt else Color(0.9, 0.85, 0.8)
 		fill.visible = lq > 0 or night > 0.3 or crypt or back > 0.3 # Very Low by day: the rim alone, unless backlit

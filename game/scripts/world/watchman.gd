@@ -10,6 +10,7 @@ extends Node3D
 ## Built from the civilian model (assets/characters/civilian/civilian_anim.scn), instanced as-is:
 ## the skinned mesh is never re-saved or vertex-compressed here.
 
+const NpcLook = preload("res://scripts/world/npc_look.gd")
 const ItemDB = preload("res://scripts/items/item_db.gd")
 const LORE := ["watch_1", "watch_2", "watch_3", "watch_4", "watch_5", "watch_6"]
 const REWARD_LINE := "watch_gift"
@@ -46,12 +47,9 @@ func _ready() -> void:
 			var h := body.get_aabb().size.y
 			if h > 0.1:
 				model.scale = Vector3.ONE * (1.8 / h)
-			# the uniform: a navy wash over the civilian's clothes (a translucent overlay, lit)
-			var tint := StandardMaterial3D.new()
-			tint.albedo_color = Color(NAVY.r, NAVY.g, NAVY.b, 0.78)
-			tint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			tint.roughness = 0.8
-			body.material_overlay = tint
+			# the uniform (QA4 #8): a navy jacket, dark trousers and his peaked cap, recoloured on the
+			# body itself (npc_look.gd) instead of a translucent wash, so he no longer shares Amos's face
+			NpcLook.apply(model, NpcLook.look_for("lionel"))
 			_gear(sk)
 		anim = model.get_node_or_null("AnimationPlayer") as AnimationPlayer
 		if anim != null and anim.has_animation("idle"):
@@ -89,9 +87,6 @@ func _ready() -> void:
 ## Cap, badge and flashlight on the head, chest and right hand bones.
 func _gear(sk: Skeleton3D) -> void:
 	var s := 1.0 / maxf(model.scale.x, 0.001)
-	var navy := StandardMaterial3D.new()
-	navy.albedo_color = NAVY
-	navy.roughness = 0.7
 	var gold := StandardMaterial3D.new()
 	gold.albedo_color = Color(0.85, 0.66, 0.25)
 	gold.metallic = 0.8
@@ -100,36 +95,8 @@ func _gear(sk: Skeleton3D) -> void:
 	black.albedo_color = Color(0.04, 0.04, 0.045)
 	black.roughness = 0.5
 	black.metallic = 0.4
-	var head := _attach(sk, "Head")
-	if head != null:
-		var crown := MeshInstance3D.new()
-		var cyl := CylinderMesh.new()
-		cyl.top_radius = 0.125
-		cyl.bottom_radius = 0.108
-		cyl.height = 0.085
-		cyl.radial_segments = 12
-		crown.mesh = cyl
-		crown.material_override = navy
-		crown.scale = Vector3.ONE * s
-		crown.position = Vector3(0, 0.165, -0.005) * s
-		head.add_child(crown)
-		var peak := MeshInstance3D.new()
-		var pm := BoxMesh.new()
-		pm.size = Vector3(0.19, 0.012, 0.085)
-		peak.mesh = pm
-		peak.material_override = black
-		peak.scale = crown.scale
-		peak.position = Vector3(0, 0.13, 0.1) * s
-		peak.rotation.x = 0.18
-		head.add_child(peak)
-		var cap_badge := MeshInstance3D.new()
-		var cb := BoxMesh.new()
-		cb.size = Vector3(0.035, 0.03, 0.01)
-		cap_badge.mesh = cb
-		cap_badge.material_override = gold
-		cap_badge.scale = crown.scale
-		cap_badge.position = Vector3(0, 0.175, 0.112) * s
-		head.add_child(cap_badge)
+	# the peaked cap is npc_look.gd's "watch" hat, placed in skeleton space (the old one, offset in
+	# the Head bone's own axes, sat behind his head as a dark lump: QA4 #8)
 	var chest := _attach(sk, "Spine")
 	if chest != null:
 		var badge := MeshInstance3D.new()
