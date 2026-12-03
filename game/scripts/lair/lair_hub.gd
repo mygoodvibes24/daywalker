@@ -25,6 +25,7 @@ const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
 const MainScript = preload("res://scripts/main.gd")
 const Meta = preload("res://scripts/hunt/hunt_meta.gd")
 const Cfg = preload("res://scripts/hunt/hunt_config.gd")
+const SaveSlots = preload("res://scripts/save_slots.gd")
 const GAME_SCENE := "res://scenes/main.tscn"
 const SPAWN := Vector3(1.7, 0.2, 0.7) # in the front bay, looking down the lab toward the fridges
 const SPAWN_YAW := PI # facing -Z
@@ -75,6 +76,7 @@ var _pad_a_was := false
 func _ready() -> void:
 	get_tree().paused = false
 	Engine.time_scale = 1.0
+	SaveSlots.restore() # the slot in play (main menu Continue / Load / New Game)
 	var m = MainScript.new() # the input map lives in main.gd: borrow its bindings
 	m._setup_input()
 	m.free()
@@ -144,6 +146,9 @@ func _ready() -> void:
 	if Meta.return_to_hub:
 		Meta.return_to_hub = false
 		hud.popup("HOME\nNia has the kettle on")
+		SaveSlots.autosave() # home from a Hunt: autosave
+	else:
+		SaveSlots.touch()
 	print("Daywalker: LAIR_READY")
 
 
@@ -168,6 +173,7 @@ func preview_blade(item: Dictionary) -> void:
 
 
 func _on_changed(what: String) -> void:
+	SaveSlots.autosave() # every purchase or change of kit in the lair autosaves
 	match what:
 		"blade":
 			player.set_weapon_visual(Meta.start_blade())

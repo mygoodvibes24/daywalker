@@ -9,7 +9,7 @@ const Wardrobe = preload("res://scripts/items/wardrobe_data.gd")
 const Cfg = preload("res://scripts/hunt/hunt_config.gd")
 const LOADOUT_SLOTS := 3
 
-static var path := "user://hunt_meta.json"
+static var path := "user://slots/test/hunt_meta.json" # save_slots.gd points it at the slot in play
 ## Set by the results screen (legacy: the lair scene is where a Hunt now returns to).
 static var return_to_hub := false
 
@@ -133,6 +133,7 @@ static func load_meta() -> void:
 
 static func save_meta() -> bool:
 	ensure()
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(path.get_base_dir())) # save slots: the slot folder may be new
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
 		return false

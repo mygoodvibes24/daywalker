@@ -357,6 +357,7 @@ func _toggle(i: int) -> void:
 
 func _buy_supply(id: String) -> void:
 	if Meta.buy_supply(id):
+		changed.emit("supplies") # the lair autosaves on every purchase (save_slots.gd)
 		rebuild()
 
 

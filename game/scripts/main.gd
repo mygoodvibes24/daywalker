@@ -570,6 +570,7 @@ func _setup_progression() -> void:
 	progression.main = self
 	progression.inventory = inventory
 	add_child(progression)
+	load("res://scripts/save_slots.gd").restore() # the slot in play (no-op for tests and flags)
 	progression.load_save()
 	progression.set_outfit(HuntMeta.outfit()) # WARDROBE: the clothes' stats (kept through the Hunt's reset)
 	player.apply_outfit(HuntMeta.outfit()) # ...and their look

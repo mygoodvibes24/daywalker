@@ -61,8 +61,11 @@ func run(t: SceneTree, c: Callable) -> bool:
 	var menu = load("res://scenes/main_menu.tscn").instantiate()
 	tree.root.add_child(menu)
 	for i in 3: await tree.process_frame
-	menu.buttons[0].pressed.emit()
+	menu.new_button.pressed.emit() # New Game: a fresh slot (the smoke test's sandbox), then the lair
 	var to_lair: bool = menu.target_scene == menu.LAIR_SCENE and menu.state == "loading"
+	load("res://scripts/save_slots.gd").deactivate()
+	Meta.path = "user://smoke_lair_meta.json" # (New Game pointed it at the sandbox slot)
+	Meta.reset_meta()
 	_kill_tweens() # stop the fade before it starts a (threaded) scene load
 	menu.queue_free()
 	await tree.process_frame
@@ -75,7 +78,7 @@ func run(t: SceneTree, c: Callable) -> bool:
 	menu2.queue_free()
 	HD.requested = false
 	await tree.process_frame
-	ok = _ok("main menu Start loads the playable lair (scenes/lair.tscn)", to_lair) and ok
+	ok = _ok("main menu New Game loads the playable lair (scenes/lair.tscn)", to_lair) and ok
 	ok = _ok("?autohunt / --autohunt still skips the lair straight into a Hunt", to_hunt and FileAccess.get_file_as_string("res://scripts/menu/main_menu.gd").contains("_flag_wanted(\"lair\")")) and ok
 	ok = _ok("a Hunt's results return to the lair, not the menu", HD.LAIR_SCENE == "res://scenes/lair.tscn" \
 		and FileAccess.get_file_as_string("res://scripts/hunt/hunt_director.gd").contains("change_scene_to_file(LAIR_SCENE)")) and ok
