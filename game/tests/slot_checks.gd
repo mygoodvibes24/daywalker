@@ -79,6 +79,9 @@ func run(t: SceneTree, c: Callable) -> bool:
 		migrated and all_files and s1.exists and int(s1.hunts) == 5 and int(s1.best_rank) == 6 and _marks("slot1") == 123
 		and not SaveSlots.has_save("slot2") and FileAccess.file_exists(SaveSlots.legacy_dir.path_join("save.json"))) and ok
 	ok = _ok("migration runs once (a second call changes nothing)", not SaveSlots.ensure_migrated()) and ok
+	var old_info := SaveSlots.read_info("slot1")
+	old_info["last_played"] = float(old_info.get("last_played", 0.0)) - 3600.0 # played an hour ago (not this same second)
+	SaveSlots._write_info("slot1", old_info)
 	SaveSlots.activate("slot1")
 	var p_ok: bool = Prog.save_path == SaveSlots.file_of("slot1", "save.json") and Meta.path == SaveSlots.file_of("slot1", "hunt_meta.json") \
 		and U.record_path == SaveSlots.file_of("slot1", "undercroft.json") and Story.seen_path == SaveSlots.file_of("slot1", "story.cfg")

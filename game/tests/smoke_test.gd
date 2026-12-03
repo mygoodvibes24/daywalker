@@ -12,6 +12,8 @@ func _initialize() -> void:
 	SS.root = "user://smoke_slots_all"
 	SS.legacy_dir = "user://smoke_legacy_none"
 	SS.deactivate()
+	for id in SS.SLOTS + [SS.AUTO, SS.TEST]: # a clean sandbox every run
+		SS._wipe(id)
 	if FileAccess.file_exists(SMOKE_SAVE):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SMOKE_SAVE))
 	# the free-roam sandbox is debug-only now (--freeroam / ?freeroam); these checks use it
