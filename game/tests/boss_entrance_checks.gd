@@ -44,6 +44,7 @@ func _spawn(script: String, id: String, name_: String, field := false) -> Node3D
 		b.boss_id = id
 		b.entrance_line = {"marcus": "boss_marcus_intro", "alpha": "boss_alpha_intro", "knight": "boss_knight_intro", "abomination": "boss_seraphine_intro"}.get(id, "")
 	b.boss_name = name_
+	b.in_entrance = not field # as the director does: the entrance starts the frame it spawns
 	b.position = p.global_position + fwd * 7.0 + Vector3(0, 0.3, 0)
 	main.enemies_root.add_child(b)
 	return b
@@ -101,6 +102,9 @@ func run(t: SceneTree, m, chk: Callable) -> bool:
 			e.cs.t = 1.0
 			await tree.process_frame
 			sera = e.seraphine != null and is_instance_valid(e.seraphine) and e.seraphine.visible
+		var stoop = e.stoop
+		var sera_node = e.seraphine
+		var drew := false
 		var flared := false
 		var frames := 0
 		while is_instance_valid(e) and not e.done and frames < 400:
@@ -108,22 +112,24 @@ func run(t: SceneTree, m, chk: Callable) -> bool:
 			await tree.process_frame
 			await tree.physics_frame
 			flared = flared or b.aura_on() or b._aura_suppressed()
+			drew = drew or (b.get("drawn") == true and is_instance_valid(e) and e.cs.t > 3.5)
 			frames += 1
 		await _frames(2)
 		var theme: String = audio.theme_for(row[0])
-		ok = _ok("%s: the %s entrance plays (letterboxed, HUD hidden %s, aura on %s), the music waits (%s)" % [row[0], row[3], hud_hidden, aura_in, music_wait], started and hud_hidden and aura_in and music_wait) and ok
+		ok = _ok("%s: the %s entrance plays (letterboxed, HUD hidden %s, no aura bubble through the shots %s), the music waits (%s)" % [row[0], row[3], hud_hidden, aura_in, music_wait], started and hud_hidden and aura_in and music_wait) and ok
 		await _frames(80) # the arrival flare runs out
 		ok = _ok("%s: the entrance ends (%d frames), the fight is on and its music starts (%s)" % [row[0], frames, audio.context], not b.in_entrance and b.fighting and audio.context == theme and main.hud.visible) and ok
 		ok = _ok("%s: the name card showed once (%d)" % [row[0], Card.count(row[2]) - cards0], Card.count(row[2]) - cards0 == 1) and ok
 		ok = _ok("%s: the aura flares on the arrival beat (%s), then is off in the fight" % [row[0], flared], flared and not b.aura_on()) and ok
 		if row[0] == "abomination":
-			ok = _ok("the Final Night: Seraphine watches from a roof, then is gone", sera and (e.seraphine == null or not is_instance_valid(e.seraphine) or not e.seraphine.visible)) and ok
+			ok = _ok("the Final Night: Seraphine watches from a roof, then is gone", sera and (sera_node == null or not is_instance_valid(sera_node) or not sera_node.visible)) and ok
 		if row[0] == "knight":
 			knight = b
 			ok = _ok("the Knight drew his blade in his entrance", b.drawn and b.blade != null and b.blade.get_parent() == b._hand_mount) and ok
 		if row[0] == "marcus":
-			ok = _ok("Marcus came down a stair that stays in the arena", e.stoop != null and is_instance_valid(e.stoop)) and ok
-			e.stoop.queue_free()
+			ok = _ok("Marcus came down a stair that stays in the arena", stoop != null and is_instance_valid(stoop)) and ok
+			if is_instance_valid(stoop):
+				stoop.queue_free()
 		# the aura flares on the enrage beat only
 		if row[0] != "marcus":
 			b.invuln_t = 0.0
@@ -148,6 +154,25 @@ func run(t: SceneTree, m, chk: Callable) -> bool:
 	await _frames(2)
 	ok = _ok("a field boss wakes into a short entrance (%.1f s), then fights" % flen, flen > 3.5 and flen < 6.5 and not fb.in_entrance and fb.fighting) and ok
 	fb.queue_free()
+	# Silas Crowe: he turns from his post into his entrance; the duel music starts as it ends
+	var r = load("res://scripts/map/undercroft_rival.gd").new()
+	r.main = main
+	var fw := Vector3(sin(p.facing), 0, cos(p.facing))
+	r.position = p.global_position + fw * 7.0 + Vector3(0, 0.2, 0)
+	r.facing = atan2(fw.x, fw.z)
+	main.enemies_root.add_child(r)
+	var rc0 := Card.count(r.boss_name)
+	BE.last = null
+	await _frames(6)
+	var re = BE.last
+	var r_started: bool = re != null and re.style == "rival" and r.in_entrance and audio.duel_context() != "rival_crowe"
+	if re != null:
+		await _fast_forward(re)
+	await _frames(3)
+	ok = _ok("Silas Crowe: his entrance plays (%s), then the duel and its music (%s), the card once, no name plate" % [r_started, audio.context],
+		r_started and not r.in_entrance and r.engaged and audio.duel_context() == "rival_crowe" and Card.count(r.boss_name) - rc0 == 1 and not r.label.visible) and ok
+	r.queue_free()
+	await _frames(2)
 	# skip: after 0.5 s Esc ends it at once, the boss in place, the card still shown once
 	var sb := _spawn("res://scripts/hunt/bosses/hollow_alpha.gd", "alpha", "THE HOLLOW ALPHA")
 	await _frames(2)
