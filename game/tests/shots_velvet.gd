@@ -18,7 +18,7 @@ const SHOTS := [
 	["09_dance_floor", Vector3(178.8, -4.2, -30.0), Vector3(1, 0, -0.1), -0.12],
 	["10_dance_floor_bar", Vector3(184.0, -4.2, -24.0), Vector3(0.3, 0, -1), -0.1],
 	["11_vip_stair", Vector3(190.0, -4.2, -24.5), Vector3(0.4, 0, 1), -0.25],
-	["12_blood_den", Vector3(194.0, -7.0, -11.0), Vector3(-1, 0, 0.5), -0.1],
+	["12_blood_den", Vector3(191.0, -7.0, -11.3), Vector3(-0.5, 0, 1), -0.1],
 ]
 
 

@@ -57,13 +57,15 @@ var fight := false # fighting has started in the club (the crowd fled)
 var den_entered := false
 var reveal_count := 0
 var _gen := {} # chunked synthesis state
+var _rain_hid := false
+var _rain_was := true
 
 
 func _init() -> void:
 	key = "club"
 	zone = ZONE
 	cam_arm = 3.3
-	ambient = Color(0.17, 0.12, 0.13)
+	ambient = Color(0.3, 0.22, 0.24)
 	set_meta("title", "SANGUINE'S BLOOD DEN")
 
 
@@ -141,7 +143,7 @@ static func build_street(c) -> void:
 	sign.outline_size = 0
 	sign.shaded = false
 	sign.visibility_range_end = 140.0
-	sign.transform = Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(x0 - 0.5, 5.6, DOOR.z))
+	sign.transform = Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(x0 - 0.5, 7.2, DOOR.z))
 	c.add_child(sign)
 	# colliders: the walls (the doorway open), the block above the lobby
 	c.box_collider(Vector3(x0 + 0.2, H * 0.5, (z0 + dz0) * 0.5), Vector3(0.4, H, dz0 - z0))
@@ -169,15 +171,15 @@ func build() -> void:
 	_den()
 	_people()
 	_music_player()
-	make_env(Color(0.09, 0.03, 0.05), 0.05, Color(0.35, 0.22, 0.25), 0.55, 1.5)
+	make_env(Color(0.1, 0.035, 0.06), 0.028, Color(0.42, 0.28, 0.3), 0.7, 1.5)
 
 
 func _materials() -> void:
 	surf("marble", "limestone", 2.5, Color(0.22, 0.18, 0.19), 0.12, 0.0, 0.4)
 	surf("stone", "limestone", 3.0, Color(0.5, 0.45, 0.43), 0.6)
 	surf("brick", "brick", 2.5, Color(0.45, 0.3, 0.28), 0.8)
-	surf("plaster", "stucco", 3.0, Color(0.32, 0.12, 0.13), 0.75)
-	surf("velvet", "", 1.0, Color(0.55, 0.03, 0.07), 0.9, 0.0)
+	surf("plaster", "stucco", 3.0, Color(0.55, 0.22, 0.22), 0.75)
+	surf("velvet", "", 1.0, Color(0.75, 0.06, 0.1), 0.9, 0.0)
 	surf("gold", "", 1.0, Color(0.85, 0.62, 0.25), 0.3, 0.9)
 	surf("dark", "", 1.0, Color(0.06, 0.05, 0.06), 0.5, 0.2)
 	surf("wood", "wood_planks", 1.5, Color(0.35, 0.18, 0.12), 0.35)
@@ -297,7 +299,7 @@ func _lobby() -> void:
 	for k in range(1, 6):
 		G("gold", "near").cyl(Vector3(o.position.x + k * 1.2, y, o.end.y + 0.05), 0.025, 0.025, 1.0, 6)
 	col_box(Vector3(o.get_center().x + 0.6, y + 0.55, o.end.y + 0.05), Vector3(o.size.x - 1.2, 1.1, 0.1))
-	_sign("SANGUINE", Vector3(x1 - 0.06, 2.6, -29.0), Vector3(-1, 0, 0), 0.006, Color(1.0, 0.3, 0.6), root_near)
+	_sign("SANGUINE", Vector3(x1 - 0.06, 3.1, -29.8), Vector3(-1, 0, 0), 0.006, Color(1.0, 0.3, 0.6), root_near)
 
 
 func _drape(a: Vector3, b: Vector3, h: float, n: Vector3, band := "deep") -> void:
@@ -893,6 +895,17 @@ func _process(delta: float) -> void:
 	var au := get_node_or_null("/root/Audio")
 	if au != null and "club" in au:
 		au.club = root_near.visible and (inside or LOT.grow(0.3).has_point(Vector2(pp.x, pp.z))) and not fight
+	# no rain falling in the lobby (it has a roof)
+	var rain: Node3D = main.atmo.rain if main.atmo != null else null
+	if rain != null and not inside:
+		var in_lobby := LOT.has_point(Vector2(pp.x, pp.z)) and pp.y > -1.6
+		if in_lobby and not _rain_hid:
+			_rain_was = rain.visible
+			rain.visible = false
+			_rain_hid = true
+		elif not in_lobby and _rain_hid:
+			rain.visible = _rain_was
+			_rain_hid = false
 	if fight or not inside:
 		return
 	# fighting starts: Sol swings on the floor, walks into the den, or something down here is roused

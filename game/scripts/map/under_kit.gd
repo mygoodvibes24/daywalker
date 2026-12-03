@@ -259,33 +259,89 @@ static func lib(name: String) -> Array:
 
 
 ## A lit surface: vertex colour (the baked light) times a library texture.
-func surf(name: String, tex: String, tile: float, tint := Color.WHITE, rough := 0.8, metal := 0.0, normal_k := 0.8) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.vertex_color_use_as_albedo = true
-	m.albedo_color = tint
-	m.roughness = rough
-	m.metallic = metal
-	if tex != "":
-		var t := lib(tex)
+func surf(name: String, tex: String, tile: float, tint := Color.WHITE, rough := 0.8, metal := 0.0, normal_k := 0.8) -> Material:
+	var t := lib(tex) if tex != "" else [null, null, null]
+	if tint.a < 0.999:
+		var m := StandardMaterial3D.new() # see-through (glass, puddles): plain, lit by the room
+		m.vertex_color_use_as_albedo = true
+		m.albedo_color = tint
+		m.roughness = rough
+		m.metallic = metal
 		if t[0] != null:
 			m.albedo_texture = t[0]
-		if t[1] != null and normal_k > 0.0:
-			m.normal_enabled = true
-			m.normal_texture = t[1]
-			m.normal_scale = normal_k
-	m.set_meta("tile", tile)
-	mats[name] = m
-	return m
+		m.set_meta("tile", tile)
+		mats[name] = m
+		return m
+	return baked(name, t[0], t[1] if normal_k > 0.0 else null, tile, tint, rough, metal, normal_k)
 
 
-## A lit surface on a procedural texture.
-func surf_tex(name: String, tex: Texture2D, tile: float, tint := Color.WHITE, rough := 0.6, metal := 0.0) -> StandardMaterial3D:
+## A lit surface on a procedural texture (standard: a plain StandardMaterial3D, e.g. for decals).
+func surf_tex(name: String, tex: Texture2D, tile: float, tint := Color.WHITE, rough := 0.6, metal := 0.0, standard := false) -> Material:
+	if not standard:
+		return baked(name, tex, null, tile, tint, rough, metal, 0.0)
 	var m := StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo = true
 	m.albedo_color = tint
 	m.albedo_texture = tex
 	m.roughness = rough
 	m.metallic = metal
+	m.emission_enabled = true
+	m.emission_texture = tex
+	m.emission = Color(0.35, 0.35, 0.35)
+	m.set_meta("tile", tile)
+	mats[name] = m
+	return m
+
+
+## The baked-light surface: the vertex colour (the baked pools times the tint) lights the albedo as
+## emission, so the room reads lit with only a handful of real lights; the real lights and the
+## ambient add on a dimmer direct albedo (specular highlights on the wet floors and the tile).
+const BAKE_SHADER := """
+shader_type spatial;
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform bool use_tex = false;
+uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform bool use_normal = false;
+uniform float normal_k = 0.8;
+uniform vec4 tint : source_color = vec4(1.0);
+uniform float rough = 0.8;
+uniform float metal = 0.0;
+uniform float bake_k = 0.9;
+uniform float direct_k = 0.45;
+void fragment() {
+	vec3 a = tint.rgb;
+	if (use_tex) {
+		a *= texture(albedo_tex, UV).rgb;
+	}
+	ALBEDO = a * direct_k;
+	EMISSION = a * COLOR.rgb * bake_k;
+	ROUGHNESS = rough;
+	METALLIC = metal;
+	if (use_normal) {
+		NORMAL_MAP = texture(normal_tex, UV).rgb;
+		NORMAL_MAP_DEPTH = normal_k;
+	}
+}
+"""
+static var _bake_shader: Shader
+
+
+func baked(name: String, tex: Texture2D, ntex: Texture2D, tile: float, tint: Color, rough: float, metal: float, normal_k: float) -> ShaderMaterial:
+	if _bake_shader == null:
+		_bake_shader = Shader.new()
+		_bake_shader.code = BAKE_SHADER
+	var m := ShaderMaterial.new()
+	m.shader = _bake_shader
+	m.set_shader_parameter("tint", tint)
+	m.set_shader_parameter("rough", rough)
+	m.set_shader_parameter("metal", metal)
+	if tex != null:
+		m.set_shader_parameter("albedo_tex", tex)
+		m.set_shader_parameter("use_tex", true)
+	if ntex != null:
+		m.set_shader_parameter("normal_tex", ntex)
+		m.set_shader_parameter("use_normal", true)
+		m.set_shader_parameter("normal_k", normal_k)
 	m.set_meta("tile", tile)
 	mats[name] = m
 	return m
@@ -415,7 +471,7 @@ func add_light(parent: Node3D, pos: Vector3, c: Color, energy: float, rng_: floa
 	l.omni_range = rng_
 	l.omni_attenuation = 1.3
 	l.shadow_enabled = false
-	l.light_specular = 0.7
+	l.light_specular = 0.3
 	parent.add_child(l)
 	lights.append([l, energy, kind])
 	return l
@@ -492,10 +548,12 @@ func _process(delta: float) -> void:
 	var p = main.player
 	var pp: Vector3 = p.global_position
 	var in_zone := zone.has_point(Vector2(pp.x, pp.z))
+	# the street switches off once Sol is down and the lens has followed him below the street
+	var cy: float = p.camera.global_position.y if p.camera != null else pp.y
 	var want := inside
-	if not inside and in_zone and pp.y < ENTER_Y:
+	if not inside and in_zone and pp.y < ENTER_Y and cy < -0.4:
 		want = true
-	elif inside and (not in_zone or pp.y > EXIT_Y):
+	elif inside and (not in_zone or pp.y > EXIT_Y or cy > 0.05):
 		want = false
 	if want != inside:
 		_set_inside(want)

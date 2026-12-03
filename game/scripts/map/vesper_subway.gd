@@ -46,7 +46,7 @@ func _init() -> void:
 	key = "vesper"
 	zone = ZONE
 	cam_arm = 3.0
-	ambient = Color(0.16, 0.17, 0.19)
+	ambient = Color(0.3, 0.32, 0.34)
 	set_meta("title", "THE VESPER LINE NEST")
 
 
@@ -241,11 +241,11 @@ func build() -> void:
 	_tunnel_mouths()
 	_nest()
 	_lights()
-	make_env(Color(0.04, 0.05, 0.05), 0.045, Color(0.32, 0.36, 0.38), 0.55, 1.45)
+	make_env(Color(0.05, 0.06, 0.065), 0.022, Color(0.4, 0.44, 0.46), 0.7, 1.5)
 
 
 func _materials() -> void:
-	surf_tex("tile", tile_tex(), 1.2, Color.WHITE, 0.25)
+	surf_tex("tile", tile_tex(), 1.2, Color.WHITE, 0.45)
 	surf_tex("floor", floor_tex(), 2.4, Color.WHITE, 0.35)
 	surf("concrete", "weathered_concrete", 3.0, Color(0.75, 0.74, 0.72), 0.85)
 	surf("ballast", "cracked_asphalt", 2.0, Color(0.42, 0.38, 0.34), 0.95)
@@ -253,12 +253,12 @@ func _materials() -> void:
 	surf("metal", "", 1.0, Color.WHITE, 0.45, 0.6)
 	surf("paint", "", 1.0, Color.WHITE, 0.6, 0.15)
 	surf("wood", "wood_planks", 1.5, Color(0.6, 0.5, 0.42), 0.7)
-	var gr := surf_tex("graffiti", graffiti_tex(), 1.0, Color.WHITE, 0.6)
+	var gr: StandardMaterial3D = surf_tex("graffiti", graffiti_tex(), 1.0, Color.WHITE, 0.6, 0.0, true)
 	gr.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 	gr.alpha_scissor_threshold = 0.5
-	var glass := surf("glass", "", 1.0, Color(0.25, 0.32, 0.32, 0.45), 0.05, 0.3)
+	var glass: StandardMaterial3D = surf("glass", "", 1.0, Color(0.25, 0.32, 0.32, 0.45), 0.05, 0.3)
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	var pud := surf("puddle", "", 1.0, Color(0.02, 0.025, 0.03, 0.85), 0.03, 0.2)
+	var pud: StandardMaterial3D = surf("puddle", "", 1.0, Color(0.02, 0.025, 0.03, 0.85), 0.03, 0.2)
 	pud.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	tube_mat = glow("tube", Color(0.82, 0.95, 1.0), 3.2)
 	flicker_mat = glow("tube_flicker", Color(0.82, 0.95, 1.0), 3.2)
@@ -281,7 +281,7 @@ var tubes: Array = [] # [p0, p1, flicker?]
 
 
 func _plan_bake() -> void:
-	var cool := Color(0.62, 0.7, 0.72)
+	var cool := Color(0.85, 0.95, 1.0)
 	# the stair: two tubes on the ceiling
 	tubes.append([Vector3(150, -0.75, -53.6), Vector3(150, -0.75, -51.8), false])
 	tubes.append([Vector3(150, -0.95, -56.3), Vector3(150, -0.95, -55.4), false])
