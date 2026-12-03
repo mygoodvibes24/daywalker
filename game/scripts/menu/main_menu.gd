@@ -244,6 +244,9 @@ func _refresh_menu() -> void:
 		var s := SaveSlots.summary(latest)
 		cont_note.text = "        %s  ·  %d Hunt%s  ·  %s" % [s.label, int(s.hunts), "" if int(s.hunts) == 1 else "s", SaveSlots.format_date(s.last_played)]
 	load_button.disabled = not SaveSlots.any_save()
+	# QA4 #18: a click on the greyed Load Game no longer takes the highlight (focus)
+	load_button.focus_mode = Control.FOCUS_NONE if load_button.disabled else Control.FOCUS_ALL
+	load_button.mouse_default_cursor_shape = Control.CURSOR_ARROW if load_button.disabled else Control.CURSOR_POINTING_HAND
 	var live: Array[Button] = []
 	for b in buttons:
 		if b.visible and not b.disabled:

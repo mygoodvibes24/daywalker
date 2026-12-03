@@ -2862,6 +2862,33 @@ func _hunt_checks() -> bool:
 	ok = await _micro_checks(m) and ok
 	ok = _keep_out_checks(m) and ok
 	ok = _npc_look_checks(m) and ok
+	# QA4 #7 / #16: every landmark flag implies a Hunt; no absolute get_node before the panel is in
+	# the tree; the lair's pause menu doesn't ask for the missing toggle_rain action
+	var MM = load("res://scripts/menu/main_menu.gd")
+	var flags_ok := true
+	for f in ["manor", "subway", "club", "office", "clocktower", "undercroft"]:
+		flags_ok = flags_ok and f in MM.HUNT_FLAGS
+	ok = _check("?manor, ?subway, ?club, ?office and ?clocktower start a Hunt without &autohunt", flags_ok) and ok
+	# QA4 #6: Sol's fill sits a fixed distance from him on the camera side (no bleach up close, no
+	# black when the arm is long) and rises when the camera looks into the sun
+	var SL = load("res://scripts/sol_light.gd")
+	var fill_ok := false
+	if m.atmo != null and m.atmo.fill != null and m.atmo.fill.is_inside_tree():
+		await process_frame
+		var fd: float = m.atmo.fill.global_position.distance_to(m.player.global_position + Vector3(0, SL.CHEST, 0))
+		fill_ok = fd > SL.FILL_DIST - 0.3 and fd < SL.FILL_DIST + 0.9 and m.atmo.fill.light_cull_mask == m.atmo.SOL_LIGHT_LAYER
+	var tc := Camera3D.new()
+	m.add_child(tc)
+	tc.look_at_from_position(Vector3(0, 2, 5), Vector3(0, 2, 0), Vector3.UP) # looking down -Z
+	var back_k: float = SL.backlit(Vector3(0, -0.5, 1), tc) # light travelling +Z: toward the camera
+	var front_k: float = SL.backlit(Vector3(0, -0.5, -1), tc)
+	tc.free()
+	ok = _check("Sol's fill: a fixed %.1f m from him on the camera side, Sol-only; backlit %.2f vs front-lit %.2f" % [SL.FILL_DIST, back_k, front_k],
+		fill_ok and back_k > 0.8 and front_k < 0.1) and ok
+	var op_src := FileAccess.get_file_as_string("res://scripts/menu/options_panel.gd")
+	var pm_src := FileAccess.get_file_as_string("res://scripts/ui/pause_menu.gd")
+	ok = _check("console clean-ups: options panel reads Touch via the root, pause menu guards toggle_rain",
+		not op_src.contains("get_node_or_null(\"/root/Touch\")") and pm_src.contains("InputMap.has_action(\"toggle_rain\")")) and ok
 	var dists := {}
 	for poi in h.pois:
 		dists[load("res://scripts/map/map_layout.gd").district_at(poi.global_position.x, poi.global_position.z)] = true
