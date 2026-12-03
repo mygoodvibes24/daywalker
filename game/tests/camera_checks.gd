@@ -49,7 +49,11 @@ func run(t: SceneTree, m, chk: Callable) -> bool:
 		ok = await _scabbards(p) and ok
 	main.time_of_day = 0.5 # day: no street spawns, no ambushes while the camera is sampled
 	if only == "" or only == "interiors":
-		ok = await _interiors(p) and ok
+		ok = await _interiors(p) and ok # over the shoulder (the default)
+		var St = tree.root.get_node("Settings")
+		St.camera_mode = 1
+		ok = await _interiors(p, " (classic camera)") and ok
+		St.camera_mode = 0
 	for e in main.enemies_root.get_children():
 		e.queue_free()
 	main.time_of_day = tod
@@ -90,6 +94,11 @@ func _combat_camera(p) -> bool:
 	stage.add_child(cs)
 	main.add_child(stage)
 	stage.global_position = spot - Vector3(0, 0.6, 0)
+	var St = tree.root.get_node("Settings")
+	var mode0: int = St.camera_mode
+	ok = _ok("the over-the-shoulder camera is the default (camera_mode %d, distance %.2f)" % [mode0, St.camera_distance], mode0 == 0) and ok
+	ok = await _ots(p, spot) and ok
+	St.camera_mode = 1 # the classic chase camera below
 	_place(p, spot)
 	await _frames(240) # calm: the street arm
 	var calm: float = p.spring.spring_length
@@ -110,7 +119,6 @@ func _combat_camera(p) -> bool:
 	var fov1: float = p.camera.fov
 	await _frames(60)
 	var back: float = arm0 - p.spring.spring_length
-	var St = tree.root.get_node_or_null("Settings")
 	var rm_was: bool = St.reduce_motion if St != null else false
 	if St != null:
 		St.reduce_motion = true
@@ -125,9 +133,50 @@ func _combat_camera(p) -> bool:
 	e.queue_free()
 	await _frames(400) # the calm hold, then the ease back out
 	var after: float = p.spring.spring_length
-	ok = _ok("combat camera: the arm pulls in for a fight and eases back out on calm (calm %.2f m, fight %.2f m, after %.2f m)" % [calm, fight, after],
+	ok = _ok("classic camera: the arm pulls in for a fight and eases back out on calm (calm %.2f m, fight %.2f m, after %.2f m)" % [calm, fight, after],
 		calm > 4.5 and fight >= 3.3 and fight <= 3.9 and k_fight > 0.9 and after > 4.5) and ok
+	St.camera_mode = mode0
+	await _frames(60)
 	stage.queue_free()
+	return ok
+
+
+## The over-the-shoulder rig: arm in range calm and in a fight, Sol in the left third with the
+## street right of him, the shoulder swap, the big-move pull-out.
+func _ots(p, spot: Vector3) -> bool:
+	var ok := true
+	_place(p, spot)
+	p.cam_pitch = -0.15
+	await _frames(240)
+	var calm: float = p.spring.spring_length
+	var vp: Vector2 = p.get_viewport().get_visible_rect().size
+	var chest: Vector3 = p.global_position + Vector3(0, 1.3, 0)
+	var sx: float = p.camera.unproject_position(chest).x / vp.x
+	var lens_up: float = p.camera.global_position.y - p.global_position.y
+	var e = _spawn(0, spot + Vector3(0, 0.3, 3.5))
+	await _frames(4)
+	e.speed = 0.0
+	e.attack_cd = 99.0
+	e.special_cd = 99.0
+	await _frames(150)
+	var fight: float = p.spring.spring_length
+	var ex: float = p.camera.unproject_position(e.global_position + Vector3(0, 1.2, 0)).x / vp.x
+	ok = _ok("over-the-shoulder: the arm is close (calm %.2f m, fight %.2f m), the lens at head height (%.2f m), Sol in the left third (x %.2f) and the enemy ahead right of him (x %.2f)" % [calm, fight, lens_up, sx, ex],
+		calm >= 1.8 and calm <= 2.6 and fight >= 1.6 and fight < calm and lens_up > 1.3 and lens_up < 2.3 and sx < 0.34 and ex > sx + 0.1) and ok
+	p.cam_pull_out(1.0, 0.3)
+	await _frames(40)
+	var pulled: float = p.spring.spring_length
+	await _frames(150)
+	var back: float = p.spring.spring_length
+	ok = _ok("over-the-shoulder: a big move pulls the camera out, then it returns (%.2f -> %.2f -> %.2f m)" % [fight, pulled, back], pulled > fight + 0.3 and absf(back - fight) < 0.1) and ok
+	p.shoulder_side = -1.0
+	await _frames(90)
+	var sx2: float = p.camera.unproject_position(p.global_position + Vector3(0, 1.3, 0)).x / vp.x
+	p.shoulder_side = 1.0
+	await _frames(90)
+	ok = _ok("the shoulder swap puts Sol on the right (x %.2f)" % sx2, sx2 > 0.66 and InputMap.has_action("shoulder_swap")) and ok
+	e.queue_free()
+	await _frames(5)
 	return ok
 
 
@@ -323,7 +372,7 @@ func sample_spots(p, spots: Array, label: String) -> Array:
 	return [bad, total, first]
 
 
-func _interiors(p) -> bool:
+func _interiors(p, tag := "") -> bool:
 	var ok := true
 	var sets := []
 	var office = main.city.get_meta("cemetery_office", null)
@@ -351,7 +400,7 @@ func _interiors(p) -> bool:
 	p.global_position = Vector3(30.0, 0.3, 0.0)
 	p.velocity = Vector3.ZERO
 	await _frames(20)
-	ok = _ok("the camera is never inside a wall at sampled spots in the office, the clock tower, the subway, the club (and its door) and the manor (bad/samples: %s)" % " ".join(summary), all_clear and sets.size() >= 5) and ok
+	ok = _ok("the camera is never inside a wall at sampled spots in the office, the clock tower, the subway, the club (and its door) and the manor%s (bad/samples: %s)" % [tag, " ".join(summary)], all_clear and sets.size() >= 5) and ok
 	if office != null and office.watchman != null:
 		ok = await _lionel(p, office) and ok
 	ok = await _club_lock(p) and ok

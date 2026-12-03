@@ -366,6 +366,7 @@ func art_pressed() -> bool:
 	art_cd_max = float(a.cd) * maxf(1.0 - _stat("art_cd"), 0.4)
 	art_cd_t = art_cd_max
 	art_count += 1
+	player.cam_pull_out(1.0, 0.9) # the Art reads at a step back
 	perform(String(a.move), null, String(a.fx))
 	_show_title(String(a.name).to_upper())
 	return true
@@ -420,6 +421,7 @@ func kick_pressed() -> bool:
 	_last_kick = name
 	kick_t = ArsenalMoves.KICK_LINK
 	kick_count += 1
+	player.cam_pull_out(0.55 if name == _kick_route("kick") else 1.0, 0.5) # the over-the-shoulder camera backs off so the kick reads
 	Audio.play("lunge_whoosh", -6.0, 0.12) # AUDIO HOOK: the leg cutting the air
 	return true
 
