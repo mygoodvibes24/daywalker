@@ -77,7 +77,8 @@ Target: **Steam desktop** (mouse and keyboard plus gamepad). Touch UI is not sco
 - **The cutscene close-ups** (`sheet_cutscene2.jpg`): warm bench light on Sol's face, the shades going on. Real cinematic lighting on a character for the first time.
 - **The lair and menu** stay the strongest set in the game.
 - **Silver Nova** is now a ring, not a white disc (`sheet_vfx_a.jpg`; frame luminance +0.00–0.02 over the base).
-- **Cars** are real 1970s models now, not boxes.
+- **Cars** are real 1970s models now, not boxes (the sedans and pickups on the plaza, `sheet_sol.jpg`, `web/autohunt_debug_2.png`).
+- **The plaza at night on Medium** (`sheet_sol.jpg`): the Undercroft arch with its angels and red uplight, cobbles, lit shopfronts and gas lamps. It now matches concept 01 in layout and mood.
 
 **Deductions**
 
@@ -89,7 +90,9 @@ Target: **Steam desktop** (mouse and keyboard plus gamepad). Touch UI is not sco
 | V4 | High | Sol's lighting at night: `player.gd`, `atmosphere.gd` | Sol is still a black cut-out on the night street (`medium_plaza.png`, `medium_crypt_stairfoot.png`) and in the wardrobe mirror (`sheet_qa_lair.jpg`). The QA3 rim helped in the crypt only. | A camera-relative key and rim on a character-only light layer (cull mask), warm from the nearest lamp, plus a small ambient floor on Sol's materials at night. | S | 0 |
 | V5 | Med | `scripts/sol_sheath.gd` (`back_great` mount) | **The greatsword and halberd scabbard is a flat black plank** taller than Sol's back (`sheet_gs_charged.jpg`, `sheet_gs3.jpg`), visible in every heavy-weapon frame. | A proper scabbard mesh (leather wrap, metal throat and chape, bevelled), or hang the heavy blades bare on a strap like the hammer. | S | 0 (optional: 1 generated mesh, about 2) |
 | V6 | Med | `vfx_kit.gd` sparks | Spark and debris particles render as **grey squares** in daylight frames (`sheet_gs3.jpg`, side 2–5). | Soft round or streak textures with additive blending; size by distance. | S | 0 |
-| V7 | Med | Camera in small interiors: `player.gd` `arm_cap` (only the manor sets it), `map/clock_tower.gd`, `map/cemetery_office.gd`, `lair/lair_hub.gd` | In the office and the tower hall the camera ends up **inside Sol's coat or a wall** (`medium_office_door.png`, `medium_tower_hall.png`, `medium_office_desk.png`); in the lair it clips into furniture (`w_lair/l13.png`, `l14.png`). | Set `arm_cap` (2.2–2.6 m) and a higher pitch inside every interior volume, as the manor does; fade Sol's coat when the camera is within 0.6 m. | S | 0 |
+| V7 | Med | Camera in small interiors: `player.gd` `arm_cap` (only the manor sets it), `map/clock_tower.gd`, `map/cemetery_office.gd`, `lair/lair_hub.gd` | In the office and the tower hall the camera ends up **inside Sol's coat or a wall** (`medium_office_door.png`, `medium_tower_hall.png`, `medium_office_desk.png`); in the lair it clips into furniture (`w_lair/l13.png`, `l14.png`), and the web `?lair` start frames a blurry pillar across the right third (`web/lair_0.png`). | Set `arm_cap` (2.2–2.6 m) and a higher pitch inside every interior volume, as the manor does; fade Sol's coat when the camera is within 0.6 m. | S | 0 |
+| V9 | Med | The Descent (first shot of every Hunt): HLOD / impostor buildings in `city.gd` | From the drop-in height the far city is **grey boxes with window grids** under a pink haze (`web/autohunt_debug_0.png`). It's the first image of every run. | Start the Descent lower and closer to the landing street, or fog the HLOD band out; give the impostors roof silhouettes (spires, water towers). | S | 0 |
+| V10 | Med | `player.gd` `spawn_afterimage` colours | The dash ghosts are near-black (`Color(0.08, 0.06, 0.12)`) on a near-black Sol, so the trail reads as a smudge, not afterimages (`qa_r4/crop_dash.png`, `sheet_dash_tab.jpg`). | A cold fresnel rim (blue-white or crimson) on the ghost material, alpha falling off along the trail. | S | 0 |
 | V8 | Low | Concept 03, 05 | The Velvet Mile street and the Docks were not touched this round. | As R3 V5. | M | 0 |
 
 ## 2. Characters and animation — 6.5 / 10
@@ -98,7 +101,7 @@ Target: **Steam desktop** (mouse and keyboard plus gamepad). Touch UI is not sco
 - **The two-handed overhead** (`sheet_gs_charged.jpg`): wind-up over the head, a small leap, the blade buried low with both hands on the grip and a deep lunge. This is the first move in the game that reads like the film.
 - **The two-handed grip IK** holds: the log prints a hand gap of 0.000–0.002 m through `gs3` and `gs_charged`, and the left hand lets go cleanly at the end.
 - **Kicks** (`sheet_kicks.jpg`): push kick, roundhouse, spin kick, flying kick and kick-into-slash from real mocap, with the sword kept in the right hand.
-- **Locomotion** (`sheet_sol.jpg`): a calm walk, a low crouch creep, a relaxed idle with a fidget and neck limits, the dash trail as Sol-shaped ghosts.
+- **Locomotion** (`sheet_sol.jpg`): a calm walk, a low crouch creep, a relaxed idle with a fidget and neck limits. The dash ghosts are Sol-shaped now, though too dark to read (V10).
 - **The cutscene** uses arm IK to tie his boots, tug his lapels and put on the shades. That's real staging.
 
 **Deductions**
@@ -122,7 +125,7 @@ Target: **Steam desktop** (mouse and keyboard plus gamepad). Touch UI is not sco
 |---|---|---|---|---|---|---|
 | G1 | High | Combat camera: `player.gd:120` (`cam_arm := 4.8`), `_lock_camera` | At the default arm and pitch Sol is about a sixth of the frame tall, so a roundhouse reads as a white ring and a silhouette (`sheet_vfx_a.jpg`, `sheet_arts.jpg`). Blade's fights are shot close. | A combat camera: 3.4–3.8 m arm and a lower pitch while a fight is on (an enemy within `COMBAT_RANGE`), easing out for bosses; a short camera punch-in on kick and finisher connects (the finisher already does this at 2.7 m). | S | 0 |
 | G2 | High | Boss move sets: `hunt/bosses/*.gd` | **Carried from R3 (G4).** No delayed swings, no riposte stance, no grab. The kick and guard break have nothing on the bosses to answer. | One delayed swing per boss, the Knight's riposte stance (punished by a kick), the Alpha's pounce, Marcus's feint blink. | M | 0 |
-| G3 | Med | Hit reactions on enemies | Enemies take a kick with the same flinch as a cut; the push kick doesn't knock anyone down. | A stagger-back and a knockdown reaction (Mixamo-style clips already on the enemy rigs? otherwise ragdoll-lite with a tween), triggered by `kick` and `knock` rows. | M | 0 |
+| G3 | Med | Hit reactions on enemies | The roundhouse does throw the dummy out of frame (`sheet_kicks.jpg`), but enemies have no stagger-back, knockdown or get-up clip, so a kick lands as a slide plus a white impact ring. | A stagger-back and a knockdown with get-up on the enemy rigs (2 library clips, see Credits; until then a tweened fall), triggered by `kick` and `knock` rows. Swap the flat white ring for a dust burst and a short camera punch. | M | 0 (16 for clips) |
 | G4 | Med | Real-pad tuning | Never felt at speed. | A one-hour real-GPU session with a pad and a checklist (cancel windows, kick buffer, lock-on swaps). | S | 0 |
 
 ## 4. Loop and level design — 7.5 / 10
