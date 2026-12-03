@@ -34,6 +34,7 @@ const UC = preload("res://scripts/map/undercroft.gd")
 const Terrain = preload("res://scripts/map/terrain.gd")
 const PoiScript = preload("res://scripts/map/manor_poi.gd")
 const WQ = preload("res://scripts/map/world_quality.gd")
+const LightBudget = preload("res://scripts/map/light_budget.gd") # PERF (lag round)
 const ItemDB = preload("res://scripts/items/item_db.gd")
 const HFx = preload("res://scripts/hunt/hunt_fx.gd")
 
@@ -1374,17 +1375,40 @@ func apply_quality() -> void:
 	var lq := int(_setting("light_quality", 2))
 	var web := WQ.is_web()
 	var cap := 1 if web and lq >= 1 else lq # web: tiers 0-1 at most (four lights)
+	_light_tier_cap = cap
 	for L in lights:
 		(L[0] as Light3D).visible = int(L[2]) <= cap
+	_pick_lights()
 	if lights.size() > 0:
 		var moon: Light3D = lights[-1][0]
 		moon.shadow_enabled = not web and int(_setting("shadow_quality", 2)) >= 2
 
 
+var _light_tier_cap := 2
+var _light_pick_t := 0.0
+
+## PERF (lag round): of the lights this tier allows, only LightBudget.cap() at once: the ones that
+## matter from where the lens is (map/light_budget.gd).
+func _pick_lights() -> void:
+	var m = _main()
+	var cam: Camera3D = m.player.camera if m != null and m.get("player") != null and m.player.camera != null else null
+	if cam == null or lights.is_empty():
+		return
+	var tc := _light_tier_cap
+	LightBudget.pick(lights.map(func(L): return [L[0], L[1], 1.0]), cam.global_position, -1, func(l): return _light_tier(l) <= tc)
+
+
+func _light_tier(l: Light3D) -> int:
+	for L in lights:
+		if L[0] == l:
+			return int(L[2])
+	return 9
+
+
 func light_count() -> int:
 	var n := 0
 	for L in lights:
-		if (L[0] as Light3D).visible:
+		if (L[0] as Light3D).visible and (L[0] as Light3D).light_cull_mask != 0: # PERF: LightBudget turns lights off by cull mask
 			n += 1
 	return n
 
@@ -1536,6 +1560,10 @@ func _process(delta: float) -> void:
 		p.arm_cap = 3.0 if inside else 0.0
 	if near:
 		_animate(delta)
+		_light_pick_t -= delta
+		if _light_pick_t <= 0.0:
+			_light_pick_t = 0.3
+			_pick_lights()
 	_audio_tick(delta, p)
 
 

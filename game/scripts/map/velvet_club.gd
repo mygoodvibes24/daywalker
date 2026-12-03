@@ -470,24 +470,49 @@ func _dj_and_lights() -> void:
 	for k in 2:
 		var hp := Vector3(181.5 + k * 8.0, CEIL - 0.25, -31.0 + (k * 2 - 1) * 2.0)
 		G("dark").box(hp + Vector3(0, 0.1, 0), Vector3(0.4, 0.2, 0.4), Color.WHITE, 0)
+		# PERF (lag round): the head (a pivot) carries the light and the beam cone, so the light can be
+		# switched off by the light budget while the beam keeps sweeping
+		var head := Node3D.new()
+		head.name = "SpotHead%d" % k
+		head.position = hp
+		root_deep.add_child(head)
 		var sp := SpotLight3D.new()
-		sp.position = hp
 		sp.light_color = Color(1.0, 0.1, 0.55) if k == 0 else Color(0.2, 0.45, 1.0)
 		sp.light_energy = 7.0
 		sp.spot_range = 9.0
 		sp.spot_angle = 16.0
 		sp.spot_attenuation = 0.8
 		sp.shadow_enabled = false
-		root_deep.add_child(sp)
+		head.add_child(sp)
 		var cone := MeshInstance3D.new()
 		cone.mesh = _cone_mesh(3.6, 1.05)
 		var cm := (mats["beam"] as StandardMaterial3D).duplicate() as StandardMaterial3D
 		cm.albedo_color = Color(sp.light_color.r, sp.light_color.g, sp.light_color.b, 0.22)
 		cone.material_override = cm
 		cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		sp.add_child(cone)
-		spots.append([sp, cone, k * 2.1])
+		head.add_child(cone)
+		spots.append([sp, cone, k * 2.1, head])
 		budget_meshes += 1
+
+
+## PERF (lag round): the light budget here: the two moving heads weigh most on the floor (their
+## beams and the colour they throw are the room), the strobe goes by itself (tick_room).
+func pick_lights() -> int:
+	var cam: Camera3D = main.player.camera if main != null and main.player != null else null
+	if cam == null:
+		return 0
+	var entries: Array = []
+	for L in lights:
+		if L[0] != strobe:
+			entries.append([L[0], L[1], 1.0])
+	if not fight:
+		for s in spots:
+			entries.append([s[0], 2.0, 1.2])
+	return LightBudget.pick(entries, cam.global_position, maxi(LightBudget.cap() - (1 if strobe.visible else 0), 1))
+
+
+func light_count() -> int:
+	return LightBudget.count_on(lights) + LightBudget.count_on(spots.map(func(s): return s[0]))
 
 
 ## A cone along -Z (a spot's forward), alpha fading from the lens to the floor.
@@ -885,10 +910,10 @@ func tick_room(delta: float, pp: Vector3) -> void:
 	# the moving heads sweep, the strobe fires in bursts on the beat (a slow soft pulse instead under
 	# reduce_flashing), all of it stops once the fight is on (the house lights: a dim red)
 	for s in spots:
-		var sp: SpotLight3D = s[0]
+		var head: Node3D = s[3]
 		var ph: float = s[2]
-		sp.rotation = Vector3(-PI * 0.5 + sin(_t * 0.7 + ph) * 0.55, sin(_t * 0.45 + ph * 1.7) * 0.8, 0.0)
-		sp.visible = not fight
+		head.rotation = Vector3(-PI * 0.5 + sin(_t * 0.7 + ph) * 0.55, sin(_t * 0.45 + ph * 1.7) * 0.8, 0.0)
+		head.visible = not fight
 	var beat := _t * BPM_ / 60.0
 	var e := 0.0
 	if not fight:
@@ -899,6 +924,9 @@ func tick_room(delta: float, pp: Vector3) -> void:
 			var burst := fmod(beat, 16.0) >= 12.0 # the last bar of four
 			e = (5.0 if fmod(beat * 4.0, 1.0) < 0.25 else 0.0) if burst else 0.0
 	strobe.light_energy = e
+	# PERF (lag round): the strobe is a real light only while it fires (an unlit light still costs a
+	# pass over everything in its 14 m), and only from Medium up; the strobe bar flashes regardless
+	strobe.visible = e > 0.02 and LightBudget.cap() >= 3
 	strobe_mat.albedo_color = Color(1, 1, 1) * (0.3 + e * 1.2)
 
 

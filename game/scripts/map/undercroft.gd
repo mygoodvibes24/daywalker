@@ -25,6 +25,7 @@ const Stair = preload("res://scripts/map/undercroft_stair.gd")
 const Rival = preload("res://scripts/map/undercroft_rival.gd")
 const PoiScript = preload("res://scripts/map/undercroft_poi.gd")
 const Terrain = preload("res://scripts/map/terrain.gd")
+const LightBudget = preload("res://scripts/map/light_budget.gd") # PERF (lag round)
 const PropsScript = preload("res://scripts/props.gd")
 
 const Y := -9.0 # the crypt's dry floor
@@ -58,6 +59,8 @@ var _hidden := {} # main's children we hid on the way in -> their old visibility
 var _flag_done := false
 var _died_inside := false
 var _t := 0.0
+var _light_pick_t := 0.0
+var _light_entries: Array = [] # [OmniLight3D, base energy, weight] for LightBudget.pick
 var bake: Array = [] # [pos, Color (rgb * strength), radius]
 var candle_xfs: Array = [] # Transform3D per candle
 var halo_xfs: Array = []
@@ -1217,6 +1220,16 @@ func _build_lights() -> void:
 		light_base.append(float(d[3]))
 
 
+## PERF (lag round): the real-light budget (map/light_budget.gd). The duel floor's key light and the
+## red lamp by the wall of names weigh most, so a small budget keeps the room's look.
+func _pick_lights(cam_pos: Vector3) -> int:
+	if _light_entries.is_empty():
+		const W := [1.0, 1.3, 2.0, 0.8, 1.6, 0.8, 0.9, 0.7]
+		for i in lights.size():
+			_light_entries.append([lights[i], float(light_base[i]), W[i] if i < W.size() else 1.0])
+	return LightBudget.pick(_light_entries, cam_pos)
+
+
 func _build_env() -> void:
 	env = Environment.new()
 	env.background_mode = Environment.BG_COLOR
@@ -1276,6 +1289,12 @@ func _process(delta: float) -> void:
 	var below := pp.y < -3.0 and ZONE.has_point(Vector2(pp.x, pp.z))
 	Terrain.under_rect = ZONE if below else Rect2()
 	Terrain.under_y = floor_at(pp.z)
+	# PERF (lag round): only the few real lights that matter from where the lens is (LightBudget)
+	if tunnel_root.visible or hall_root.visible:
+		_light_pick_t -= delta
+		if _light_pick_t <= 0.0:
+			_light_pick_t = 0.3
+			_pick_lights(cp)
 	if inside:
 		for i in lights.size():
 			var f := 0.88 + 0.08 * sin(_t * (7.0 + i) + i * 2.1) + 0.04 * sin(_t * 17.0 + i)
@@ -1310,8 +1329,7 @@ func _set_inside(on: bool) -> void:
 		# weak phones (Settings quality Low): three lights instead of seven, no glow pass; the
 		# baked candle light carries the room
 		var low: bool = Settings.quality <= 0
-		for i in lights.size():
-			lights[i].visible = not low or i in [1, 2, 4]
+		_pick_lights(p.camera.global_position) # PERF (lag round): the tier's light budget, at once
 		env.glow_enabled = not low
 		var tw := create_tween()
 		tw.tween_property(env, "tonemap_exposure", 1.6 * Settings.brightness, 0.8)

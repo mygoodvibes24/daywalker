@@ -28,6 +28,11 @@ static func run(main_) -> Node:
 	var t0 := Time.get_ticks_msec()
 	var n := warm_resources(main_)
 	last_report = {"resources": n, "resource_ms": Time.get_ticks_msec() - t0}
+	# PERF (lag round): the open city's real-light budget (scripts/light_governor.gd)
+	if main_ is Node and main_.get_node_or_null("LightGovernor") == null:
+		var g = load("res://scripts/light_governor.gd").new()
+		g.main = main_
+		main_.add_child(g)
 	if DisplayServer.get_name() == "headless":
 		return null
 	var w = load("res://scripts/prewarm.gd").new()

@@ -429,7 +429,8 @@ func _close_segment() -> void:
 
 ## What the renderer draws from this camera: real omni / spot lights that show, the object x light
 ## pairs inside the view (on GL Compatibility each pair is one more additive pass over the object,
-## up to rendering/limits/opengl/max_lights_per_object), visible geometry and skinned meshes.
+## up to rendering/limits/opengl/max_lights_per_object; a light at energy 0 still costs its passes,
+## one with cull mask 0 doesn't), visible geometry and skinned meshes.
 static func scene_counts(vp: Viewport) -> Dictionary:
 	var cam := vp.get_camera_3d()
 	var out := {"lights": 0, "light_passes": 0, "geo": 0, "skinned": 0, "shadow_lights": 0}
@@ -456,7 +457,7 @@ static func scene_counts(vp: Viewport) -> Dictionary:
 	var per_obj := {}
 	var maxl := int(ProjectSettings.get_setting("rendering/limits/opengl/max_lights_per_object", 8))
 	for l in vp.get_tree().root.find_children("*", "Light3D", true, false):
-		if l is DirectionalLight3D or not (l as Light3D).is_visible_in_tree() or (l as Light3D).light_energy <= 0.0:
+		if l is DirectionalLight3D or not (l as Light3D).is_visible_in_tree() or (l as Light3D).light_cull_mask == 0:
 			continue
 		var lp: Vector3 = l.global_position
 		var rr: float = l.omni_range if l is OmniLight3D else l.spot_range
@@ -464,6 +465,9 @@ static func scene_counts(vp: Viewport) -> Dictionary:
 			continue
 		var lb := AABB(lp - Vector3.ONE * rr, Vector3.ONE * rr * 2.0)
 		if not _aabb_in(planes, lb):
+			continue
+		if l.light_cull_mask & 1 == 0:
+			out.body_lights = int(out.get("body_lights", 0)) + 1 # lights one layer only (Sol's rim and fill)
 			continue
 		out.lights += 1
 		if l.shadow_enabled:

@@ -214,6 +214,7 @@ var _lights: Array[OmniLight3D] = []
 var _light_t: Array = []
 var _light_e: Array = []
 var _light_next := 0
+var _web_lights := OS.has_feature("web") or preload("res://scripts/atmosphere.gd").detect_tier() == "web" # PERF (lag round)
 var _screen: CanvasLayer
 var _screen_rect: ColorRect
 var _screen_mat: ShaderMaterial
@@ -668,6 +669,10 @@ func _burst(preset: String, pos: Vector3, dir: Vector3, c: Color, spread := -1.0
 func _light(pos: Vector3, c: Color, energy: float, rng := 5.0, life := 0.14) -> void:
 	if int(SettingsScript.quality) <= 0 or _lights.is_empty():
 		return # Low: no light pops
+	# PERF (lag round): on GL Compatibility each live light is one more pass over everything in its
+	# range; on the web one pop at a time (a new hit takes the live one over instead of adding one)
+	if _web_lights and _lights[(_light_next + _lights.size() - 1) % _lights.size()].visible:
+		_light_next = (_light_next + _lights.size() - 1) % _lights.size()
 	var i := _light_next
 	_light_next = (_light_next + 1) % _lights.size()
 	var l := _lights[i]
