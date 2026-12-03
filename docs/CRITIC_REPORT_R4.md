@@ -6,9 +6,10 @@ No game code was changed.
 **Evidence** is under `/tmp/claude-0/-home-user-daywalker/dd1b8b5c-f35a-5096-ac5f-5ff9b687f52e/scratchpad/critic_r4/`:
 - `nat/moves/`: two-handed swings and kicks, side and three-quarter views (`tests/shots_moves.gd`).
 - `nat/vfx/`: the VFX kit through Sol's own game camera at night (`tests/shots_vfx.gd`): kick, hit, Arts, trail, Frenzy.
-- `nat/cap/`: bosses in their arenas (gameplay camera and a portrait), Sol's walk, run, crouch and dash trail (a temporary capture script, deleted).
+- `nat/cap/`: Marcus in his arena through the gameplay camera, and Sol's walk, run, crouch and dash on the plaza at night (a temporary capture script, deleted). The other bosses' looks are from R3 and QA4 (`qa_r4/sheet_fight.jpg`); their code is unchanged since R3 apart from the VFX hooks.
 - `web/`: the deployed build in Playwright Chromium (SwiftShader), desktop 1280×720.
-- Contact sheets: `sheet_gs3.jpg`, `sheet_gs_charged.jpg`, `sheet_kicks.jpg`, `sheet_vfx_a.jpg`, `sheet_arts.jpg`, `sheet_trail.jpg`, `sheet_bosses.jpg`, `sheet_sol.jpg`, `sheet_int2.jpg`, `sheet_qa_lair.jpg`.
+- Contact sheets: `sheet_gs3.jpg`, `sheet_gs_charged.jpg`, `sheet_kicks.jpg`, `sheet_vfx_a.jpg`, `sheet_arts.jpg`, `sheet_trail.jpg`, `sheet_bosses.jpg`, `sheet_sol.jpg`, `sheet_web.jpg`, `sheet_int2.jpg`, `sheet_qa_lair.jpg`.
+- **Forward+:** not captured this round. Lavapipe renders at well under 1 fps and the machine was shared, so the time went to the movement and interior evidence. The Forward+ look is unscored beyond the code (`settings.gd:648`).
 
 I also used the **QA round 4 agent's** evidence, captured in parallel on the same commit (`scratchpad/qa_r4/`): the interiors at every tier (`nat_views/`, `sheet_nat_interiors.jpg`), the lair hub (`w_lair/`), the cutscene (`sheet_cutscene*.jpg`), the menu, the office, and a boss fight (`sheet_fight.jpg`). `docs/qa/QA_ROUND_4.md` had not landed on origin when this report was written; its findings should be merged into the round 5 plan when it does.
 
@@ -86,7 +87,7 @@ Target: **Steam desktop** (mouse and keyboard plus gamepad). Touch UI is not sco
 |---|---|---|---|---|---|---|
 | V1 | High | Steam renderer: `export_presets.cfg`, `project.godot`, `scripts/settings.gd`, `scripts/atmosphere.gd` | **Carried from R3.** `export_presets.cfg` has only the Web preset. The desktop Forward+ path toggles SSAO / SSR / volumetric fog per tier (`settings.gd:648`), but nobody has tuned it, captured it or shipped it. | Windows and Linux presets on Forward+. A tuned High/Ultra look: volumetric fog density 0.02–0.04 with per-light `light_volumetric_fog_energy` on the gas lamps, the rose window and the club spots; SSR on puddles; glow capped. Capture the plaza, manor hall and club through lavapipe as the reference. | M | 0 |
 | V2 | High | `scripts/wet_materials.gd`, `city.gd` stone and sidewalk materials | **Fourth report running.** The roads are calmer, but the **sidewalks and the cathedral facade still sparkle white per pixel** on Medium (`qa_r4/nat_views/medium_plaza.png`). The 0.3 roughness floor is in the wet shader; the sidewalks and stone use another material path. | Apply the same footprint-based detail fade and roughness floor to the sidewalk, cobble and facade materials; drop their normal strength to ≤0.3; on Forward+ let SSR carry the wet look. Add a CI luminance-variance check on a fixed plaza frame. | S | 0 |
-| V3 | High | `hunt/hunt_fx.gd`, `hunt/curfew_ring.gd`, boss arena floor | **Carried from R3.** The boss arena is a flat magenta disc under a red sky (`qa_r4/sheet_fight.jpg`, `sheet_bosses.jpg`). | Cold moonlight on the floor and the characters; tint only the sky and the Curfew wall; halve the wall's emissive during the boss state; replace the solid disc with a thin ring decal at the edge. | S | 0 |
+| V3 | High | `hunt/hunt_fx.gd`, `hunt/curfew_ring.gd`, boss arena | **Better on some arenas, still heavy.** On the Drowned Lawn the floor now stays cold and readable, but the Curfew wall and the sky fill the top half with saturated red, and a glowing ring disc sits under the boss at the intro (`sheet_bosses.jpg`). In the street arena the floor is still a flat magenta disc (`qa_r4/sheet_fight.jpg`). | Tint only the sky and the wall; halve the wall's emissive during the boss state; replace the solid floor disc with a thin edge decal everywhere. | S | 0 |
 | V4 | High | Sol's lighting at night: `player.gd`, `atmosphere.gd` | Sol is still a black cut-out on the night street (`medium_plaza.png`, `medium_crypt_stairfoot.png`) and in the wardrobe mirror (`sheet_qa_lair.jpg`). The QA3 rim helped in the crypt only. | A camera-relative key and rim on a character-only light layer (cull mask), warm from the nearest lamp, plus a small ambient floor on Sol's materials at night. | S | 0 |
 | V5 | Med | `scripts/sol_sheath.gd` (`back_great` mount) | **The greatsword and halberd scabbard is a flat black plank** taller than Sol's back (`sheet_gs_charged.jpg`, `sheet_gs3.jpg`), visible in every heavy-weapon frame. | A proper scabbard mesh (leather wrap, metal throat and chape, bevelled), or hang the heavy blades bare on a strap like the hammer. | S | 0 (optional: 1 generated mesh, about 2) |
 | V6 | Med | `vfx_kit.gd` sparks | Spark and debris particles render as **grey squares** in daylight frames (`sheet_gs3.jpg`, side 2–5). | Soft round or streak textures with additive blending; size by distance. | S | 0 |
@@ -153,6 +154,7 @@ Target: **Steam desktop** (mouse and keyboard plus gamepad). Touch UI is not sco
 |---|---|---|---|---|---|---|
 | U1 | High | `hud.gd`, `ui/hunt_hud.gd` | **Carried from R3 (U3).** BLOOD, HUNGER, DAYWALKER (sunlight heals you), DASH 3/3, RANK, TITHE and three counters, plus a **two-row key strip on screen at all times** (`medium_plaza.png`, `sheet_hunt2.jpg`). Nightreign shows two bars and a few icons. | Bars without labels, dash pips under the blood bar, counters on the map only, the key strip off after the first Hunt (Settings toggle, on by default for a new save). | M | 0 |
 | U2 | High | `hud.gd` announce, `player.gd` Frenzy, `hunt_director` Sunrise | Big centred banners over combat: "FRENZY / The beast is loose" stays up through the whole Frenzy (`sheet_trail.jpg`), "SUNRISE / Vampires burn…" in three lines over the manor (`medium_manor_dining.png`). | One small top-centre line for 1.5 s; Frenzy shown by the edge veins and a timer ring on the blood bar. | S | 0 |
+| U5 | High | Boss intro: `boss_base.gd` title, `hunt_story.gd` phase line, the boss bar | **The boss's name is on screen three times at once** (top phase line, a two-line centre title over the fight, the bar label), for the whole of the first seconds of the fight (`sheet_bosses.jpg`). | The centre title only during a staged entrance (S1), then gone; the bar carries the name; the phase line shows the night only. | S | 0 |
 | U3 | Med | Glyphs | Prompts switch text ("[Y]", "LB") but there are no button icons; Steam Deck players expect glyphs. | An icon font or 2 small atlases (Xbox, PlayStation) through one `Glyphs.for_action()` helper. | M | 0 |
 | U4 | Med | `ui/map_screen.gd` | The map is a clean schematic (`sheet_hunt2.jpg`), now cheap to draw. | A parchment texture behind the baked layer, hand-drawn district edges. | S–M | 0 |
 
@@ -210,7 +212,7 @@ All groups are 0-credit unless marked. They own separate files so they can run i
 ### Group M — Desktop look and Steam (agent 3)
 **Files:** `project.godot`, `export_presets.cfg`, `scripts/settings.gd`, `scripts/atmosphere.gd`, `scripts/wet_materials.gd`, `scripts/city.gd` (material functions only), new `scripts/platform/steam.gd`, `player.gd` (character light layer only, coordinate with Group N).
 1. **V1 + W1 + K1:** Windows and Linux Forward+ presets, a tuned volumetric High/Ultra look, a Forward+ budget, GodotSteam behind a flag. *(Visuals +0.5, Web +0.5, Code +0.5.)*
-2. **V2:** sidewalk, cobble and facade sparkle, with a CI variance check. *(Visuals +0.25.)*
+2. **V2 + V9:** sidewalk, cobble, facade and pine-needle sparkle, with a CI variance check; a lower Descent that hides the HLOD boxes. *(Visuals +0.25.)*
 3. **V4:** Sol's character key and rim at night. *(Visuals +0.25, Characters +0.1.)*
 **Effort:** M. **Credits:** 0.
 
@@ -219,13 +221,13 @@ All groups are 0-credit unless marked. They own separate files so they can run i
 1. **G1:** the close combat camera and connect punch-ins. *(Combat +0.25, Characters +0.25.)*
 2. **V7:** `arm_cap` in every interior. *(Visuals +0.1, UI +0.1.)*
 3. **G3:** kick stagger-back and knockdown reactions. *(Combat +0.25.)*
-4. **V5, V6:** a real scabbard for the heavy blades; round spark sprites. *(Visuals +0.1.)*
+4. **V5, V6, V10:** a real scabbard for the heavy blades; round spark sprites; a readable rim on the dash ghosts. *(Visuals +0.1, Characters +0.1.)*
 5. **C4:** an aerial evade from the owned `jump` / `kick_fly` clips. *(Characters +0.1.)*
 **Effort:** M. **Credits:** 0.
 
 ### Group O — HUD diet (agent 5)
 **Files:** `scripts/hud.gd`, `scripts/ui/hunt_hud.gd`, `scripts/ui/map_screen.gd`, `scripts/ui/ui_style.gd`, a new `scripts/ui/glyphs.gd`.
-1. **U1 + U2:** label-free bars, dash pips, key strip off after the first Hunt, one small top line for banners. *(UI +0.5.)*
+1. **U1 + U2 + U5:** label-free bars, dash pips, key strip off after the first Hunt, one small top line for banners, the boss name once. *(UI +0.5.)*
 2. **U3:** glyph icons for Xbox and PlayStation. *(UI +0.25.)*
 3. **U4:** the parchment map. *(UI +0.1.)*
 **Effort:** M. **Credits:** 0.
