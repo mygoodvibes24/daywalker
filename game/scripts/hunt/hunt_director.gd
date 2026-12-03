@@ -620,7 +620,7 @@ func _phase_text() -> String:
 		"shrink2":
 			return "%s  —  Reach %s  %s" % [dname, arena.name, mmss(time_left())]
 		"boss":
-			return ("NIGHT %d" % (day + 1) if day < 2 else "THE FINAL NIGHT") + "  —  " + (boss.boss_name if boss != null and is_instance_valid(boss) else "")
+			return "NIGHT %d" % (day + 1) if day < 2 else "THE FINAL NIGHT" # the night only: the name card and the bar name the boss (critic R4 U5)
 		"victory":
 			return "DAWN IS COMING"
 		"final_dusk":
@@ -638,7 +638,9 @@ func _spawn_boss() -> void:
 	b.boss_name = def.name
 	b.boss_title = _night_heading() + "  ·  " + def.title
 	b.max_hp = def.hp * T.boss_hp * (Cfg.NIGHT2_HP_MULT if day == 1 else 1.0)
-	b.intro_t = 2.0
+	# round 5: a staged entrance (boss_entrance.gd) unless Options turn it off; then the short arrival
+	b.intro_t = 0.0
+	b.entrance_line = def.intro
 	b.arena_center = arena.pos
 	b.arena_radius = arena.radius
 	var p = main.player
@@ -650,13 +652,10 @@ func _spawn_boss() -> void:
 	b.died.connect(_on_boss_died)
 	boss = b
 	ring.set_radius(arena.radius)
-	Audio.set_boss(true, def.id, b) # AUDIO HOOK: the boss theme, once the fight is on (boss_base.fighting)
-	if def.intro != "":
-		Dialogue.play(def.intro)
+	Audio.set_boss(true, def.id, b) # AUDIO HOOK: the boss theme, once the fight is on (boss_base.fighting: after the entrance)
 	Audio.play_at(def.intro_sfx, b.position, 3.0) # AUDIO HOOK
-	main.hud.announce(def.name + "\n" + b.boss_title)
-	main.set_slowmo(0.4, 0.6)
 	main.rumble(0.5, 0.8, 0.6)
+	b.begin_entrance() # the entrance plays the line and shows the name card, once (no centre title: critic R4 U5)
 	# whatever stands outside the arena wall won't join in
 	var inside := func(e): return ring.outside_by(e.global_position) <= 0.0
 	for poi in pois:
@@ -674,8 +673,7 @@ func boss_phase_text(_b, text: String) -> void:
 
 func on_boss_woke(b) -> void:
 	if b != boss:
-		engaged_boss = b
-		main.hud.popup(b.boss_name)
+		engaged_boss = b # its entrance shows the name card (boss_entrance.gd)
 
 
 func summon(kind: int, pos: Vector3) -> void:

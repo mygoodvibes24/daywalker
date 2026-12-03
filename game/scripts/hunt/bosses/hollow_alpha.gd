@@ -28,6 +28,11 @@ func _build() -> void:
 	add_spikes(bone_mount(r, "Spine02"), 4, 0.28, Vector3(0, 0.9, -1.0), 1.0, fur, 0.06)
 
 
+## He howls from a rooftop over the arena, then leaps down into it (boss_entrance.gd).
+func entrance_style() -> String:
+	return "leap"
+
+
 func _physics_process(delta: float) -> void:
 	howl_cd -= delta
 	super(delta)
@@ -38,7 +43,11 @@ func _choose_attack(dist: float) -> Dictionary:
 	if howl_cd <= 0.0 and living < 2:
 		howl_cd = 16.0 if not enraged else 11.0
 		return {"type": "howl", "windup": 1.0, "summon": [1, 1], "recover": 0.6, "cd": 0.8}
-	if dist > 7.0 or randf() < 0.25:
+	var r := randf()
+	if dist < 5.0 and r < 0.2:
+		# the DELAYED rake: the overhead claw hangs at the top of its arc before it falls
+		return {"type": "swipe", "windup": 0.6, "delay": 0.6, "range": 3.8, "arc": 0.05, "dmg": 24.0, "recover": 0.7, "cd": 1.1}
+	if dist > 7.0 or r < 0.45:
 		return {"type": "slam", "windup": 0.75, "leap": 0.6, "radius": 4.6, "dmg": 30.0, "recover": 0.9, "cd": 1.4}
 	var swipe := {"type": "swipe", "windup": 0.55, "range": 3.6, "arc": 0.1, "dmg": 20.0, "recover": 0.55, "cd": 1.0}
 	if enraged:

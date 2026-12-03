@@ -33,10 +33,14 @@ func _build() -> void:
 		_add_cape(add_rig("vampire", 1.22, null, Color(1.0, 0.05, 0.05)))
 
 
-func _ready() -> void:
-	super()
-	if own_model:
-		aura.visible = false # no shield bubble round him
+## No shield bubble round him on his own model, not even at the entrance.
+func _aura_suppressed() -> bool:
+	return own_model
+
+
+## He walks down a stoop into the arena (boss_entrance.gd).
+func entrance_style() -> String:
+	return "stair"
 
 
 ## Marcus's own sounds: claw swipes instead of the blade, a coat-flutter whoosh on his dashes.
@@ -124,6 +128,9 @@ func _choose_attack(dist: float) -> Dictionary:
 		return bolts
 	if r < 0.8:
 		return dash
+	if r < 0.9:
+		# the FEINT: his claw cocks high and hangs there (delayed swing), then rakes
+		return {"type": "swipe", "windup": 0.5, "delay": 0.55, "range": 3.0, "arc": 0.2, "dmg": 18.0, "recover": 0.55, "cd": 0.9}
 	return {"type": "swipe", "windup": 0.45, "range": 2.8, "arc": 0.2, "dmg": 15.0, "recover": 0.4, "cd": 0.8,
 		"chain": [{"type": "swipe", "windup": 0.3, "range": 2.8, "arc": 0.2, "dmg": 15.0, "recover": 0.5}]}
 

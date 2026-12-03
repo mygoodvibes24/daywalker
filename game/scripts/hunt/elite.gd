@@ -1,6 +1,7 @@
 extends Node3D
 ## Turns a regular enemy (enemy.gd) into a named elite without touching its script:
-## stat multipliers, a bigger body, a fresnel aura and a name plate. Rides as a child
+## stat multipliers, a bigger body, a fresnel aura and a name plate. Round 5 (critic R4 C2): the
+## aura only flares as the elite first squares up to Sol and on its half-health beat, never all fight. Rides as a child
 ## of the enemy, so it goes when the enemy does. Re-applies after a wolf transform
 ## (which resets the enemy's stats and swaps its model).
 
@@ -13,6 +14,11 @@ var label: Label3D
 var aura: MeshInstance3D
 var _tf := false
 var _model: Node3D
+const AURA_S := 1.8 # seconds the aura flares on a beat
+const NOTICE_RANGE := 12.0
+var aura_t := 0.0
+var _noticed := false
+var _half := false
 
 
 static func apply(enemy: Node3D, elite_def: Dictionary, name_: String) -> Node3D:
@@ -30,6 +36,7 @@ func _ready() -> void:
 	_tf = e.transformed
 	var s: float = def.get("scale", 1.2)
 	aura = HFx.aura(self, def.get("aura", Color(1, 0.1, 0.2)), 1.3 * s, 2.3 * s, 0.9)
+	aura.visible = false
 	label = Label3D.new()
 	label.text = display_name.to_upper()
 	label.font_size = 32
@@ -74,4 +81,19 @@ func _process(_delta: float) -> void:
 		var v: Node3D = e.visual
 		v.scale = Vector3.ONE * s
 	var hp_frac := clampf(e.hp / maxf(e.max_hp, 1.0), 0.0, 1.0)
+	_aura_beats(_delta, hp_frac)
 	label.text = "%s\n%s" % [display_name.to_upper(), "=".repeat(int(ceil(hp_frac * 12.0))).rpad(12, "·")]
+
+
+## The aura's two beats: Sol first comes within NOTICE_RANGE, and the elite drops below half.
+func _aura_beats(delta: float, hp_frac: float) -> void:
+	aura_t = maxf(aura_t - delta, 0.0)
+	var m = e.get("main")
+	var p = m.player if m != null else null
+	if not _noticed and p != null and p.global_position.distance_to(e.global_position) < NOTICE_RANGE:
+		_noticed = true
+		aura_t = AURA_S
+	if not _half and hp_frac <= 0.5:
+		_half = true
+		aura_t = AURA_S
+	aura.visible = aura_t > 0.0

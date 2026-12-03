@@ -69,6 +69,15 @@ func _sfx(name: String, pos: Vector3, db := 0.0) -> void:
 	super(name, pos, db)
 
 
+## The Final Night: Seraphine watches from a roof, then it bursts through the Curfew wall.
+func entrance_style() -> String:
+	return "burst"
+
+
+func entrance_height() -> float:
+	return 4.3
+
+
 func _physics_process(delta: float) -> void:
 	howl_cd -= delta
 	super(delta)
@@ -81,6 +90,9 @@ func _choose_attack(dist: float) -> Dictionary:
 		if howl_cd <= 0.0 and living < 2:
 			howl_cd = 18.0
 			return {"type": "howl", "windup": 1.0, "summon": [1, 0], "recover": 0.6, "cd": 0.8}
+		if dist < 5.5 and r > 0.82:
+			# the DELAYED haymaker: the long arm draws back and hangs, then swings through
+			return {"type": "swipe", "windup": 0.7, "delay": 0.7, "range": 4.2, "arc": 0.05, "dmg": 30.0, "recover": 0.8, "cd": 1.2}
 		if dist > 7.0 or r < 0.3:
 			return {"type": "slam", "windup": 0.8, "leap": 0.65, "radius": 5.0, "dmg": 32.0, "recover": 0.9, "cd": 1.4}
 		return {"type": "swipe", "windup": 0.6, "range": 3.9, "arc": 0.05, "dmg": 24.0, "recover": 0.6, "cd": 1.1}

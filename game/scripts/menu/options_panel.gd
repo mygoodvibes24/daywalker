@@ -57,6 +57,7 @@ const ROWS := [
 		["aim_assist", "Aim assist (soft lock)", "toggle"],
 		["hints", "Control hints", "toggle"],
 		["hunt_cutscene", "Play the Begin the Hunt cutscene", "toggle"],
+		["boss_entrances", "Boss entrances", "choice", SettingsScript.BOSS_ENTRANCES],
 		["touch_size", "Touch controls size", "slider", 0.7, 1.4, 0.05, "%d%%", 100.0],
 		["touch_opacity", "Touch controls opacity", "slider", 0.2, 1.0, 0.05, "%d%%", 100.0],
 	],

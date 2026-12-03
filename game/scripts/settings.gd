@@ -39,6 +39,7 @@ const COAT := ["Static", "Low", "Full"]
 const LIGHTS := ["Few", "Some", "All"]
 const COLORBLIND := ["Off", "Deuteranopia", "Protanopia", "Tritanopia"]
 const SUB_SIZES := ["Small", "Medium", "Large", "Huge"]
+const BOSS_ENTRANCES := ["Always", "First time only", "Off"] # hunt/bosses/boss_entrance.gd
 
 # base look speeds (sensitivity 1.0 = the game's original tuning)
 const MOUSE_BASE := 0.0025 # radians per pixel
@@ -82,6 +83,7 @@ static var camera_shake := 1.0 # 0..1
 static var aim_assist := true # soft-lock onto the nearest enemy when striking
 static var hints := true
 static var hunt_cutscene := true # play the Begin the Hunt cutscene (lair/hunt_cutscene.gd); skippable either way
+static var boss_entrances := 1 # index into BOSS_ENTRANCES: staged boss entrances (hunt/bosses/boss_entrance.gd), default first time only
 static var touch_size := 1.0 # 0.7..1.4
 static var touch_opacity := 0.85 # 0.2..1
 ## On-screen touch controls are OFF by default everywhere (owner: a Steam game, mouse / keyboard /
@@ -120,7 +122,7 @@ const SPEC := {
 	"vfx_amount": ["graphics", "f", 0.2, 1.0], "light_quality": ["graphics", "i", 0, 2], "fps_cap": ["graphics", "i", 0, 2],
 	"mouse_sensitivity": ["controls", "f", 0.2, 3.0], "pad_sensitivity": ["controls", "f", 0.2, 3.0],
 	"touch_sensitivity": ["controls", "f", 0.2, 3.0], "invert_y": ["controls", "b"], "camera_shake": ["controls", "f", 0.0, 1.0],
-	"aim_assist": ["controls", "b"], "hints": ["controls", "b"], "hunt_cutscene": ["controls", "b"], "touch_size": ["controls", "f", 0.7, 1.4],
+	"aim_assist": ["controls", "b"], "hints": ["controls", "b"], "hunt_cutscene": ["controls", "b"], "boss_entrances": ["controls", "i", 0, 2], "touch_size": ["controls", "f", 0.7, 1.4],
 	"touch_opacity": ["controls", "f", 0.2, 1.0], "touch_controls": ["controls", "b"],
 	"subtitles": ["audio", "b"], "mute_unfocused": ["audio", "b"],
 	"subtitle_size": ["access", "i", 0, 3], "subtitle_bg": ["access", "b"], "colorblind": ["access", "i", 0, 3],

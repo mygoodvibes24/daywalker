@@ -10,12 +10,20 @@ extends CharacterBody3D
 ## Speaks enemy.gd's public API (kind, transformed, staggered, dead, max_hp, hp, take_hit,
 ## drain), so the player's blade, the Vows and loot treat it like any other enemy.
 ##
+## Round 5 (Group K): a staged entrance on the cutscene helper (boss_entrance.gd) before the fight,
+## the aura shell and the coloured light only during that entrance and the enrage beat (critic R4
+## C2), veins only once enraged, a delayed swing per boss (a long held wind-up that punishes a panic
+## roll; `delay` on a swipe), and a guard stance (`guard`) that blocks the blade and ripostes, broken
+## by a kick (the Knight).
+##
 ## Attacks are data: {type, windup, ...}. Every attack telegraphs (a wind-up clip timed so its
 ## strike frame lands on the hit, and a red ground marker), commits its aim, and can be dashed
 ## through (perfect dodge) or outrun.
 ##   swipe  {range, arc, dmg}            slam  {radius, dmg, leap (s), self?}
 ##   dash   {length, dmg, chain}          bolts {count, spread, dmg, ring?}
 ##   howl   {summon: [kind...]}           blink {then: attack}
+##   any melee swipe may carry delay (s): the wind-up freezes near its peak for that long
+##   guard  {dur, riposte: attack}        blocks blade hits, ripostes; a kick breaks it
 
 const U = preload("res://scripts/util.gd")
 const HFx = preload("res://scripts/hunt/hunt_fx.gd")
@@ -112,6 +120,20 @@ var intro_t := 0.0
 ## the arena / close to it after the intro, or a blow lands either way), never on a wake at range.
 const FIGHT_RANGE := 10.0
 var fighting := false
+# --- round 5: the staged entrance and the aura beats
+const BossEntrance = preload("res://scripts/hunt/bosses/boss_entrance.gd")
+const AURA_ENRAGE_S := 3.0 # the aura flares for this long on the enrage beat, then goes
+var in_entrance := false # boss_entrance.gd is staging this boss: no brain, no damage, no music yet
+var in_air := false # the entrance holds it in the air (a leap): no gravity
+var entrance_line := "" # the voiced line of the entrance (data/dialogue.json)
+var aura_t := 0.0 # > 0: the enrage beat's aura
+var vein_full := 0.0 # the veins it shows once enraged (none before: critic R4 C2)
+var light_rest := 0.35 # the coloured light's energy mid-fight (it washed the arena floor magenta)
+# tests
+var delayed_swings := 0 # delayed swings started
+var guards := 0 # guard stances taken
+var ripostes := 0 # ripostes out of the guard
+var guard_breaks := 0 # guards broken by a kick
 
 var visual: Node3D
 var rigs: Array = [] # [{model, skel, bone, wolf, torso, anim, strikes}]
@@ -172,6 +194,8 @@ func _ready() -> void:
 	overlay = ShaderMaterial.new()
 	overlay.shader = _overlay_shader
 	_build()
+	vein_full = vein_amount
+	vein_amount = 0.0 # veins only once enraged
 	overlay.set_shader_parameter("vein_color", vein_color)
 	overlay.set_shader_parameter("vein_amount", vein_amount)
 	overlay.set_shader_parameter("vein_scale", vein_scale)
@@ -191,21 +215,27 @@ func _ready() -> void:
 	light.shadow_enabled = false
 	light.position = Vector3(0, body_height * 0.6, 0)
 	add_child(light)
+	_aura_tick(0.0)
 	if main != null and main.player != null:
 		var to: Vector3 = main.player.global_position - global_position
 		facing = atan2(to.x, to.z)
 		visual.rotation.y = facing
 	if intro_t > 0.0:
-		visual.scale = Vector3.ONE * 0.2
-		var tw := create_tween()
-		tw.tween_property(visual, "scale", Vector3.ONE, 1.1).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
-		HFx.puff(main, global_position + Vector3(0, 1.2, 0), aura_color, 18, 0.28, 4.0)
-		HFx.shockwave(main, global_position, 9.0, aura_color, 0.7)
-		_play_all("boss/stance", 0.0, 0.7)
-		anim_lock_t = intro_t
-		_sfx("boss_slam", global_position, -4.0) # AUDIO HOOK: the entrance lands
+		_arrive_pop()
 	else:
 		_play_all("idle", 0.0)
+
+
+## The short arrival without a staged entrance (Options: Boss entrances Off, or already seen).
+func _arrive_pop() -> void:
+	visual.scale = Vector3.ONE * 0.2
+	var tw := create_tween()
+	tw.tween_property(visual, "scale", Vector3.ONE, 1.1).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	HFx.puff(main, global_position + Vector3(0, 1.2, 0), aura_color, 18, 0.28, 4.0)
+	HFx.shockwave(main, global_position, 9.0, aura_color, 0.7)
+	_play_all("boss/stance", 0.0, 0.7)
+	anim_lock_t = intro_t
+	_sfx("boss_slam", global_position, -4.0) # AUDIO HOOK: the entrance lands
 
 
 static func _model_scene(n: String) -> PackedScene:
@@ -324,6 +354,13 @@ func add_spikes(mount: Node3D, count: int, length: float, dir: Vector3, spread: 
 func _physics_process(delta: float) -> void:
 	if dead:
 		return
+	_aura_tick(delta)
+	if in_entrance:
+		# boss_entrance.gd moves the body and plays its clips; the brain waits
+		flash_t = 0.0
+		visual.rotation.y = lerp_angle(visual.rotation.y, facing, 10.0 * delta)
+		_sway(delta)
+		return
 	if not is_on_floor():
 		velocity.y -= GRAVITY * delta
 	else:
@@ -333,7 +370,7 @@ func _physics_process(delta: float) -> void:
 	_update_bolts(delta)
 	var p = main.player
 	var hv := Vector3.ZERO
-	if not fighting and not dormant and p != null and not p.dead and _sol_in_fight(p):
+	if not fighting and not dormant and not in_entrance and p != null and not p.dead and _sol_in_fight(p):
 		_engage_fight()
 	if intro_t > 0.0:
 		intro_t -= delta
@@ -376,6 +413,72 @@ func wake() -> void:
 	if director != null:
 		director.on_boss_woke(self)
 	# no music change on the wake itself: a guardian stirring at 15 m keeps the street music
+	if is_field_boss:
+		begin_entrance("field")
+
+
+# ---------------------------------------------------------------- the staged entrance
+## Which entrance this boss stages (boss_entrance.gd): stair, leap, draw, burst, field.
+func entrance_style() -> String:
+	return "field"
+
+
+## The boss's height for framing its shots (heads stay in frame).
+func entrance_height() -> float:
+	return body_height
+
+
+## The entrance's id for "first time only" (one per boss; field bosses by name).
+func entrance_id() -> String:
+	return boss_id if boss_id != "" else boss_name.to_lower().replace(" ", "_").replace(",", "")
+
+
+## Stage the entrance (or, with entrances off / already seen, just the card and the line). The
+## fight (and its music) starts in end_entrance().
+func begin_entrance(style := "") -> void:
+	if dead:
+		return
+	if style == "":
+		style = entrance_style()
+	in_entrance = true
+	velocity = Vector3.ZERO
+	var title := boss_title.get_slice("  ·  ", 1) if boss_title.contains("  ·  ") else boss_title
+	var e = BossEntrance.run(self, main, style, entrance_id(), entrance_line, boss_name, title)
+	if e == null:
+		in_entrance = false
+		if intro_t <= 0.0 and not is_field_boss:
+			intro_t = 1.2 # no cutscene: the short arrival (the aura flares while it lasts)
+			_arrive_pop()
+
+
+## The entrance is over (played out or skipped): the fight is on, and its music starts now.
+func end_entrance() -> void:
+	in_entrance = false
+	in_air = false
+	anim_lock_t = 0.0
+	loco = ""
+	cooldown = maxf(cooldown, 1.2) # a beat before the first swing
+	_engage_fight()
+
+
+## Aura and coloured light: only while it arrives (the entrance, the short intro) and on the
+## enrage beat. The rest of the fight it is a body in the street, not a pickup (critic R4 C2, V3).
+func _aura_tick(delta: float) -> void:
+	aura_t = maxf(aura_t - delta, 0.0)
+	var on := in_entrance or intro_t > 0.0 or aura_t > 0.0
+	if aura != null:
+		aura.visible = on and not _aura_suppressed()
+	if light != null and not dead:
+		light.light_energy = 1.6 if on else light_rest
+
+
+## A subclass that never shows its shell (Marcus on his own model).
+func _aura_suppressed() -> bool:
+	return false
+
+
+func aura_on() -> bool:
+	return aura != null and aura.visible
 
 
 ## Is Sol in the fight? Inside the arena (night bosses), or within FIGHT_RANGE of a field boss
@@ -391,7 +494,7 @@ func _sol_in_fight(p) -> bool:
 
 ## The fight is on: the boss music starts (Audio.set_boss / engage watch `fighting`).
 func _engage_fight() -> void:
-	if fighting or dead:
+	if fighting or dead or in_entrance:
 		return
 	fighting = true
 	var a := get_node_or_null("/root/Audio")
@@ -436,11 +539,20 @@ func _brain(delta: float, p) -> Vector3:
 			var tangent := Vector3(-to.z, 0.0, to.x) / maxf(dist, 0.01)
 			return tangent * speed * 0.25
 		"windup":
-			if not atk.get("lock", false) and dist > 0.01 and state_t > 0.18:
+			if not atk.get("lock", false) and dist > 0.01 and state_t > 0.18 and not _holding():
+				facing = atan2(to.x, to.z)
+			state_t -= delta
+			_hold_tick()
+			if state_t <= 0.0:
+				_execute(p)
+		"guard":
+			if dist > 0.01:
 				facing = atan2(to.x, to.z)
 			state_t -= delta
 			if state_t <= 0.0:
-				_execute(p)
+				_end_guard()
+				state = "recover"
+				state_t = 0.35
 		"act":
 			return _act(delta, p)
 		"recover":
@@ -462,6 +574,21 @@ func _start_attack(a: Dictionary, p) -> void:
 	var dir := to.normalized() if to.length() > 0.01 else Vector3(sin(facing), 0, cos(facing))
 	state = "windup"
 	state_t = float(a.get("windup", 0.6)) * windup_mult
+	var hold := float(a.get("delay", 0.0))
+	if a.type == "guard":
+		_start_guard(a)
+		return
+	if hold > 0.0:
+		# DELAYED SWING: the clip rises to its peak over 70% of the wind-up, freezes there for
+		# `delay` s (a trembling hold, the marker still on the ground), then comes down in the rest.
+		# A roll on the rise is wasted; the parry window is the last PARRY_OPEN s, after the hold.
+		var w := state_t
+		state_t = w + hold
+		atk["_hold_from"] = w * 0.7
+		atk["_hold_to"] = w * 0.7 + hold
+		atk["_total"] = state_t
+		atk["_held"] = false
+		delayed_swings += 1
 	match a.type:
 		"swipe":
 			HFx.circle_telegraph(main, global_position + dir * a.range * 0.45, a.range * 0.75, state_t, Color(1.0, 0.2, 0.05))
@@ -489,10 +616,106 @@ func _start_attack(a: Dictionary, p) -> void:
 			state = "vanish"
 			state_t = 0.45
 			return
-	_anim_windup(a.type, state_t + (float(a.get("leap", 0.0)) if a.type == "slam" else 0.0))
+	_anim_windup(a.type, (state_t - hold) + (float(a.get("leap", 0.0)) if a.type == "slam" else 0.0))
+	if hold > 0.0:
+		anim_lock_t += hold
+		var spd: Array = []
+		for r in rigs:
+			spd.append(r.anim.speed_scale if r.anim != null else 1.0)
+		atk["_spd"] = spd
+
+
+## In the held part of a delayed swing.
+func _holding() -> bool:
+	if not atk.has("_hold_from") or state != "windup":
+		return false
+	var el: float = float(atk._total) - state_t
+	return el >= float(atk._hold_from) and el < float(atk._hold_to)
+
+
+func _hold_tick() -> void:
+	if not atk.has("_hold_from"):
+		return
+	var h := _holding()
+	var spd: Array = atk.get("_spd", [])
+	for i in rigs.size():
+		var ap: AnimationPlayer = rigs[i].anim
+		if ap == null:
+			continue
+		ap.speed_scale = 0.03 if h else (float(spd[i]) if i < spd.size() else 1.0)
+	if h and not atk._held:
+		atk._held = true # the tell: a glint at the raised hand, a low growl, the body tensing
+		HFx.glint(visual, Vector3(0.35, body_height * 0.85, 0.3), Color(1.0, 0.85, 0.6), 0.32, 0.3)
+		_sfx("wolf_growl" if kind == 1 else "vamp_hiss", global_position, -2.0)
+	visual.position.x = 0.012 * sin(anim_t * 47.0) if h else 0.0 # cocked, trembling
+
+
+## GUARD STANCE (the Knight): he plants and raises the blade. A blade striking the guard is turned
+## (no damage) and answered at once with a fast riposte; a kick breaks the guard and leaves him open.
+## The tell: the stance clip held, a cold steel rim on his body, no ground marker (nothing to dodge yet).
+const GUARD_RIM := Color(0.7, 0.8, 1.0)
+
+
+func _start_guard(a: Dictionary) -> void:
+	state = "guard"
+	state_t = float(a.get("dur", 1.8))
+	guards += 1
+	for r in rigs:
+		var ap: AnimationPlayer = r.anim
+		if ap == null:
+			continue
+		var c := "boss/stance" if ap.has_animation("boss/stance") else "idle"
+		ap.play(c, 0.12)
+		ap.seek(minf(float(r.strikes.get(c, 0.6)) * 0.9, 0.6), true)
+		ap.speed_scale = 0.02
+	loco = ""
+	anim_lock_t = state_t + 0.2
+	overlay.set_shader_parameter("rim_color", GUARD_RIM)
+	_sfx("metal_ring", global_position + Vector3(0, body_height * 0.6, 0), -6.0)
+
+
+func guarding() -> bool:
+	return state == "guard" and not dead
+
+
+func _end_guard() -> void:
+	overlay.set_shader_parameter("rim_color", Color(1.0, 0.45, 0.3))
+	overlay.set_shader_parameter("rim", 0.0)
+	_rim_last = -1.0
+	anim_lock_t = 0.0
+
+
+## A hit landed on the guard. True if the guard took it (the caller deals no damage).
+func _guard_hit(_amount: float, _dir: Vector3) -> bool:
+	if Vfx.blunt: # a boot: the guard breaks, he reels open
+		guard_breaks += 1
+		_end_guard()
+		atk = {"type": "guard_broken", "recover": 1.6, "cd": 1.0}
+		state = "recover"
+		state_t = 1.6 * (0.75 if enraged else 1.0)
+		if not _play_all("hit", 0.06, 0.8, 0.0):
+			_play_all("boss/stance", 0.1, 1.2)
+		anim_lock_t = state_t
+		_sfx("parry_clang", global_position + Vector3(0, body_height * 0.6, 0), 2.0)
+		return false
+	# a blade: turned aside, and the riposte comes
+	ripostes += 1
+	_end_guard()
+	HFx.glint(visual, Vector3(0.3, body_height * 0.7, 0.45), Color(0.85, 0.9, 1.0), 0.4, 0.22)
+	_sfx("parry_clang", global_position + Vector3(0, body_height * 0.6, 0), 0.0)
+	var p = main.player if main != null else null
+	if p != null:
+		p.shake = maxf(p.shake, 0.25)
+		var to := _to_player(p)
+		if to.length() > 0.01:
+			facing = atan2(to.x, to.z)
+		var rip: Dictionary = atk.get("riposte", {"type": "swipe", "windup": 0.32, "range": 3.8, "arc": 0.0, "dmg": 24.0, "recover": 0.8, "cd": 1.0})
+		_start_attack(rip, p)
+	return true
 
 
 func _execute(p) -> void:
+	visual.position.x = 0.0
 	var to := _to_player(p)
 	var dist := to.length()
 	match atk.type:
@@ -724,7 +947,10 @@ func _clear_bolts() -> void:
 
 # ---------------------------------------------------------------- damage
 func take_hit(amount: float, _dir: Vector3) -> void:
-	if dead or invuln_t > 0.0 or not visual.visible:
+	if dead or invuln_t > 0.0 or not visual.visible or in_entrance:
+		return
+	if state == "guard" and _guard_hit(amount, _dir):
+		flash_t = 0.06
 		return
 	if dormant:
 		wake()
@@ -738,7 +964,8 @@ func take_hit(amount: float, _dir: Vector3) -> void:
 	if not enraged and hp <= max_hp * 0.5 and hp > 0.0:
 		enraged = true
 		_on_half()
-		vein_amount = minf(vein_amount * 1.6 + 0.3, 2.0)
+		aura_t = AURA_ENRAGE_S # the aura flares for the enrage beat only
+		vein_amount = minf(vein_full * 1.6 + 0.3, 2.0) if vein_full > 0.0 else 0.0
 		overlay.set_shader_parameter("vein_amount", vein_amount)
 		_play_all("boss/stance", 0.1, 1.2)
 		anim_lock_t = maxf(anim_lock_t, 0.9)
@@ -844,6 +1071,8 @@ func _animate(delta: float, spd: float) -> void:
 		c = c.lerp(Color(0.9, 0.0, 0.05, 0.35), 0.5 + 0.2 * sin(anim_t * 2.0))
 	_set_tint(c)
 	var rk := flash_t / 0.12 * (0.45 if bool(HFx.opt("reduce_flashing", false)) else 1.0) if flash_t > 0.0 else 0.0
+	if state == "guard":
+		rk = 0.55 + 0.1 * sin(anim_t * 4.0) # the guard's steady steel rim
 	if rk != _rim_last:
 		_rim_last = rk
 		overlay.set_shader_parameter("rim", rk)

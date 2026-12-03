@@ -712,6 +712,26 @@
    "cooldown": 0
   },
   {
+   "id": "field_knight_intro",
+   "speaker": "court",
+   "category": "boss",
+   "text": "The Velvet Court sends its regards.",
+   "audio": "res://assets/audio/voice/court_taunt_1.ogg",
+   "duration": 3.2,
+   "priority": 3,
+   "cooldown": 0
+  },
+  {
+   "id": "field_gristle_intro",
+   "speaker": "nia",
+   "category": "boss",
+   "text": "Old Gristle. Grey as a ghost, and he never changed back. Don't let him pin you.",
+   "audio": "",
+   "duration": 4.6,
+   "priority": 3,
+   "cooldown": 0
+  },
+  {
    "id": "keeper_1",
    "speaker": "keeper",
    "category": "npc",

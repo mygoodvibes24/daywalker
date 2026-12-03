@@ -40,14 +40,29 @@ func _build() -> void:
 func _choose_attack(dist: float) -> Dictionary:
 	var r := randf()
 	if variant == "old_gristle":
+		if dist < 4.5 and r > 0.85:
+			return {"type": "swipe", "windup": 0.6, "delay": 0.55, "range": 3.4, "arc": 0.15, "dmg": 18.0, "recover": 0.7, "cd": 1.2}
 		if dist > 6.0 or r < 0.3:
 			return {"type": "slam", "windup": 0.8, "leap": 0.55, "radius": 3.8, "dmg": 22.0, "recover": 0.9, "cd": 1.5}
 		return {"type": "swipe", "windup": 0.55, "range": 3.2, "arc": 0.15, "dmg": 16.0, "recover": 0.6, "cd": 1.1}
+	if dist < 4.5 and r > 0.85:
+		# the DELAYED cut: the blade hangs high before it comes down
+		return {"type": "swipe", "windup": 0.6, "delay": 0.55, "range": 3.2, "arc": 0.15, "dmg": 20.0, "recover": 0.7, "cd": 1.2}
 	if dist > 7.0 or r < 0.25:
 		return {"type": "dash", "windup": 0.7, "length": 11.0, "dmg": 18.0, "speed": 24.0, "recover": 0.8, "cd": 1.5}
 	if r < 0.55:
 		return {"type": "slam", "windup": 0.85, "self": true, "radius": 4.0, "dmg": 24.0, "recover": 0.9, "cd": 1.4}
 	return {"type": "swipe", "windup": 0.6, "range": 3.2, "arc": 0.15, "dmg": 18.0, "recover": 0.6, "cd": 1.1}
+
+
+## The line each guardian says as it wakes (data/dialogue.json).
+func _enter_tree() -> void:
+	if entrance_line == "" and boss_id == "": # a Landmark guardian (night bosses get an id and their line from the director)
+		entrance_line = "field_gristle_intro" if variant == "old_gristle" else "field_knight_intro"
+
+
+func entrance_height() -> float:
+	return body_height * (0.95 if variant == "old_gristle" else 1.0)
 
 
 func _on_half() -> void:

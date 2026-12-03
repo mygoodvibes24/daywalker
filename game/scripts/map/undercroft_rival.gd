@@ -105,6 +105,13 @@ var overlay: StandardMaterial3D
 var blade_glow: OmniLight3D
 var aura: MeshInstance3D
 var _player_connected := false
+# round 5 (Group K): a staged entrance (hunt/bosses/boss_entrance.gd), the name card once, the aura
+# only while he arrives and on his half-blood roar
+const BossEntrance = preload("res://scripts/hunt/bosses/boss_entrance.gd")
+var in_entrance := false
+var aura_t := 0.0
+var boss_name := NAME_TITLE.to_upper() # the name card
+var boss_title := "Forsworn of the Vigil"
 
 
 func _ready() -> void:
@@ -123,6 +130,7 @@ func _ready() -> void:
 	_build_model()
 	_build_plate()
 	aura = HFx.aura(self, Color(0.9, 0.12, 0.1), 1.3, 2.3, 0.35)
+	aura.visible = false
 	blade_glow = OmniLight3D.new()
 	blade_glow.light_color = Color(1.0, 0.15, 0.08)
 	blade_glow.light_energy = 0.0
@@ -274,7 +282,11 @@ func _physics_process(delta: float) -> void:
 	if poise_t > 1.6:
 		poise = maxf(poise - 30.0 * delta, 0.0)
 	var hv := Vector3.ZERO
-	if p != null and not p.dead:
+	aura_t = maxf(aura_t - delta, 0.0)
+	aura.visible = in_entrance or aura_t > 0.0
+	if in_entrance:
+		pass # boss_entrance.gd turns him and plays his stance; the duel waits
+	elif p != null and not p.dead:
 		hv = _brain(delta, p)
 	elif state != "wait":
 		state = "stalk" if engaged else "wait"
@@ -425,19 +437,43 @@ func _brain(delta: float, p) -> Vector3:
 	return Vector3.ZERO
 
 
-func _taunt() -> void:
+func _taunt(struck := false) -> void:
 	state = "taunt"
 	state_t = 1.6
 	engaged = true
-	label.visible = true
+	label.visible = false # the name card names him once (no plate over the fight: critic R4 U5)
 	bar.visible = true
+	var line := "rival_taunt_rematch" if rematch else "rival_taunt"
+	if not struck and not dead:
+		in_entrance = true
+		var e = BossEntrance.run(self, main, "rival", "rival_crowe" if not rematch else "rival_crowe_rematch", line, boss_name, boss_title)
+		if e != null:
+			return # end_entrance() starts the duel and its music
+		in_entrance = false
+	else:
+		load("res://scripts/ui/boss_name_card.gd").show_card(main, boss_name, boss_title)
+		_say(line)
+	end_entrance()
+
+
+## The duel is on (after his entrance, or at once).
+func end_entrance() -> void:
+	in_entrance = false
 	if anim != null:
 		anim.play_move({"clip": "stance", "from": 0.0, "to": 1.4, "hit": 0.0, "speed": 1.0}, 1.0)
-	_say("rival_taunt_rematch" if rematch else "rival_taunt")
-	main.hud.popup(NAME_TITLE.to_upper())
+	state = "taunt"
+	state_t = 0.8
 	var a := get_node_or_null("/root/Audio")
 	if a != null:
 		a.engage(self, "rival_crowe") # AUDIO HOOK: the duel theme (ends on his death or reset)
+
+
+func entrance_height() -> float:
+	return 1.9
+
+
+func _play_all(_clip: String, _blend := -1.0, _spd := 1.0, _from := -1.0) -> bool:
+	return false # his clips are Sol's (anim.play_move); the entrance drives them itself
 
 
 func _say(id: String) -> void:
@@ -555,14 +591,14 @@ func _feed() -> void:
 
 # ---------------------------------------------------------------- damage and parry (player.gd)
 func take_hit(amount: float, _dir: Vector3) -> void:
-	if dead or invuln_t > 0.0:
+	if dead or invuln_t > 0.0 or in_entrance:
 		return
 	var p = main.player
 	if state == "guard" and p != null and _fwd().dot(_to(p).normalized()) > 0.2:
 		_deflect(p)
 		return
 	if not engaged:
-		_taunt()
+		_taunt(true)
 	hp -= amount
 	flash_t = 0.12
 	poise += amount
@@ -610,7 +646,7 @@ func _phase2() -> void:
 	state_t = 1.1
 	chain.clear()
 	invuln_t = 0.6
-	aura.scale *= 1.25
+	aura_t = 2.5 # the aura flares on the roar only
 	eye_mat.emission_energy_multiplier = 16.0
 	HFx.shockwave(main, global_position, 6.0, Color(1.0, 0.1, 0.08), 0.5)
 	_sfx("vamp_hiss", global_position, 2.0)
@@ -706,8 +742,6 @@ func _look(_delta: float, p) -> void:
 		overlay.albedo_color = c
 	if bar.visible:
 		bar_mat.set_shader_parameter("frac", clampf(hp / max_hp, 0.0, 1.0))
-		var near: bool = p != null and get_viewport().get_camera_3d() != null and get_viewport().get_camera_3d().global_position.distance_squared_to(global_position + Vector3(0, 1.5, 0)) < 4.0
-		label.visible = not near
 		bar.visible = true
 
 
