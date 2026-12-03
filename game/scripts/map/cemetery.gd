@@ -14,6 +14,7 @@ const Layout = preload("res://scripts/map/map_layout.gd")
 const Kit = preload("res://scripts/map/cemetery_kit.gd")
 const Crows = preload("res://scripts/world/crows.gd")
 const Keeper = preload("res://scripts/world/groundskeeper.gd")
+const Office = preload("res://scripts/map/cemetery_office.gd") # LANDMARKS HOOK: the night-watch office by the north gate
 
 const X0 := -66.0
 const X1 := 66.0
@@ -75,7 +76,7 @@ static func build(c) -> void:
 	# keep-outs: the yard and the dig site, the trees, the chapel
 	var yard := Rect2(SHED.x - 4.5, Z0, X1 - (SHED.x - 4.5), 14.0)
 	var dig := Rect2(DIG.x - 3.4, DIG.z - 3.6, 7.4, 7.6)
-	s.keep_out.append_array([yard, dig, Rect2(CHAPEL.x - 6.5, CHAPEL.z - 4.0, 13.0, 18.5)])
+	s.keep_out.append_array([yard, dig, Rect2(CHAPEL.x - 6.5, CHAPEL.z - 4.0, 13.0, 18.5), Office.KEEP_OUT])
 	for t in TREES:
 		s.keep_out.append(Rect2(t[0] - 1.8, t[1] - 1.8, 3.6, 3.6))
 	# the bands between the avenues, north and south of the cross avenue
@@ -130,6 +131,7 @@ static func build(c) -> void:
 	_gates(c)
 	_trees(c, s)
 	_yard(c, s)
+	Office.build(c) # LANDMARKS HOOK
 	_dig_site(c, s)
 	_puddles(s)
 	# lots added here (tomb rows, mausoleums, shed) keep the grass out too

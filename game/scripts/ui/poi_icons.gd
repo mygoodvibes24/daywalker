@@ -51,6 +51,13 @@ static func draw(ci: CanvasItem, type: String, c: Vector2, s: float, col: Color,
 				var r := s if i % 2 == 0 else s * 0.5
 				pts.append(c + Vector2(cos(a), sin(a)) * r)
 			ci.draw_colored_polygon(pts, fill)
+		"clocktower": # a clock face
+			ci.draw_circle(c, s * 0.75, fill)
+			ci.draw_line(c, c + Vector2(0, -s * 0.55), ink, maxf(s * 0.16, 1.0))
+			ci.draw_line(c, c + Vector2(s * 0.4, 0), ink, maxf(s * 0.16, 1.0))
+		"watchman": # a flashlight beam
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.7, -s * 0.2), c + Vector2(-s * 0.2, -s * 0.2), c + Vector2(s * 0.8, -s * 0.7),
+				c + Vector2(s * 0.8, s * 0.7), c + Vector2(-s * 0.2, s * 0.2), c + Vector2(-s * 0.7, s * 0.2)]), fill)
 		_:
 			ci.draw_circle(c, s * 0.6, fill)
 	if cleared:

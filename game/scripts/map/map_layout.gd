@@ -59,6 +59,7 @@ const LANDMARKS := [
 	{"id": "tower", "name": "Hollow Pines Water Tower", "pos": Vector3(25, 0, -185), "icon": "tower", "height": 30.0},
 	{"id": "plantation", "name": "Belle Rive Plantation", "pos": Vector3(185, 0, -168), "icon": "ruin", "height": 16.0},
 	{"id": "opera", "name": "Le Velours Opera", "pos": Vector3(180, 0, 60), "icon": "dome", "height": 34.0},
+	{"id": "clocktower", "name": "Vesper Clock Tower", "pos": Vector3(50, 0, 70), "icon": "clock", "height": 33.0},
 ]
 
 # ---------------------------------------------------------------- the wilds and the terrain

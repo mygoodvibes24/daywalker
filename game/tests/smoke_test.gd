@@ -109,6 +109,7 @@ func _initialize() -> void:
 	ok = await _asset_r3_checks(main) and ok
 	ok = await _perf_checks(main) and ok
 	ok = await _cemetery_checks(main) and ok
+	ok = await load("res://tests/landmark_checks.gd").new().run(self, main, _check) and ok # the office and the clock tower
 	ok = await _locomotion_checks(main) and ok
 	ok = await _menu_checks(main) and ok
 	ok = await load("res://tests/lair_checks.gd").new().run(self, _check) and ok # the walkable lair + the wardrobe
@@ -230,6 +231,8 @@ func _terrain_checks(main) -> bool:
 	ok = _check("terrain collision matches height_at", not hit.is_empty() and absf(hit.position.y - c.height_at(30, -150)) < 0.15) and ok
 	var on_ground := true
 	for s in c.cache_spots:
+		if s.get("fixed", false):
+			continue # LANDMARKS: the clock tower's chest stands on its top floor
 		if absf(s.pos.y - 0.1 - c.height_at(s.pos.x, s.pos.z)) > 0.05:
 			on_ground = false
 	for a in c.poi_anchors:
@@ -2612,6 +2615,16 @@ func _hunt_checks() -> bool:
 			mn_poi = poi
 	ok = _check("the Hunt map shows Belle Rive (a combat site on the plantation house)", mn_poi != null and mn_poi.is_combat() and mn_poi.def.has("color") and mn_poi.distance_to(Vector3(185, 0, -174)) < 0.1) and ok
 	ok = _check("the Hunt map shows the Undercroft Depths (a combat site on the plaza well)", uc_poi != null and uc_poi.is_combat() and not uc_poi.cleared and uc_poi.distance_to(Vector3.ZERO) < 1.0) and ok
+	# LANDMARKS: the cemetery office and the clock tower are on the Hunt's map; the watchman's
+	# [E] goes through the Hunt's interaction
+	var lm := {}
+	for poi in h0.pois:
+		if poi.type in ["watchman", "clocktower"]:
+			lm[poi.type] = poi
+	var wpoi = lm.get("watchman")
+	var talk: Dictionary = wpoi.interaction(wpoi.talk_target.global_position + Vector3(-1.2, 0, 0)) if wpoi != null else {}
+	ok = _check("the Hunt map shows the night-watch office and the clock tower (%s), not as combat sites; the watchman offers [E] %s" % [lm.keys(), talk.get("text", "")],
+		lm.size() == 2 and not lm.watchman.is_combat() and not lm.clocktower.is_combat() and talk.get("act", "") == "micro" and wpoi.interaction(Vector3(0, 0, 0)).is_empty()) and ok
 	h0.deploy.finish()
 	p0.hp = 1e9
 	p0.max_hp = 1e9
@@ -2697,8 +2710,8 @@ func _hunt_checks() -> bool:
 	var with_enemies := 0
 	var types := {}
 	for poi in h.pois:
-		if poi.type in ["undercroft", "manor", "vesper", "club"]:
-			continue # fixed sites (the Undercroft Depths, Belle Rive, the Vesper Line, Sanguine), not generated
+		if poi.type in ["undercroft", "manor", "vesper", "club", "watchman", "clocktower"]:
+			continue # fixed sites registered by the map (the Undercroft Depths, Belle Rive, the Vesper Line, Sanguine, the night-watch office, the clock tower), not generated
 		types[poi.type] = true
 		if poi.is_combat() and poi.total_alive() > 0:
 			with_enemies += 1
