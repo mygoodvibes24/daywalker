@@ -100,11 +100,6 @@ func _combat_camera(p) -> bool:
 	await _frames(150)
 	var fight: float = p.spring.spring_length
 	var k_fight: float = p.combat_k
-	e.queue_free()
-	await _frames(400) # the calm hold, then the ease back out
-	var after: float = p.spring.spring_length
-	ok = _ok("combat camera: the arm pulls in for a fight and eases back out on calm (calm %.2f m, fight %.2f m, after %.2f m)" % [calm, fight, after],
-		calm > 4.5 and fight >= 3.3 and fight <= 3.9 and k_fight > 0.9 and after > 4.5) and ok
 	# a heavy connect: a short punch-in (arm and FOV), smaller with reduce motion
 	var arm0: float = p.spring.spring_length
 	var fov0: float = p.camera.fov
@@ -126,6 +121,11 @@ func _combat_camera(p) -> bool:
 	await _frames(60)
 	ok = _ok("a heavy hit or kick punches the camera in and kicks the FOV, then springs back; reduce motion softens it (in %.2f m, fov %.1f -> %.1f, back %.2f, reduce-motion %.2f m)" % [punched, fov0, fov1, back, punched_rm],
 		punched > 0.3 and fov1 < fov0 - 3.0 and absf(back) < 0.05 and punched_rm < punched * 0.5 and punched_rm > 0.05) and ok
+	e.queue_free()
+	await _frames(400) # the calm hold, then the ease back out
+	var after: float = p.spring.spring_length
+	ok = _ok("combat camera: the arm pulls in for a fight and eases back out on calm (calm %.2f m, fight %.2f m, after %.2f m)" % [calm, fight, after],
+		calm > 4.5 and fight >= 3.3 and fight <= 3.9 and k_fight > 0.9 and after > 4.5) and ok
 	stage.queue_free()
 	return ok
 

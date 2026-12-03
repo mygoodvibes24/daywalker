@@ -437,9 +437,24 @@ func _kick_impact(e, dir: Vector3, m: Dictionary, winding: bool) -> void:
 	Vfx.kick_hit(main, e.global_position + Vector3(0, 1.0, 0) - flat.normalized() * 0.3, flat, big) # VFX: boot shockwave, dust, punch
 	if big:
 		HFx.shockwave(main, e.global_position + Vector3(0, 0.1, 0), 1.3, Color(0.55, 0.5, 0.45), 0.3) # dust off the street
+	player.cam_punch_in(1.0 if big else 0.6) # the camera punches in on the boot
 	if e.dead:
 		return
 	var boss: bool = e.has_method("parry_open")
+	# round 5 (G3): a hard kick knocks a street enemy off his feet (enemy.gd knock_down) and sends a
+	# boss reeling (boss_base.gd heavy_stagger); a push kick is a stumble, or a guard break mid wind-up
+	if big and boss and e.has_method("heavy_stagger"):
+		e.heavy_stagger(dir)
+	elif big and e.has_method("knock_down") and not e.staggered:
+		e.knock_down(dir, true)
+		if winding:
+			guard_breaks += 1
+			Audio.play_at("parry_clang", e.global_position, -6.0, 0.1) # AUDIO HOOK
+			main.set_slowmo(0.04, 0.2)
+		return
+	elif not winding and e.has_method("knock_down") and not e.staggered and not boss:
+		e.knock_down(dir, false) # a stumble back off the boot
+		return
 	var reel := 0.0
 	if winding and m.has("reel"):
 		reel = float(m.reel) # caught winding up: the guard breaks

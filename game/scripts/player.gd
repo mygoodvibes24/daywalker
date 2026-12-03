@@ -1104,6 +1104,8 @@ func _combo_strike(name: String, n: int, target) -> void:
 		shake = maxf(shake, float(m.shake))
 		main.rumble(0.4, 0.0 if n < 3 else 0.5, 0.08)
 		main.set_slowmo(0.06, float(m.stop)) # hit-stop
+		if last:
+			cam_punch_in(0.45) # the chain's finisher lands closer
 
 
 ## Land a waiting strike right away (a new move is replacing it).
@@ -1623,6 +1625,7 @@ func _strike(name: String, target) -> void:
 		shake = maxf(shake, float(m.shake))
 		main.rumble(0.5, 0.6, 0.12)
 		main.set_slowmo(0.06, float(m.stop))
+		cam_punch_in(0.8 if heavy else 0.35) # the camera punches in on the connect
 
 
 ## Parry: a short guard; an enemy whose wind-up is under way in reach is turned aside.
