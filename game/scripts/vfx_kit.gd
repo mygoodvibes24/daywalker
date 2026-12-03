@@ -199,7 +199,7 @@ static var _pillar_mesh: CylinderMesh
 static var _spark_mesh: ArrayMesh
 static var _soft_mesh: QuadMesh
 static var _ember_mesh: QuadMesh
-static var _debris_mesh: BoxMesh
+static var _debris_mesh: SphereMesh
 
 var main
 var _sprites := {} # kind -> Array of slot dictionaries
@@ -340,8 +340,11 @@ static func _shared() -> void:
 	_soft_mesh.size = Vector2(0.5, 0.5)
 	_ember_mesh = QuadMesh.new()
 	_ember_mesh.size = Vector2(0.09, 0.09)
-	_debris_mesh = BoxMesh.new()
-	_debris_mesh.size = Vector3(0.07, 0.05, 0.06)
+	_debris_mesh = SphereMesh.new() # grit and chips, not grey cubes (V6)
+	_debris_mesh.radius = 0.03
+	_debris_mesh.height = 0.045
+	_debris_mesh.radial_segments = 6
+	_debris_mesh.rings = 3
 	allocs += 8
 
 
@@ -369,20 +372,48 @@ static func _make_arc() -> ArrayMesh:
 	return st.commit()
 
 
-## A spark: two crossed thin quads along +Y (seen from any side), stretched along its velocity
-## (CPUParticles3D align_y). Vertex colour fades along its length (a hot head, a cool tail).
+## A spark: two crossed quads along +Y (seen from any side), stretched along its velocity
+## (CPUParticles3D align_y). ROUND 5 (V6): textured with _streak_tex, a glowing capsule with a round
+## hot head and a fading tail, so a spark reads as a streaked ember, never a flat grey sliver.
 static func _make_spark() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var w := 0.012
-	var hgt := 0.22
+	var w := 0.03
+	var hgt := 0.24
 	for ax in [Vector3.RIGHT, Vector3.BACK]:
 		var side: Vector3 = ax * w
-		var quad := [[-side, 0.0], [side, 0.0], [side + Vector3.UP * hgt, 1.0], [-side, 0.0], [side + Vector3.UP * hgt, 1.0], [-side + Vector3.UP * hgt, 1.0]]
+		var quad := [[-side, 0.0, 0.0], [side, 1.0, 0.0], [side + Vector3.UP * hgt, 1.0, 1.0], [-side, 0.0, 0.0], [side + Vector3.UP * hgt, 1.0, 1.0], [-side + Vector3.UP * hgt, 0.0, 1.0]]
 		for v in quad:
-			st.set_color(Color(1, 1, 1, lerpf(0.15, 1.0, v[1])))
+			st.set_color(Color(1, 1, 1, lerpf(0.35, 1.0, v[2])))
+			st.set_uv(Vector2(v[1], 1.0 - v[2]))
 			st.add_vertex(v[0] - Vector3.UP * hgt * 0.5)
 	return st.commit()
+
+
+## The spark's texture: a soft capsule along v (head at v = 0, round), gaussian across u, the tail
+## thinning out. White: the particle's colour ramp tints it.
+static var _streak: ImageTexture
+static func _streak_tex() -> ImageTexture:
+	if _streak != null:
+		return _streak
+	var w := 16
+	var h := 64
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	for y in h:
+		for x in w:
+			var u := ((x + 0.5) / w) * 2.0 - 1.0
+			var v := (y + 0.5) / h # 0 head .. 1 tail
+			var r := lerpf(1.0, 0.35, v) # the radius thins toward the tail
+			var cy := clampf(v, 0.12, 0.95) # distance to the centre segment, in radii
+			var dv := (v - cy) * 8.0
+			var d := sqrt(u * u + dv * dv) / r
+			var a := clampf(1.0 - d, 0.0, 1.0)
+			a = a * a * (3.0 - 2.0 * a) * lerpf(1.0, 0.3, v)
+			var hot := clampf(1.0 - d * 1.6, 0.0, 1.0) # a white-hot core
+			img.set_pixel(x, y, Color(1.0, lerpf(0.85, 1.0, hot), lerpf(0.7, 1.0, hot), a))
+	_streak = ImageTexture.create_from_image(img)
+	allocs += 1
+	return _streak
 
 
 func _make_sprite(kind: int) -> Dictionary:
@@ -488,6 +519,7 @@ func _make_emitter(preset: String) -> CPUParticles3D:
 			p.mesh = _spark_mesh
 			m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+			m.albedo_texture = _streak_tex() # round-headed glowing streaks (V6)
 			p.particle_flag_align_y = true
 			p.lifetime = 0.3
 			p.spread = 70.0
@@ -928,9 +960,13 @@ static func art_nova(m, at: Vector3, radius: float) -> void:
 	var silver := Color(0.72, 0.84, 1.0)
 	var g := Vector3(at.x, _ground(at) + 0.08, at.z)
 	var flat := Basis(Vector3.RIGHT, -PI / 2.0)
-	k._sprite(FLAT, M_RING, Transform3D(flat, g), Color(silver.r, silver.g, silver.b, 0.95), 0.55, Vector3.ONE * 0.4, Vector3.ONE * radius, 2.4, 0.05)
-	k._sprite(FLAT, M_RING, Transform3D(flat, g + Vector3(0, 0.02, 0)), Color(0.85, 0.9, 1.0, 0.45), 0.4, Vector3.ONE * 0.3, Vector3.ONE * radius * 0.62, 2.0, 0.06)
-	k._sprite(PILLAR, M_PILLAR, Transform3D(Basis(), g + Vector3(0, 0.25, 0)), Color(silver.r, silver.g, silver.b, 0.22), 0.45, Vector3(0.4, 0.5, 0.4), Vector3(radius, 0.35, radius), 0.8)
+	# round 5: the over-the-shoulder lens sits inside the ring, which then fills the frame: dim the
+	# bands with the camera's closeness so the screen-average stays under the cap
+	var cam := m.get_viewport().get_camera_3d() if m is Node and m.is_inside_tree() else null
+	var nk: float = clampf(cam.global_position.distance_to(at) / 4.0, 0.6, 1.0) if cam != null else 1.0
+	k._sprite(FLAT, M_RING, Transform3D(flat, g), Color(silver.r, silver.g, silver.b, 0.95 * nk), 0.55, Vector3.ONE * 0.4, Vector3.ONE * radius, 2.4, 0.05)
+	k._sprite(FLAT, M_RING, Transform3D(flat, g + Vector3(0, 0.02, 0)), Color(0.85, 0.9, 1.0, 0.45 * nk), 0.4, Vector3.ONE * 0.3, Vector3.ONE * radius * 0.62, 2.0, 0.06)
+	k._sprite(PILLAR, M_PILLAR, Transform3D(Basis(), g + Vector3(0, 0.25, 0)), Color(silver.r, silver.g, silver.b, 0.22 * nk), 0.45, Vector3(0.4, 0.5, 0.4), Vector3(radius, 0.35, radius), 0.8)
 	k._sprite(FLASH, M_STAR, Transform3D(Basis(), at), Color(0.85, 0.92, 1.0, 0.9), 0.2, Vector3.ONE * 0.3, Vector3.ONE * 1.1 * _flash_k(), 1.0)
 	k._burst("sparks", g + Vector3(0, 0.4, 0), Vector3.UP * 0.15, silver, 180.0, 1.3, 0.92)
 	k._burst("embers", g + Vector3(0, 0.3, 0), Vector3.UP, silver, 180.0, 1.6, 0.8)

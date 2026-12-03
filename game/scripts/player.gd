@@ -766,7 +766,7 @@ func _shoulder_clear() -> void:
 ## Sol fades out when the lens is pressed right behind his head (a tight corner indoors).
 func _self_fade() -> void:
 	var d: float = camera.global_position.distance_to(pivot.global_position)
-	var f := clampf((1.05 - d) / 0.5, 0.0, 1.0) * 0.8
+	var f := clampf((1.3 - d) / 0.6, 0.0, 1.0) * 0.8
 	if absf(f - cam_self_fade) < 0.04 and not (f == 0.0 and cam_self_fade > 0.0):
 		return
 	if cam_self_fade == 0.0 and f > 0.0:
@@ -2070,11 +2070,14 @@ const GHOST_SHADER := """
 shader_type spatial;
 render_mode unshaded, cull_back, depth_draw_always, shadows_disabled;
 uniform vec4 col : source_color = vec4(0.08, 0.06, 0.12, 1.0);
+uniform vec4 rim_col : source_color = vec4(0.62, 0.8, 1.0, 1.0);
 uniform float alpha = 0.45;
 void fragment() {
-	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0);
-	ALBEDO = col.rgb * (0.7 + 2.2 * rim);
-	ALPHA = alpha * (0.45 + 0.55 * rim);
+	// ROUND 5 (V10): a dark body that reads as a silhouette on a pale floor, edged with a bright cold
+	// fresnel rim that reads on a black street
+	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.2);
+	ALBEDO = mix(col.rgb, rim_col.rgb * 1.9, rim);
+	ALPHA = clamp(alpha * (0.62 + 0.75 * rim), 0.0, 1.0);
 }
 """
 static var _ghost_shader: Shader
@@ -2191,7 +2194,7 @@ func _spawn_ghost() -> void:
 	var i := ghost_next % n
 	ghost_next = (i + 1) % n
 	var hot := frenzy_t > 0.0 or rage_t > 0.0
-	spawn_afterimage(i, Color(0.7, 0.0, 0.05) if hot else Color(0.08, 0.06, 0.12), 0.4 if hot else 0.45, 0.0, 0.25)
+	spawn_afterimage(i, Color(0.7, 0.0, 0.05) if hot else Color(0.06, 0.035, 0.09), 0.4 if hot else 0.5, 0.0, 0.25)
 
 
 ## Red Afterimage (blood_rite.gd): a crimson Sol left where the dash began, holding until it bursts.
@@ -2237,6 +2240,7 @@ func spawn_afterimage(i: int, col: Color, alpha: float, hold: float, fade: float
 			else:
 				gm.visible = false
 		m.set_shader_parameter("col", col)
+		m.set_shader_parameter("rim_col", Color(1.0, 0.32, 0.18) if col.r > 0.4 else Color(0.62, 0.8, 1.0)) # hot ghosts rim crimson-orange
 		m.set_shader_parameter("alpha", alpha)
 	else:
 		g.global_transform = visual.global_transform

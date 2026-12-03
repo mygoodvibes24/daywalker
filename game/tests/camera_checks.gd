@@ -80,6 +80,11 @@ func _place(p, pos: Vector3, yaw := 0.0) -> void:
 	p.visual.rotation.y = yaw
 	p.cam_yaw = yaw + PI
 	p.cam_pitch = -0.25
+	p.stamina = p.stamina_max
+	p.exhausted = false
+	p.swing_t = 0.0
+	p.attack_cd = 0.0
+	p.release_lock()
 
 
 # ---------------------------------------------------------------- the combat camera

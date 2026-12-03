@@ -1084,7 +1084,7 @@ func _update_bar(player) -> void:
 			engaged_t = maxf(engaged_t, 2.5)
 	var show := engaged_t > 0.0 or staggered
 	var cam := get_viewport().get_camera_3d()
-	if cam != null and cam.global_position.distance_squared_to(global_position) < 6.25:
+	if cam != null and cam.global_position.distance_squared_to(global_position) < 2.25: # (1.5 m: the over-the-shoulder lens sits closer)
 		show = false # right at the lens it would cover the screen (the bar draws over everything)
 	if not show:
 		if hp_bar != null:
