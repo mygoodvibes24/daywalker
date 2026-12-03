@@ -160,7 +160,13 @@ func _tower(p) -> bool:
 	# the works move
 	var g0: float = tw.gears[0][0].rotation.z
 	var pe0: float = tw.pendulum.rotation.z
-	await _frames(40)
+	# the escape wheel ticks once a second: wait on the tower's own clock, not a frame count
+	# (headless CI runs frames far faster than real time, so 40 frames can be under one tick)
+	var t0: float = tw._t
+	var guard := 0
+	while tw._t - t0 < 1.3 and guard < 2000:
+		await _frames(1)
+		guard += 1
 	ok = _ok("the gears turn and the pendulum swings (gear %.3f -> %.3f, pendulum %.3f -> %.3f)" % [g0, tw.gears[0][0].rotation.z, pe0, tw.pendulum.rotation.z],
 		absf(tw.gears[0][0].rotation.z - g0) > 0.0001 and absf(tw.pendulum.rotation.z - pe0) > 0.01) and ok
 	# the stair is on the navmesh: a path from the hall to the top room
