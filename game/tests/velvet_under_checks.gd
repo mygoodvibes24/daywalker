@@ -219,6 +219,8 @@ func _club(p) -> bool:
 	var Settings_ = load("res://scripts/settings.gd")
 	var rf: bool = Settings_.reduce_flashing
 	Settings_.reduce_flashing = true
+	for i in 3:
+		await tree.process_frame # let the club apply the calm pulse before sampling (the last burst frame lingers one update)
 	var peak_e := 0.0
 	for i in 90:
 		await tree.process_frame
