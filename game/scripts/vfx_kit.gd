@@ -962,7 +962,7 @@ static func art_nova(m, at: Vector3, radius: float) -> void:
 	var flat := Basis(Vector3.RIGHT, -PI / 2.0)
 	# round 5: the over-the-shoulder lens sits inside the ring, which then fills the frame: dim the
 	# bands with the camera's closeness so the screen-average stays under the cap
-	var cam := m.get_viewport().get_camera_3d() if m is Node and m.is_inside_tree() else null
+	var cam: Camera3D = m.get_viewport().get_camera_3d() if m is Node and m.is_inside_tree() else null
 	var nk: float = clampf(cam.global_position.distance_to(at) / 4.0, 0.6, 1.0) if cam != null else 1.0
 	k._sprite(FLAT, M_RING, Transform3D(flat, g), Color(silver.r, silver.g, silver.b, 0.95 * nk), 0.55, Vector3.ONE * 0.4, Vector3.ONE * radius, 2.4, 0.05)
 	k._sprite(FLAT, M_RING, Transform3D(flat, g + Vector3(0, 0.02, 0)), Color(0.85, 0.9, 1.0, 0.45 * nk), 0.4, Vector3.ONE * 0.3, Vector3.ONE * radius * 0.62, 2.0, 0.06)
