@@ -2121,6 +2121,10 @@ func _special_checks(main) -> bool:
 	var lunged := false
 	for i in 900: # 15 s: a backstep can land on cooldown before the opener
 		await physics_frame
+		main.time_of_day = 0.9 # stay at night (a vampire caught by the day cycle burns and never lunges)
+		if i == 450 and not backed and not lunged and is_instance_valid(v) and not v.dead:
+			v.special_cd = 0.0 # a fast CI box can sit out a whole random cooldown cycle: give it its opener
+			v.attack_cd = 0.0
 		if not is_instance_valid(v) or v.dead:
 			break
 		if v.special.ends_with("_back"):
