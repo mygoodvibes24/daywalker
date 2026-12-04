@@ -194,6 +194,9 @@ func _end_frame(now: int) -> void:
 	if seg >= 0 and _last_p_end > 0:
 		var ms := (now - _last_p_end) / 1000.0
 		_frame_ms.append(ms)
+		# the navigation server's own step (map sync, avoidance) and the physics step, per frame
+		_fb["mon_nav"] = int(Performance.get_monitor(Performance.TIME_NAVIGATION_PROCESS) * 1e6)
+		_fb["mon_phys"] = int(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1e6)
 		for k in _fb:
 			_sum[k] = int(_sum.get(k, 0)) + _fb[k]
 		if _worst.size() < 5 or ms > _worst[-1][0]:

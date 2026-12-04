@@ -746,7 +746,7 @@ func _people() -> void:
 	crowd.spawn(n, DANCE.grow(-0.6), FLOOR, DJ, 3, rng)
 	crowd.web_tier = web
 	if web:
-		crowd.set_limit(WEB_DANCERS)
+		crowd.set_limit(web_dancers())
 	crowd.add_figure(Vector3(196.0, FLOOR + 0.6, DJ.z), -PI * 0.5, "dj", rng)
 	crowd.add_figure(Vector3(196.6, DEN_Y + 0.08, -9.5), PI * 0.5, "slump", rng)
 	crowd.add_figure(Vector3(183.0, DEN_Y + 0.45, -0.9), PI, "slump", rng)
@@ -755,6 +755,14 @@ func _people() -> void:
 
 
 const WEB_DANCERS := 14
+## PERF (lag round): skinned dancers on the web per tier (Very Low, Low, Medium, High); each is a
+## skinned mesh with its own skeleton pass and bone updates
+const WEB_DANCERS_TIER := [7, 10, WEB_DANCERS, 18]
+
+
+static func web_dancers() -> int:
+	var t := int(Settings.tier)
+	return WEB_DANCERS if t > 3 else int(WEB_DANCERS_TIER[clampi(t, 0, 3)])
 
 
 # ================================================================ the music
