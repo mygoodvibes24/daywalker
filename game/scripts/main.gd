@@ -65,6 +65,7 @@ var hunt: HuntDirector = null # HUNT HOOK: hunt_director.gd while a Hunt runs (n
 var free_roam := false # debug only (--freeroam / ?freeroam): plaza start + the old roaming spawner
 var depths: Node3D # UNDERCROFT HOOK: map/undercroft.gd (the Undercroft Depths and its rival)
 var subway: Node3D # VELVET UNDER HOOK: map/vesper_subway.gd (the Vesper Line station under the Mile)
+var search: Node3D # SEARCH HOOK: world/searchable.gd (searchable furniture, notes, whetstones)
 var club: Node3D # VELVET UNDER HOOK: map/velvet_club.gd (Sanguine, the club on the Mile, and its blood den)
 
 
@@ -80,6 +81,7 @@ func _ready() -> void:
 	_build_city()
 	_build_lair()
 	_setup_hunt() # HUNT HOOK: POIs and deployment points, before the navmesh bake
+	search = load("res://scripts/world/searchable.gd").build_into(self) # SEARCH HOOK: drawers, cabinets, safes, notes (before the bake)
 	_bake_navigation()
 	enemies_root = Node3D.new()
 	enemies_root.name = "Enemies"
@@ -625,7 +627,8 @@ func open_pause() -> void:
 func menu_open() -> bool:
 	return inventory_ui.is_open() or levelup_ui.is_open() or Time.get_ticks_msec() < ui_block_until \
 		or (hunt != null and hunt.story != null and hunt.story.playing) \
-		or (hunt != null and hunt.rite_ui != null and hunt.rite_ui.is_open()) # the first-Hunt intro (QA2 #3), the Blood Rite
+		or (hunt != null and hunt.rite_ui != null and hunt.rite_ui.is_open()) \
+		or (search != null and search.ui_open()) # the first-Hunt intro (QA2 #3), the Blood Rite, a note / a safe dial
 
 
 func open_levelup() -> void:
