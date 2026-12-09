@@ -8,10 +8,15 @@ signal back
 
 const S = preload("res://scripts/ui/ui_style.gd")
 const Data = preload("res://scripts/menu/controls_data.gd")
+const GlyphLabel = preload("res://scripts/ui/glyph_label.gd")
+const Glyphs = preload("res://scripts/ui/glyphs.gd")
 const BONE := Color(0.9, 0.86, 0.78)
 
 var first_focus: Control
 var back_button: Button
+var glyph_cells: Array = [] # tests: the keyboard / controller cells drawn with glyphs
+var _pad_heads: Array[Label] = []
+var _rev := -1
 
 
 func _init() -> void:
@@ -72,7 +77,34 @@ func _grid() -> GridContainer:
 	for h in ["", "KEYBOARD / MOUSE", "CONTROLLER"]:
 		var l := S.label(h, 13, S.GOLD_DIM, 2)
 		g.add_child(l)
+		if h == "CONTROLLER":
+			_pad_heads.append(l)
 	return g
+
+
+## The controller column follows the pad family (or the Options override); its heading names it.
+func _process(_d: float) -> void:
+	if Glyphs.revision == _rev or not is_visible_in_tree():
+		return
+	_rev = Glyphs.revision
+	var st := Glyphs.style()
+	var fam := st if st != "kb" else Glyphs.pad_kind
+	for l in _pad_heads:
+		l.text = "CONTROLLER  (%s)" % ("PLAYSTATION" if fam == "ps" else "XBOX")
+
+
+func _cell(text: String, st: String, w: float) -> Control:
+	var c = GlyphLabel.new()
+	c.text = text
+	c.style = st
+	c.font_size = 15
+	c.line_gap = 1.3
+	c.outline = 3
+	c.color = BONE
+	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	c.set_meta("min_w", w)
+	glyph_cells.append(c)
+	return c
 
 
 func _add_row(g: GridContainer, r: Array) -> void:
@@ -86,12 +118,8 @@ func _add_row(g: GridContainer, r: Array) -> void:
 		g.add_child(Control.new())
 		g.add_child(Control.new())
 		return
-	var name := S.label(a, 15, S.TEXT, 3)
+	var name := S.label(a, 14, S.TEXT, 3)
 	name.custom_minimum_size = Vector2(200, 0)
 	g.add_child(name)
-	var kb := S.label(r[1], 15, BONE, 3)
-	kb.custom_minimum_size = Vector2(130, 0)
-	g.add_child(kb)
-	var pad := S.label(r[2], 15, BONE, 3)
-	pad.custom_minimum_size = Vector2(150, 0)
-	g.add_child(pad)
+	g.add_child(_cell(r[1], "kb", 130))
+	g.add_child(_cell(r[2], "pad", 150))

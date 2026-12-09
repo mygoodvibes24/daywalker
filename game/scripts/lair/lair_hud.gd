@@ -5,6 +5,8 @@ extends CanvasLayer
 
 const S = preload("res://scripts/ui/ui_style.gd")
 const MS = preload("res://scripts/menu/menu_style.gd")
+const Glyphs = preload("res://scripts/ui/glyphs.gd")
+const GlyphLabel = preload("res://scripts/ui/glyph_label.gd")
 
 var using_pad := false
 var started := true
@@ -49,6 +51,7 @@ func _ready() -> void:
 	prompt.add_theme_font_override("font", S.serif_bold())
 	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	prompt_box.add_child(prompt)
+	GlyphLabel.attach(prompt) # round 5: button glyphs
 	pop = S.label("", 24, S.TEXT, 6)
 	pop.add_theme_font_override("font", S.serif_bold())
 	pop.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -66,6 +69,7 @@ func _ready() -> void:
 	hint.offset_top = -40
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(hint)
+	GlyphLabel.attach(hint)
 	fade = ColorRect.new()
 	fade.color = Color(0, 0, 0, 1)
 	fade.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -116,19 +120,20 @@ func _update_hint() -> void:
 	if not using_pad and t != null and t.enabled:
 		hint.text = "Walk to a station and tap USE"
 	elif using_pad:
-		hint.text = "L stick  move     LT  run     D-pad down  crouch     A  use     Start  menu"
+		hint.text = "[LS] move     [LT] run     [D-down] crouch     [A] use     [Start] menu"
 	else:
-		hint.text = "WASD  move     Shift  run     X  crouch     E  use     Esc  menu"
+		hint.text = "[WASD] move     [Shift] run     [X] crouch     [E] use     [Esc] menu"
 
 
-func _input(event: InputEvent) -> void:
-	var pad := event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf((event as InputEventJoypadMotion).axis_value) > 0.5)
-	if pad != using_pad and (pad or event is InputEventKey or event is InputEventMouseButton):
+func _sync_device() -> void:
+	var pad := Glyphs.pad_icons() # the last device used, or the Button icons override
+	if pad != using_pad:
 		using_pad = pad
 		_update_hint()
 
 
 func _process(delta: float) -> void:
+	_sync_device()
 	if _pop_t > 0.0:
 		_pop_t -= delta
 		pop.modulate.a = clampf(_pop_t / 0.4, 0.0, 1.0)

@@ -106,6 +106,7 @@ func _initialize() -> void:
 	ok = await load("res://tests/arsenal_checks.gd").new().run(self, main, _check) and ok # the Arsenal (round 4)
 	ok = await load("res://tests/kick_checks.gd").new().run(self, main, _check) and ok # kicks and two-handed swings (round 5)
 	ok = await load("res://tests/r4_ui_checks.gd").new().run(self, main, _check) and ok # QA round 3 fixes
+	ok = await load("res://tests/hud_diet_checks.gd").new().run(self, main, _check) and ok # round 5: the HUD diet, glyphs, message line
 	ok = await load("res://tests/vfx_checks.gd").new().run(self, main, _check) and ok # the VFX kit, Blood Tablets and Capsules
 	ok = await _fall_checks(main) and ok
 	ok = await _special_checks(main) and ok
@@ -2028,6 +2029,8 @@ func _menu_checks(main) -> bool:
 	var opt_k: float = opt_panel.fit_scale(Vector2(1280, 720))
 	ok = _check("the Options panel fits 720p with Back on screen (%.0f px x %.2f)" % [opt_h, opt_k], opt_h * opt_k <= 720.0 and opt_k >= 0.85 and opt_panel.back_button.get_parent() == opt_panel.get_child(0)) and ok
 	menu._back()
+	ok = _check("the main menu has the touch controls toggle (%s)" % (menu.touch_button.text if menu.touch_button != null else "none"),
+		menu.touch_button != null and menu.touch_button.text.begins_with("Touch controls (phone)") and menu.touch_button.text.ends_with("Off")) and ok
 	menu.debug_show("controls")
 	await process_frame
 	ok = _check("Controls screen opens", menu.controls.visible) and ok
@@ -2967,6 +2970,7 @@ func _hunt_checks() -> bool:
 	await _wait_physics(int((h.T.shrink2 + 0.5) * 60.0))
 	var night1: Dictionary = h.boss_def(0)
 	ok = _check("the boss spawns when the Curfew closes (state %s, %s)" % [h.state, night1.get("id", "?")], h.state == "boss" and h.boss != null and is_instance_valid(h.boss) and h.boss.boss_name == night1.name) and ok
+	ok = await load("res://tests/hud_diet_checks.gd").new().run_hunt(self, m, _check) and ok # round 5: the boss name once
 	ok = _check("nights 1-2 draw two different pool bosses, the Final Night is the Abomination", h.boss_def(0).id != h.boss_def(1).id and h.boss_def(2).id == "abomination" and Cfg.NIGHT_BOSS_POOL.has(h.boss_def(1))) and ok
 	var seen_first := {}
 	for sd in [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]:
@@ -2999,6 +3003,7 @@ func _hunt_checks() -> bool:
 	await process_frame
 	ok = _check("the night card is top centre and hides while the map is open (hid %s, back %s, anchor %.1f)" % [card_hid, h.story._card.visible, h.story._card.anchor_left],
 		card_hid and h.story._card.visible and is_equal_approx(h.story._card.anchor_left, 0.5)) and ok
+	ok = await load("res://tests/hud_diet_checks.gd").new().run_map(self, m, _check) and ok # round 5: the parchment map
 	ok = await _boss_parry_checks(m, boss) and ok
 	boss.take_hit(boss.max_hp * 0.6, Vector3.FORWARD)
 	ok = _check("the boss enrages below half", boss.enraged) and ok

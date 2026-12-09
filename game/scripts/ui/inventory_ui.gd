@@ -208,6 +208,7 @@ func _build_footer() -> Control:
 	hint_lbl = S.label("", 14, S.TEXT_DIM, 3)
 	hint_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	preload("res://scripts/ui/glyph_label.gd").attach(hint_lbl) # round 5: button glyphs
 	hint_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(hint_lbl)
 	return h

@@ -64,6 +64,7 @@ func _ready() -> void:
 	v.add_child(taken_lbl)
 	hint_lbl = S.label("", 15, S.TEXT_DIM, 3)
 	hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	preload("res://scripts/ui/glyph_label.gd").attach(hint_lbl) # round 5: button glyphs
 	v.add_child(hint_lbl)
 	flash = ColorRect.new()
 	flash.color = Color(0.9, 0.05, 0.08, 0.0)
