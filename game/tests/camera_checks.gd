@@ -267,7 +267,8 @@ func _boss_stagger(p) -> bool:
 		b.wake()
 	b.intro_t = 0.0
 	await _frames(5)
-	p.arsenal.perform("kick_round", b)
+	# the boot landing itself (arsenal.gd _kick_impact), so the check never hangs on stamina or a busy move
+	p.arsenal._kick_impact(b, (b.global_position - p.global_position).normalized(), load("res://scripts/items/arsenal_moves.gd").MOVES.kick_round, false)
 	var reeled := false
 	for i in 40:
 		await tree.physics_frame
