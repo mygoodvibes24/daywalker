@@ -21,7 +21,7 @@ func _process(_delta: float) -> void:
 	visible = show
 	if not show:
 		return
-	var sig := "%.2f|%d|%s" % [float(p.edge), int(p.borrowed_swings), str(p.borrowed.is_empty())]
+	var sig := "%.2f|%d|%s|%s" % [float(p.edge), int(p.borrowed_swings), str(p.borrowed.is_empty()), str(main.hud.help_label.visible)]
 	if sig != _sig:
 		_sig = sig
 		queue_redraw()
@@ -30,7 +30,7 @@ func _process(_delta: float) -> void:
 func _draw() -> void:
 	var p = main.player
 	var vp := get_viewport_rect().size
-	var base := Vector2(24.0 + 2.0 * (SLOT + 10.0) - 2.0, vp.y - SLOT - 96.0)
+	var base := Vector2(24.0 + 2.0 * (SLOT + 10.0) - 2.0, vp.y - SLOT - (84.0 if main.hud.help_label.visible else 30.0)) # beside quick_hud.gd's slots
 	var r := Rect2(base, Vector2(6.0, SLOT))
 	draw_rect(r, Color(0.03, 0.02, 0.025, 0.72))
 	if not p.borrowed.is_empty():

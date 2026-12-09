@@ -135,7 +135,7 @@ func build() -> void:
 	process_physics_priority = 12 # after loot.gd and the manor (both write loot.prompt_text first)
 	if main.get("hunt") != null and main.player != null and main.player.get("edge") != null:
 		main.player.edge = clampf(float(load("res://scripts/hunt/hunt_meta.gd").ensure().get("edge", 1.0)), 0.0, 1.0)
-	_edge_meter()
+	_edge_meter.call_deferred() # (the HUD is made after the bake)
 	_shared()
 	for bd in Spots.BUILDINGS:
 		_build_building(bd)
@@ -1028,7 +1028,8 @@ func drop_weapon(at: Vector3, w: Dictionary) -> Dictionary:
 	n.global_position = flat + Vector3(0, 0.04, 0)
 	# lying flat on the ground, the blade along a random heading
 	n.rotation = Vector3(0.0, rng.randf() * TAU, 0.0)
-	vis.rotation = Vector3(-PI * 0.5, 0.0, PI * 0.5)
+	vis.rotation = Vector3(0.0, 0.0, PI * 0.5) # (weapon_visual.gd: blade along +Z, edge along Y)
+	vis.position = Vector3(0.0, 0.02, -0.3)
 	for mi in n.find_children("*", "GeometryInstance3D", true, false):
 		(mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var d := {"kind": "weapon", "node": n, "pos": n.global_position, "w": w.duplicate(), "t": DROP_LIFE}

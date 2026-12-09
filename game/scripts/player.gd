@@ -1087,7 +1087,7 @@ func _break_borrowed(snap: bool) -> void:
 	if snap:
 		borrowed_breaks += 1
 		var at := global_position + _forward() * 0.7 + Vector3(0, 1.1, 0)
-		HFx.puff(main, at, Color(0.45, 0.4, 0.36), 12, 0.1, 3.0)
+		HFx.puff(main, at, Color(0.22, 0.2, 0.18), 6, 0.04, 1.6) # splinters
 		Audio.play_at("kick_impact", at, -4.0, 0.2) # AUDIO HOOK: it snaps
 	if main != null and main.get("inventory") != null:
 		set_weapon_visual(main.inventory.weapon)
