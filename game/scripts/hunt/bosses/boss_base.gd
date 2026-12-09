@@ -627,10 +627,27 @@ func parry_reach() -> float:
 	return float(atk.get("range", 3.0)) + body_radius * 0.5 + 1.4
 
 
+## RE-style stagger-then-finish (player.gd _finisher_target): a boss in his big reel (parried, or
+## kicked reeling) is open to one finisher per reel, which carves a heavy chunk out of him.
+var finish_used := false
+
+
+func finish_open() -> bool:
+	return not dead and not finish_used and state == "recover" and String(atk.get("type", "")) in ["parried", "kick_reel"]
+
+
+## The finisher is on its way: he stays in the reel until it lands.
+func hold_reel(t: float) -> void:
+	if state == "recover":
+		state_t = maxf(state_t, t)
+		anim_lock_t = maxf(anim_lock_t, t)
+
+
 ## The parry landed: the attack is broken (no chain follows) and the boss reels, open to punishment.
 func on_parried(_t: float = 0.0) -> void:
 	if dead:
 		return
+	finish_used = false
 	atk = {"type": "parried", "recover": PARRY_PUNISH * (0.7 if enraged else 1.0), "cd": 0.9}
 	act = {}
 	hit_done = true
@@ -660,6 +677,7 @@ func heavy_stagger(dir: Vector3) -> void:
 	if now < _heavy_cd_until:
 		return
 	_heavy_cd_until = now + int(HEAVY_REEL_CD * 1000.0)
+	finish_used = false
 	atk = {"type": "kick_reel", "recover": HEAVY_REEL * (0.7 if enraged else 1.0), "cd": 0.8}
 	act = {}
 	hit_done = true

@@ -509,6 +509,8 @@ func release_attack_token(e: Node) -> void:
 func on_enemy_killed(_e: Node, _drained: bool) -> void:
 	kills += 1
 	loot.on_enemy_killed(_e, _drained) # PROGRESSION HOOK: Tithe motes, item drops
+	if search != null:
+		search.on_enemy_killed(_e) # RE-style: now and then his weapon falls (world/searchable.gd)
 
 
 func on_wolf_transform(e: Node3D) -> void:

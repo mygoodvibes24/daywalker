@@ -102,6 +102,16 @@ var _anim: Array = [] # containers animating: {c, t, from, to, dur}
 var _hone := {} # a whetstone in use: {w, t}
 var rng := RandomNumberGenerator.new()
 var budget_draws := 0
+# Enemy weapons on the ground (a vampire or thrall dropped it): {kind "weapon", node, pos, w, t}
+const DROPS := [
+	{"id": "foundry_cleaver", "name": "cleaver", "dmg": 34.0, "swings": 6},
+	{"id": "dock_machete", "name": "machete", "dmg": 28.0, "swings": 8},
+	{"id": "railspike_hammer", "name": "pipe", "dmg": 31.0, "swings": 6},
+]
+const DROP_CHANCE := 0.16
+const DROP_LIFE := 30.0
+var drops: Array = []
+var drop_count := 0
 var budget_instances := 0
 
 static var _box: BoxMesh
@@ -123,6 +133,9 @@ static func build_into(m) -> Node3D:
 func build() -> void:
 	rng.randomize()
 	process_physics_priority = 12 # after loot.gd and the manor (both write loot.prompt_text first)
+	if main.get("hunt") != null and main.player != null and main.player.get("edge") != null:
+		main.player.edge = clampf(float(load("res://scripts/hunt/hunt_meta.gd").ensure().get("edge", 1.0)), 0.0, 1.0)
+	_edge_meter()
 	_shared()
 	for bd in Spots.BUILDINGS:
 		_build_building(bd)
@@ -572,6 +585,7 @@ func _physics_process(delta: float) -> void:
 	_tick_busy(delta)
 	_tick_reach(delta)
 	_tick_hone(delta)
+	_tick_drops(delta)
 	prompt = ""
 	target = null
 	if main == null or main.player == null or main.loot == null:
@@ -598,6 +612,12 @@ func _physics_process(delta: float) -> void:
 		if d < bd:
 			bd = d
 			best = w
+	for dw in drops:
+		var dp: Vector3 = dw.pos
+		var d := Vector2(dp.x - pp.x, dp.z - pp.z).length() - 0.2
+		if d < bd and absf(dp.y - pp.y) < 1.3:
+			bd = d
+			best = dw
 	for n in notes:
 		var np: Vector3 = (n.b.group as Node3D).global_transform * (n.local as Vector3)
 		var d := Vector2(np.x - pp.x, np.z - pp.z).length() - 0.35
@@ -630,6 +650,8 @@ func _prompt_for(t: Dictionary) -> String:
 	match String(t.get("kind", "")):
 		"note":
 			return "Read"
+		"weapon":
+			return "Take the " + String(t.w.name)
 		"whetstone":
 			var p = main.player
 			if p.get("edge") != null and float(p.edge) >= 0.995:
@@ -657,6 +679,8 @@ func use(t: Dictionary) -> bool:
 		"note":
 			read_note(t)
 			return true
+		"weapon":
+			return take_drop(t)
 		"whetstone":
 			return hone(t)
 	if t.searched:
@@ -966,6 +990,73 @@ func _tick_hone(delta: float) -> void:
 			p.sharpen()
 		if main.hud != null:
 			main.hud.popup("THE EDGE IS KEEN AGAIN")
+
+
+## The edge meter beside the quick-use slots (ui/edge_meter.gd), on the HUD's layer.
+func _edge_meter() -> void:
+	if main.hud == null or not main.hud is CanvasLayer:
+		return
+	var em = preload("res://scripts/ui/edge_meter.gd").new()
+	em.name = "EdgeMeter"
+	em.main = main
+	main.hud.add_child(em)
+
+
+# ---------------------------------------------------------------- enemy weapons
+## main.on_enemy_killed: now and then a vampire or thrall (never a werewolf, never a boss) lets his
+## weapon fall: a cleaver, a machete, a length of pipe, lying where he fell for DROP_LIFE s.
+func on_enemy_killed(e: Node) -> void:
+	if e == null or e.has_method("finish_open") or e.get("kind") == null or int(e.kind) != 0:
+		return
+	if rng.randf() >= DROP_CHANCE:
+		return
+	drop_weapon(e.global_position, DROPS[rng.randi() % DROPS.size()])
+
+
+func drop_weapon(at: Vector3, w: Dictionary) -> Dictionary:
+	var n := Node3D.new()
+	n.name = "DroppedWeapon"
+	add_child(n)
+	var vis: Node3D = preload("res://scripts/items/weapon_visual.gd").build(ItemDB.make(String(w.id)), 0.014, true)
+	n.add_child(vis)
+	var flat := at + Vector3(rng.randf_range(-0.5, 0.5), 0.0, rng.randf_range(-0.5, 0.5))
+	if main != null and main.is_inside_tree():
+		var q := PhysicsRayQueryParameters3D.create(flat + Vector3(0, 1.2, 0), flat + Vector3(0, -3.0, 0), 1)
+		var hit: Dictionary = main.get_world_3d().direct_space_state.intersect_ray(q)
+		if not hit.is_empty():
+			flat.y = hit.position.y
+	n.global_position = flat + Vector3(0, 0.04, 0)
+	# lying flat on the ground, the blade along a random heading
+	n.rotation = Vector3(0.0, rng.randf() * TAU, 0.0)
+	vis.rotation = Vector3(-PI * 0.5, 0.0, PI * 0.5)
+	for mi in n.find_children("*", "GeometryInstance3D", true, false):
+		(mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var d := {"kind": "weapon", "node": n, "pos": n.global_position, "w": w.duplicate(), "t": DROP_LIFE}
+	drops.append(d)
+	drop_count += 1
+	return d
+
+
+func take_drop(d: Dictionary) -> bool:
+	var p = main.player if main != null else null
+	if p == null or not p.has_method("take_borrowed"):
+		return false
+	drops.erase(d)
+	if is_instance_valid(d.node):
+		d.node.queue_free()
+	p.take_borrowed(d.w)
+	Audio.play_at("metal_ring", d.pos, -12.0, 0.2) # AUDIO HOOK
+	return true
+
+
+func _tick_drops(delta: float) -> void:
+	for i in range(drops.size() - 1, -1, -1):
+		var d: Dictionary = drops[i]
+		d.t -= delta
+		if d.t <= 0.0 or not is_instance_valid(d.node):
+			if is_instance_valid(d.node):
+				d.node.queue_free()
+			drops.remove_at(i)
 
 
 # ---------------------------------------------------------------- animation
