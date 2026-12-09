@@ -22,6 +22,7 @@ const Elite = preload("res://scripts/hunt/elite.gd")
 const ItemDB = preload("res://scripts/items/item_db.gd")
 const U = preload("res://scripts/util.gd")
 const PoiScript = preload("res://scripts/map/velvet_under_poi.gd")
+const LightBudget = preload("res://scripts/map/light_budget.gd") # PERF (lag round)
 const CAM_LAYER := 512
 const ENTER_Y := -1.6 # Sol's feet below this (inside the zone): the street switches off
 const EXIT_Y := -1.2
@@ -572,6 +573,11 @@ func _process(delta: float) -> void:
 
 ## Per-frame life of the room while it shows (flicker, moving lights...). Subclasses extend.
 func tick_room(_delta: float, _pp: Vector3) -> void:
+	# PERF (lag round): only the few real lights that matter from where the lens is
+	_light_pick_t -= _delta
+	if _light_pick_t <= 0.0:
+		_light_pick_t = 0.3
+		pick_lights()
 	for L in lights:
 		var l: Light3D = L[0]
 		if not l.is_visible_in_tree():
@@ -588,8 +594,23 @@ func tick_room(_delta: float, _pp: Vector3) -> void:
 				l.light_energy = float(L[1]) * (0.85 + 0.15 * sin(_t * 1.7 + float(hash(l.get_instance_id()) % 13)))
 
 
+var _light_pick_t := 0.0
+
+## PERF (lag round): the real-light budget (map/light_budget.gd); lights[i] = [light, energy, kind,
+## (weight)]. Subclasses may weigh their key lights up with a 4th entry.
+func pick_lights() -> int:
+	var cam: Camera3D = main.player.camera if main != null and main.player != null else null
+	if cam == null:
+		return 0
+	var entries: Array = []
+	for L in lights:
+		entries.append([L[0], L[1], float(L[3]) if L.size() > 3 else 1.0])
+	return LightBudget.pick(entries, cam.global_position)
+
+
 func _set_inside(on: bool) -> void:
 	inside = on
+	_light_pick_t = 0.0
 	var p = main.player
 	var au := get_node_or_null("/root/Audio")
 	if on:

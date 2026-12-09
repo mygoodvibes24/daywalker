@@ -212,7 +212,7 @@ func _process(delta: float) -> void:
 		_card.visible = not _card_hidden() # never through the map or a menu (QA2 #12)
 		_fit_card()
 	if _card_line != null and is_instance_valid(_card_line):
-		_card_line.visible = not _card_hidden()
+		_card_line.visible = not _card_hidden() and not _boss_bar_up() # round 5 (U5): the boss bar carries the name
 	if not playing:
 		return
 	var dt := delta / maxf(Engine.time_scale, 0.01)
@@ -355,6 +355,7 @@ func _show_card(heading: String, def: Dictionary, mod: Dictionary, hn: int) -> v
 	if _card_line != null and is_instance_valid(_card_line):
 		_card_line.queue_free()
 	_card = S.panel(14)
+	_card.add_to_group("night_card") # hud.gd holds its message line while the card is up
 	_card.anchor_left = 0.5
 	_card.anchor_right = 0.5
 	_card.anchor_top = 0.0
@@ -407,7 +408,7 @@ func _show_card(heading: String, def: Dictionary, mod: Dictionary, hn: int) -> v
 	_card_line.anchor_right = 0.5
 	_card_line.offset_left = -400
 	_card_line.offset_right = 400
-	_card_line.offset_top = 92 # under the phase line (70)
+	_card_line.offset_top = 98 # under the phase line (72-96)
 	_card_line.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_card_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_card_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -446,6 +447,11 @@ func _fit_card() -> void:
 func card_collapsed() -> bool:
 	return _card_line != null and is_instance_valid(_card_line) and _card_line.modulate.a > 0.5 \
 		and (_card == null or not is_instance_valid(_card) or _card.modulate.a < 0.05)
+
+
+func _boss_bar_up() -> bool:
+	var hh = director.get("hud") if director != null else null
+	return hh != null and hh.get("boss_box") != null and hh.boss_box.visible
 
 
 func _card_hidden() -> bool:
