@@ -58,7 +58,7 @@ func _consider(l) -> void:
 		return
 	var p: Node = l.get_parent()
 	while p != null and p != main:
-		if p in _excluded or p is CharacterBody3D or p.name == "VfxKit" or p.name == "Fx":
+		if p in _excluded or p is CharacterBody3D or p.name == "VfxKit" or p.name == "Fx" or p.name == "PrewarmHolder":
 			return # interiors (their own budget), bodies (the boss's aura), the hit flashes
 		p = p.get_parent()
 	lights.append(l)
