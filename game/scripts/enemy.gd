@@ -6,6 +6,7 @@ const NpcLook = preload("res://scripts/world/npc_look.gd")
 const U = preload("res://scripts/util.gd")
 const Vfx = preload("res://scripts/vfx_kit.gd")
 const HFx = preload("res://scripts/hunt/hunt_fx.gd") # glints, blood spray, the soft landing cue
+const PATH_REACH := 24.0 # PERF (lag round): a far chaser paths to a waypoint this far towards Sol (see _chase)
 enum { VAMPIRE, WEREWOLF }
 
 ## Second attacks, as data (the swipe is the first). Round 3: they telegraph with the BODY, the way
@@ -1139,11 +1140,22 @@ func execution_death(fwd: Vector3) -> void:
 func _chase(goal: Vector3, to: Vector3, dist: float, delta: float) -> Vector3:
 	if dist < 3.0 or agent == null:
 		return to / dist * speed
+	# PERF (lag round): Godot 4.3's navmesh A* is quadratic in the polygons it opens, and the city's
+	# navmesh has ~15k. A path to a goal it can't reach (Sol down in Sanguine, its den or the crypt,
+	# which the street's mesh doesn't join) opens all of them: 110-160 ms per query natively, several
+	# hundred ms on the web, every repath, for every chaser left on the street. That was the club's
+	# lag. A chaser on the other side of the street level waits up top (or walks straight at him when
+	# he's just down the stair), and a far chaser paths to a waypoint at most PATH_REACH metres
+	# towards him, so the search stays local (a long city path cost 160 ms too).
+	var sol_down := goal.y < -1.0
+	if sol_down != (global_position.y < -1.0):
+		return to / dist * speed if dist < 6.0 else Vector3.ZERO
 	repath_t -= delta
 	if repath_t <= 0.0:
 		# PERF: path queries staggered (random phase) and rarer for a far chaser
 		repath_t = (0.25 if dist < 20.0 else 0.6) + randf() * 0.08
-		agent.target_position = goal
+		var step: Vector3 = goal - global_position
+		agent.target_position = global_position + step.limit_length(PATH_REACH) if step.length() > PATH_REACH else goal
 	var nxt := agent.get_next_path_position() - global_position
 	nxt.y = 0.0
 	if nxt.length() < 0.05:
