@@ -497,8 +497,13 @@ func _stage_burst() -> void:
 	boss.visible = false
 	_set_boss(outside, atan2(-out.x, -out.z))
 	# 0.0-3.6: up at her, against the moon; she speaks
-	var cam0 := _ppos() + Vector3(0, 0.5, 0) - (perch - _ppos()).normalized() * 1.5
-	cam0.y = _ppos().y + 0.5
+	# from low at Sol's side (never through him), up at her
+	var to_her := perch - _ppos()
+	to_her.y = 0.0
+	to_her = to_her.normalized() if to_her.length() > 0.1 else f
+	var her_side := Vector3(to_her.z, 0, -to_her.x)
+	var cam0 := _ppos() + her_side * 2.2 + to_her * 1.0
+	cam0.y = _ppos().y + 0.6
 	cs.shot(0.0, 3.6, [cam0, perch + Vector3(0, 1.3, 0), 30.0], [cam0 + Vector3(0, 0.1, 0), perch + Vector3(0, 1.45, 0), 23.0])
 	cs.line(0.4, line_id)
 	# 3.6-5.2: the wall behind the arena boils; something hits it from outside
