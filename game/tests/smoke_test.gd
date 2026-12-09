@@ -110,6 +110,7 @@ func _initialize() -> void:
 	ok = await load("res://tests/vfx_checks.gd").new().run(self, main, _check) and ok # the VFX kit, Blood Tablets and Capsules
 	ok = await _fall_checks(main) and ok
 	ok = await _special_checks(main) and ok
+	ok = await load("res://tests/lag_checks.gd").new().run(self, main, _check) and ok # PERF (lag round): entry hitches, light budgets, the club crowd, chasers
 	ok = await _undercroft_checks(main) and ok
 	ok = await load("res://tests/velvet_under_checks.gd").new().run(self, main, _check) and ok # the Vesper Line subway and the Sanguine club
 	ok = await load("res://tests/manor_checks.gd").new().run(self, main, _check) and ok # Belle Rive (map/manor.gd)
