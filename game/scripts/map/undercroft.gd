@@ -310,9 +310,10 @@ func _make_materials() -> void:
 	fridge.emission_enabled = true
 	fridge.emission_texture = fridge.albedo_texture
 	fridge.emission = Color(1, 1, 1)
-	fridge.emission_energy_multiplier = 2.2
-	fridge.roughness = 0.1
-	fridge.metallic = 0.3
+	fridge.albedo_color = Color(0.45, 0.45, 0.45) # QA4 #6: lit glass + 2.2 emission + the red omni
+	fridge.emission_energy_multiplier = 1.0 # clipped to a white slab under ACES at the stair foot
+	fridge.roughness = 0.35
+	fridge.metallic = 0.0
 	mats["fridge"] = fridge
 	# the stained lancet, lit from the cathedral above
 	var glass := StandardMaterial3D.new()
@@ -1201,7 +1202,7 @@ func _build_lights() -> void:
 		[hall_root, Vector3(0.0, -7.2, 16.6), warm, 1.6, 7.0],
 		[hall_root, Vector3(0.0, -6.6, 28.8), warm, 1.5, 9.5],
 		[hall_root, Vector3(-7.6, -7.5, 27.0), warm, 1.2, 8.0],
-		[hall_root, Vector3(7.4, -7.4, 17.3), Color(1.0, 0.08, 0.05), 1.8, 6.5],
+		[hall_root, Vector3(6.2, -7.2, 17.6), Color(1.0, 0.08, 0.05), 1.0, 5.5], # QA4 #6: off the wall, softer (blew out the fridges and Sol)
 		[hall_root, Vector3(7.4, -6.9, 30.4), warm, 1.3, 6.5],
 		[hall_root, Vector3(0.0, -4.4, 36.4), Color(0.5, 0.58, 1.0), 0.9, 11.0],
 		[hall_root, Vector3(0.0, -5.8, 23.6), warm, 1.1, 10.0], # QA3 #10: a soft fill over the duel floor

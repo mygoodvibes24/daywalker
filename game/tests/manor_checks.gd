@@ -229,9 +229,28 @@ func run(tree_: SceneTree, main_, check_: Callable) -> bool:
 		worst.tris = maxi(worst.tris, r.tris)
 	ok = _ok("inside Belle Rive, worst estimated view %d draws (%s) and %dk triangles (<= 280 / 900k estimated, i.e. <= 350 / 600k real)" % [worst.draws, worst.at, worst.tris / 1000],
 		worst.draws <= 280 and worst.tris <= 900000) and ok
+	# QA4 #4: inside, the world outside is hidden (656k real primitives in the hall on Medium before)
+	var vcam: Camera3D = main.get_viewport().get_camera_3d()
+	if vcam != null and vcam != p.camera:
+		vcam.current = false
+	p.camera.make_current()
+	p.global_position = m.to_global(Vector3(-1.0, m.F0 + 0.1, -3.0))
+	p.velocity = Vector3.ZERO
+	p.cam_yaw = 0.0
+	await _frames(12)
+	var probe_node: Node3D = null
+	for cc in m._culled:
+		if is_instance_valid(cc) and cc.get_parent() == main.city and not cc in main.atmo.lamp_cones: # the cones follow the street lamps each frame
+			probe_node = cc
+			break
+	var culled: bool = m.world_culled and probe_node != null and not probe_node.visible
+	var diag := "culled %s, Sol inside %s, camera inside %s, %d nodes hidden" % [m.world_culled, m.inside, m.cam_inside, m._culled.size()]
 	p.global_position = Vector3(0, 0.3, 6.0)
 	p.velocity = Vector3.ZERO
-	await _frames(5)
+	await _frames(40) # the follow camera has to catch up out of the house first
+	diag += "; outside: culled %s" % m.world_culled
+	ok = _ok("inside Belle Rive the city and the wilds are culled (as in the subway and the club), and come back outside (%s)" % diag,
+		culled and not m.world_culled and probe_node != null and probe_node.visible) and ok
 	main.time_of_day = tod
 	main.spawn_timer = spawn_t
 	p.max_hp = 100.0

@@ -1531,12 +1531,16 @@ func _process(delta: float) -> void:
 	if poi == null:
 		_register_poi()
 	_flag_drop()
+	var vcam := get_viewport().get_camera_3d()
+	if vcam != null:
+		cam = vcam # a cutscene or talk camera counts as the eye too
 	var cp := cam.global_position
 	var pp: Vector3 = p.global_position
 	inside = contains(pp)
 	cam_inside = contains(cp)
 	var near := rect_distance(cp) < 30.0 or rect_distance(pp) < 30.0
 	interior.visible = near
+	_cull_world(inside and cam_inside and not _looking_out(cam))
 	if near and not _audio_ready and rect_distance(pp) < 40.0:
 		_init_audio()
 	# Sol's ground for loot, motes and the kill plane (terrain.gd MANOR HOOK)
@@ -1565,6 +1569,51 @@ func _process(delta: float) -> void:
 			_light_pick_t = 0.3
 			_pick_lights()
 	_audio_tick(delta, p)
+
+
+## QA4 #4: inside the house the city, the wilds, the trees and the terrain are walled off, but
+## they still drew (and cast sun shadows): 656k primitives in the hall on Medium, 700k in the
+## dining room on High. Like the Vesper Line and Sanguine, hide the world while Sol and the
+## camera are both inside: every Node3D beside the house's ancestors, up to main, except the house
+## facade, Sol, the enemies, the loot and the effects. Back on as he steps out (or looks out of
+## the open front door from the hall).
+var world_culled := false
+var _culled := {}
+
+
+func _cull_world(on: bool) -> void:
+	if on == world_culled or _main() == null:
+		return
+	world_culled = on
+	if on:
+		_culled.clear()
+		var keep := [facade, main.get("player"), main.get("enemies_root"), main.get("loot")]
+		var n: Node = self
+		while n != null and n != main and n.get_parent() != null:
+			var par := n.get_parent()
+			for ch in par.get_children():
+				if ch == n or not ch is Node3D or ch in keep or ch.name == "Fx" or ch is Light3D or ch is Camera3D:
+					continue
+				if (ch as Node3D).visible:
+					_culled[ch] = true
+					(ch as Node3D).visible = false
+			n = par
+	else:
+		for ch in _culled:
+			if is_instance_valid(ch):
+				(ch as Node3D).visible = true
+		_culled.clear()
+
+
+## The camera, in the hall's front half, looks out through the front door: keep the world.
+func _looking_out(cam: Camera3D) -> bool:
+	var lp := cam.global_position - global_position
+	var fwd := -cam.global_transform.basis.z
+	return lp.z > ZF - 4.5 and lp.y < C0 and fwd.z > 0.45 and absf(lp.x) < 3.0
+
+
+func _exit_tree() -> void:
+	_cull_world(false)
 
 
 func _animate(delta: float) -> void:

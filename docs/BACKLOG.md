@@ -12,6 +12,7 @@ Requests from the owner's playtests that aren't built yet, in the order they'll 
   - QA round 4 finishing.
 
 ## Next, in this order
+0. **(Low priority) Touch controls toggle on the main menu.** Turn phone touch controls on or off. Mouse, keyboard and gamepad always work regardless. Assigned to the HUD agent, after its main work.
 1. **M, desktop look and Steam:** Windows and Linux presets, Forward+ look and budget, fix the sparkle and the first-shot buildings, a light on Sol at night.
 2. **L, faces:** blinks and a voice-driven jaw, reframe the cutscene shots, the neck seam.
 3. QA round 5, then critic round 5.

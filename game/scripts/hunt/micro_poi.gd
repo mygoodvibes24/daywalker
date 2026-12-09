@@ -11,6 +11,7 @@ extends Node3D
 ## visibility range, so fourteen of them cost almost nothing on the web build.
 
 const Cfg = preload("res://scripts/hunt/hunt_config.gd")
+const Spawner = preload("res://scripts/hunt/poi_spawner.gd")
 const Dressing = preload("res://scripts/hunt/poi_dressing.gd")
 const ItemDB = preload("res://scripts/items/item_db.gd")
 const HFx = preload("res://scripts/hunt/hunt_fx.gd")
@@ -76,6 +77,8 @@ static func _ok(p: Vector3, rect: Rect2, avoid: Array, out: Array) -> bool:
 	for d in Cfg.DEPLOY_POINTS:
 		if q.distance_to(Vector2(d.pos.x, d.pos.z)) < 18.0:
 			return false
+	if Spawner.in_keep_out(q) != "":
+		return false # a landmark's door or footprint (QA4 #1)
 	for a in avoid:
 		if q.distance_to(Vector2(a.x, a.z)) < Cfg.MICRO_CLEAR:
 			return false

@@ -22,6 +22,32 @@ const ATTACK_BUFFER := 0.2 # an attack pressed this long before Sol can swing ag
 const ACCEL_TIME := 0.08 # seconds from standing to full speed
 const STOP_TIME := 0.12 # seconds from full run to a stop
 const CAM_RADIUS := 0.42 # the camera's collision sphere (keeps the lens out of trunks, posts and walls)
+## ROUND 5 COMBAT CAMERA (player.gd _camera_tick): the street arm is cam_arm (4.8 m); a fight (an
+## enemy within COMBAT_CAM_RANGE, a lock-on, a hit given or taken) eases the arm in to COMBAT_ARM and
+## drops the pitch a touch, so Sol fills a third of the frame (Blade's fights are shot close). A boss
+## eases it back out to frame him. After COMBAT_CALM s with no fight it eases back out. Interiors
+## keep their own shorter arm (cam_arm, arm_cap). Heavy connects punch in (cam_punch_in).
+const COMBAT_ARM := 3.6
+const COMBAT_CAM_RANGE := 7.5
+const COMBAT_CALM := 1.6
+const COMBAT_PITCH := 0.07 # radians the pitch rises toward level while fighting (a lower camera)
+const CAM_SHOULDER := 0.55 # the over-the-shoulder offset (shrinks against a wall at his right)
+const CAM_MIN_ARM := 0.35 # the shortest arm the clearance pass leaves (right behind his head)
+const CAM_LENS := 0.16 # the lens's own clearance from any collider (near plane plus a margin)
+## OVER-THE-SHOULDER CAMERA (the owner's Resident Evil remake references; Settings.camera_mode 0, the
+## default): the lens close behind Sol at head height, offset over his right shoulder and toed in a
+## touch so he fills the left third and the street (or the fight) fills the centre and the right.
+## The arm is OTS_ARM x Settings.camera_distance exploring, OTS_FIGHT in a fight, longer for a boss,
+## and pulls out a little for the big moves (cam_pull_out: kicks, Arts) so they read. The shoulder
+## swaps with G / mouse button 4 (shoulder_swap). Classic (mode 1) is the round-5 chase camera.
+const OTS_ARM := 2.3
+const OTS_FIGHT := 1.95
+const OTS_SHOULDER := 0.6
+const OTS_TOE := 0.15 # radians the lens turns away from the shoulder side (Sol to the left third)
+const OTS_PIVOT := 1.62 # head height (the classic pivot rides at CAM_STAND, above his head)
+const OTS_PIVOT_CROUCH := 1.15
+const OTS_PITCH := Vector2(-0.75, 0.45) # never overhead
+const OTS_PULL := 0.8 # metres the arm backs off for a big move
 ## The coat at runtime: matte black leather (the generated texture's metal map made it read silver).
 const COAT_DARKEN := 0.35
 const COAT_ROUGHNESS := 0.62
@@ -69,6 +95,16 @@ var burn_t := 0.0
 var frenzy_t := 0.0
 var shake := 0.0
 var punch := Vector2.ZERO # a directional camera kick (vfx_kit.gd punch): springs back in ~0.15 s
+var combat_k := 0.0 # 0 calm .. 1 fighting: eases the combat camera in and out (_camera_tick)
+var _combat_hold := 0.0 # seconds the camera stays in after the last sign of a fight
+var _punch_in := 0.0 # 0..1 camera punch-in on a heavy connect (cam_punch_in), decays in ~0.3 s
+var _arm_cur := 4.8 # the camera arm before the punch-in and the clearance pass
+var look_hint: Node3D = null # INTERIOR HOOK: someone the idle camera turns to keep in frame (the office's watchman)
+var _look_idle := 9.0 # seconds since the last mouse / right-stick look
+var shoulder_side := 1.0 # 1 right shoulder (Sol on the left of the frame), -1 the left (shoulder_swap)
+var _pull_k := 0.0 # 0..1 the big-move pull-out (cam_pull_out)
+var _pull_hold := 0.0
+var cam_self_fade := 0.0 # Sol fades when the lens is right behind his head (tight interiors)
 var ghost_t := 0.0
 var facing := PI
 var sprinting := false
@@ -200,7 +236,7 @@ func _ready() -> void:
 	spring.shape = cam_shape
 	spring.add_excluded_object(get_rid())
 	spring.margin = 0.12
-	spring.position.x = 0.55
+	spring.position.x = CAM_SHOULDER
 	pivot.add_child(spring)
 	camera = Camera3D.new()
 	camera.fov = 70.0
@@ -322,6 +358,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		cam_yaw -= mm.relative.x * Settings.mouse_look()
 		cam_pitch = clampf(cam_pitch - mm.relative.y * Settings.mouse_look() * Settings.y_sign(), -1.1, 0.35)
+		if mm.relative.length() > 0.5:
+			_look_idle = 0.0
 	elif event.is_action_pressed("ui_cancel"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
@@ -569,6 +607,178 @@ func recover_from_fall() -> void:
 	main.hud.popup("You claw back out of the dark")
 
 
+## ROUND 5 COMBAT CAMERA: the FOV (dash and sprint kicks, the punch-in), the arm (street, fight,
+## boss, interior, execution), the over-the-shoulder offset against walls, and the clearance pass.
+var _fov_base := 70.0
+var _fight_arm := COMBAT_ARM
+var _self_fade_nodes: Array = []
+
+
+func _camera_tick(delta: float, real_dt: float) -> void:
+	var rm: bool = Settings.reduce_motion
+	var motion := 0.35 if rm else 1.0 # settings: reduce motion softens every camera kick
+	var target_fov: float = Settings.fov # SETTINGS HOOK: field of view (the dash / sprint kicks ride on it)
+	if dash_t > 0.0:
+		target_fov += 20.0 * motion
+	elif sprinting:
+		target_fov += 8.0 * motion
+	if finisher_t > 0.0:
+		target_fov = 55.0 # the execution: the camera arm pulls in tight, then eases back out
+	_fov_base = lerpf(_fov_base, target_fov, minf((8.0 if finisher_t > 0.0 else 10.0) * delta, 1.0))
+	_punch_in = move_toward(_punch_in, 0.0, real_dt * 3.2)
+	var pk := _punch_in * _punch_in * motion # sharp in, eased out
+	camera.fov = _fov_base - 7.0 * pk
+	# the fight: an enemy close, a lock-on; the camera stays in COMBAT_CALM s after the last one
+	var locked: bool = lock_target != null and _lock_valid(lock_target)
+	var foe = lock_target if locked else _combat_foe()
+	if foe != null and not peaceful:
+		_combat_hold = COMBAT_CALM
+		_fight_arm = COMBAT_ARM
+		if foe.has_method("parry_open"): # a boss: ease back out to frame him
+			var br = foe.get("body_radius")
+			_fight_arm = 4.4 + (clampf(float(br) * 0.9, 0.0, 1.6) if br != null else 0.0)
+	else:
+		_combat_hold = maxf(_combat_hold - real_dt, 0.0)
+	var fighting := _combat_hold > 0.0
+	combat_k = move_toward(combat_k, 1.0 if fighting else 0.0, real_dt * (1.5 if fighting else 0.8))
+	var ek := combat_k * combat_k * (3.0 - 2.0 * combat_k)
+	var ots := ots_camera()
+	_pull_hold = maxf(_pull_hold - real_dt, 0.0)
+	if _pull_hold <= 0.0:
+		_pull_k = move_toward(_pull_k, 0.0, real_dt * 1.4)
+	var arm: float
+	if ots:
+		cam_pitch = clampf(cam_pitch, OTS_PITCH.x, OTS_PITCH.y)
+		pivot.rotation.x = cam_pitch
+		var d: float = Settings.camera_distance
+		var fight_ots: float = OTS_FIGHT * d if _fight_arm <= COMBAT_ARM else (2.4 + (_fight_arm - 4.4) * 0.7) * d
+		arm = lerpf(OTS_ARM * d, fight_ots, ek)
+		var pk2 := _pull_k * _pull_k * (3.0 - 2.0 * _pull_k)
+		arm += OTS_PULL * pk2 * (0.5 if rm else 1.0)
+		if arm_cap > 0.0 or cam_arm < COMBAT_ARM + 0.3: # an interior's arm caps it
+			arm = minf(arm, cam_arm * (1.0 - 0.06 * ek))
+		pk = 0.0 # over the shoulder, a connect kicks the FOV only (the arm is already close)
+	else:
+		pivot.rotation.x = cam_pitch + COMBAT_PITCH * ek
+		arm = lerpf(cam_arm, _fight_arm, ek)
+		if arm_cap > 0.0 or cam_arm < COMBAT_ARM + 0.3: # an interior keeps its own short arm (a touch shorter in a fight)
+			arm = minf(arm, cam_arm * (1.0 - 0.06 * ek))
+	if arm_cap > 0.0:
+		arm = minf(arm, arm_cap) # MANOR HOOK
+	if finisher_t > 0.0:
+		arm = minf(arm, 2.7)
+	_arm_cur = lerpf(_arm_cur, arm, minf((7.0 if finisher_t > 0.0 else 3.0) * delta, 1.0))
+	_shoulder_clear()
+	spring.spring_length = _arm_cur
+	_camera_obstruction() # may shorten spring_length (bodies, crowded lens, walls)
+	_arm_cur = minf(_arm_cur, spring.spring_length) # ease back out from wherever a wall held it
+	var final_len := maxf(spring.spring_length - 0.55 * pk, minf(spring.spring_length, CAM_MIN_ARM))
+	spring.spring_length = final_len
+	if final_len < CAM_MIN_ARM and _lens_q != null and not _lens_ok(spring.global_position + spring.global_transform.basis.z.normalized() * final_len, get_world_3d().direct_space_state):
+		spring.position.x = 0.0 # even the shoulder is in the wall (a one-sided collider): the lens goes to his head
+	# the spring places the lens on its next physics tick; place it now so a fast turn never shows a
+	# frame from inside the wall
+	var lens_z: float = minf(final_len, spring.get_hit_length()) if spring.get_hit_length() > 0.05 else final_len
+	var toe: float = -OTS_TOE * shoulder_side * clampf(spring.position.x / OTS_SHOULDER, 0.0, 1.0) if ots else 0.0
+	camera.transform = Transform3D(Basis(Vector3.UP, toe), Vector3(0.0, 0.0, lens_z))
+	_self_fade()
+
+
+## Over the shoulder (the default) or the classic chase camera (Settings.camera_mode).
+func ots_camera() -> bool:
+	return int(Settings.camera_mode) == 0
+
+
+## A big move (a kick, an Art): the over-the-shoulder arm backs off for `hold` s so it reads, then
+## returns. (The classic camera is far enough out already.)
+func cam_pull_out(k: float, hold := 0.6) -> void:
+	_pull_k = clampf(maxf(_pull_k, k), 0.0, 1.0)
+	_pull_hold = maxf(_pull_hold, hold)
+
+
+## QA4 #3: in a small room an NPC (map/cemetery_office.gd sets look_hint to Lionel) drifts into frame
+## when the player isn't steering the camera: the camera eases round behind Sol toward him.
+func _look_hint_tick(dt: float) -> void:
+	_look_idle += dt
+	if look_hint == null or not is_instance_valid(look_hint) or (lock_target != null) or _look_idle < 1.0:
+		return
+	var to: Vector3 = look_hint.global_position - global_position
+	to.y = 0.0
+	if to.length() > 7.0 or to.length() < 0.3:
+		return
+	var want := atan2(-to.x, -to.z) + 0.18 # behind Sol, Lionel a touch left of him
+	cam_yaw = lerp_angle(cam_yaw, want, minf(1.6 * dt, 1.0))
+	cam_pitch = lerpf(cam_pitch, maxf(cam_pitch, -0.35), minf(1.6 * dt, 1.0))
+
+
+## A heavy connect (a kick, a heavy or a finisher strike): a short punch-in of the arm and the FOV.
+## `k` 0..1; reduce motion scales it down (_camera_tick).
+func cam_punch_in(k: float) -> void:
+	_punch_in = clampf(maxf(_punch_in, k), 0.0, 1.0)
+	_combat_hold = COMBAT_CALM
+
+
+## The nearest enemy close enough to put the camera in its fight framing (null when calm).
+func _combat_foe():
+	if main == null or main.enemies_root == null:
+		return null
+	var best = null
+	var best_d := COMBAT_CAM_RANGE
+	for e in main.enemies_root.get_children():
+		if not (e is Node3D) or e.get("dead") == true or e.get("dormant") == true:
+			continue
+		var br = e.get("body_radius")
+		var d: float = e.global_position.distance_to(global_position) - (float(br) if br != null else 0.0)
+		if d < best_d:
+			best_d = d
+			best = e
+	return best
+
+
+## The over-the-shoulder offset shrinks when a wall is at his right (the arm would start inside it).
+var _shoulder_q: PhysicsShapeQueryParameters3D
+
+
+func _shoulder_clear() -> void:
+	if not is_inside_tree():
+		return
+	var space := get_world_3d().direct_space_state
+	if _shoulder_q == null:
+		_shoulder_q = PhysicsShapeQueryParameters3D.new()
+		var sh := SphereShape3D.new()
+		sh.radius = 0.24
+		_shoulder_q.shape = sh
+		_shoulder_q.collision_mask = 1 | 512
+		_shoulder_q.exclude = [get_rid()]
+	var right: Vector3 = pivot.global_transform.basis.x.normalized()
+	var full: float = (OTS_SHOULDER if ots_camera() else CAM_SHOULDER) * shoulder_side
+	_shoulder_q.transform = Transform3D(Basis(), pivot.global_position)
+	_shoulder_q.motion = right * full
+	var r := space.cast_motion(_shoulder_q)
+	var want: float = full * (r[0] if r.size() > 0 else 1.0)
+	# in at once, back out gently (and across smoothly on a shoulder swap)
+	if absf(want) < absf(spring.position.x) and signf(want) == signf(spring.position.x):
+		spring.position.x = want
+	else:
+		spring.position.x = move_toward(spring.position.x, want, get_process_delta_time() * (4.0 if signf(want) != signf(spring.position.x) else 1.5))
+
+
+## Sol fades out when the lens is pressed right behind his head (a tight corner indoors).
+func _self_fade() -> void:
+	var d: float = camera.global_position.distance_to(pivot.global_position)
+	var f := clampf((1.3 - d) / 0.6, 0.0, 1.0) * 0.8
+	if absf(f - cam_self_fade) < 0.04 and not (f == 0.0 and cam_self_fade > 0.0):
+		return
+	if cam_self_fade == 0.0 and f > 0.0:
+		_self_fade_nodes = visual.find_children("*", "GeometryInstance3D", true, false)
+	cam_self_fade = f
+	for n in _self_fade_nodes:
+		if is_instance_valid(n):
+			(n as GeometryInstance3D).transparency = f
+	if f == 0.0:
+		_self_fade_nodes.clear()
+
+
 ## QA2 #8: the lens never sits inside a body. A street enemy the camera is inside is hidden for
 ## those frames; a boss (too big to hide) pulls the camera arm in short of its body instead.
 var cam_hidden := {} # enemy -> true while its visual is hidden from the lens
@@ -598,6 +808,7 @@ func _camera_obstruction() -> void:
 				if d < 0.8 and cp.y > ep.y - 0.3 and cp.y < ep.y + 2.7:
 					_cam_hide(e, true)
 	want = minf(want, _cam_clear_length(o, dirv, want))
+	want = minf(want, _cam_safe_length(o, dirv, want))
 	if want < spring.spring_length:
 		spring.spring_length = want
 	# give back the ones the lens has left
@@ -659,6 +870,60 @@ func _cam_clear_length(o: Vector3, dirv: Vector3, length: float) -> float:
 			hi = mid
 		else:
 			lo = mid
+	return lo
+
+
+## ROUND 5: the hard guarantee under the comfort pass above. The lens point needs CAM_LENS of open air
+## and a clear line from Sol's head (the spring's sphere cast misses walls it starts inside, and thin
+## or one-sided interior walls); otherwise the arm shortens, down to CAM_MIN_ARM.
+var _lens_q: PhysicsShapeQueryParameters3D
+var _lens_ray: PhysicsRayQueryParameters3D
+
+
+func _lens_ok(pt: Vector3, space: PhysicsDirectSpaceState3D) -> bool:
+	_lens_q.transform = Transform3D(Basis(), pt)
+	if not space.intersect_shape(_lens_q, 1).is_empty():
+		return false
+	_lens_ray.from = pivot.global_position
+	_lens_ray.to = pt
+	return space.intersect_ray(_lens_ray).is_empty()
+
+
+func _cam_safe_length(o: Vector3, dirv: Vector3, length: float) -> float:
+	if not is_inside_tree():
+		return length
+	var space := get_world_3d().direct_space_state
+	if _lens_q == null:
+		_lens_q = PhysicsShapeQueryParameters3D.new()
+		var sh := SphereShape3D.new()
+		sh.radius = CAM_LENS
+		_lens_q.shape = sh
+		_lens_q.collision_mask = 1 | 512
+		_lens_q.exclude = [get_rid()]
+		_lens_ray = PhysicsRayQueryParameters3D.create(Vector3.ZERO, Vector3.ONE, 1 | 512, [get_rid()])
+	# first ask for a roomier 0.32 m round the lens (a fridge door, a hanging bag or a door frame
+	# filling half the frame reads as clipping too); fall back to the hard CAM_LENS
+	(_lens_q.shape as SphereShape3D).radius = 0.32
+	var soft := _cam_search(o, dirv, length, space)
+	(_lens_q.shape as SphereShape3D).radius = CAM_LENS
+	if soft > CAM_MIN_ARM + 0.4:
+		return soft
+	return maxf(soft, _cam_search(o, dirv, length, space))
+
+
+func _cam_search(o: Vector3, dirv: Vector3, length: float, space: PhysicsDirectSpaceState3D) -> float:
+	if _lens_ok(o + dirv * length, space):
+		return length
+	var lo := CAM_MIN_ARM
+	if not _lens_ok(o + dirv * lo, space):
+		lo = 0.0 # pressed into a corner: the lens sits at the (wall-clamped) shoulder
+	var hi := length
+	for i in 6:
+		var mid := (lo + hi) * 0.5
+		if _lens_ok(o + dirv * mid, space):
+			lo = mid
+		else:
+			hi = mid
 	return lo
 
 
@@ -923,6 +1188,8 @@ func _combo_strike(name: String, n: int, target) -> void:
 		shake = maxf(shake, float(m.shake))
 		main.rumble(0.4, 0.0 if n < 3 else 0.5, 0.08)
 		main.set_slowmo(0.06, float(m.stop)) # hit-stop
+		if last:
+			cam_punch_in(0.45) # the chain's finisher lands closer
 
 
 ## Land a waiting strike right away (a new move is replacing it).
@@ -977,6 +1244,16 @@ func _setup_combat_input() -> void:
 		lp.button_index = JOY_BUTTON_RIGHT_STICK
 		lp.device = -1
 		InputMap.action_add_event("lock_on", lp)
+	# shoulder_swap: G, or the mouse's back thumb button (every pad button is taken; the Options
+	# camera setting covers a pad player who wants the classic camera)
+	if not InputMap.has_action("shoulder_swap"):
+		InputMap.add_action("shoulder_swap", 0.25)
+		var sk := InputEventKey.new()
+		sk.physical_keycode = KEY_G
+		InputMap.action_add_event("shoulder_swap", sk)
+		var sm := InputEventMouseButton.new()
+		sm.button_index = MOUSE_BUTTON_XBUTTON1
+		InputMap.action_add_event("shoulder_swap", sm)
 	if InputMap.has_action("dash"):
 		for ev in InputMap.action_get_events("dash"):
 			if (ev is InputEventKey and ev.physical_keycode == KEY_Q) or (ev is InputEventJoypadButton and ev.button_index == JOY_BUTTON_RIGHT_SHOULDER):
@@ -1442,6 +1719,7 @@ func _strike(name: String, target) -> void:
 		shake = maxf(shake, float(m.shake))
 		main.rumble(0.5, 0.6, 0.12)
 		main.set_slowmo(0.06, float(m.stop))
+		cam_punch_in(0.8 if heavy else 0.35) # the camera punches in on the connect
 
 
 ## Parry: a short guard; an enemy whose wind-up is under way in reach is turned aside.
@@ -1693,11 +1971,18 @@ func _process(delta: float) -> void:
 	if lock_target != null and _lock_valid(lock_target):
 		_lock_camera(real_dt) # the stick flicks between targets instead (_lock_tick)
 	elif look.length() > 0.0:
+		_look_idle = 0.0
 		var curve := look * look.length() # finer control near center
 		cam_yaw -= curve.x * Settings.pad_yaw() * real_dt
 		cam_pitch = clampf(cam_pitch - curve.y * Settings.pad_pitch() * Settings.y_sign() * real_dt, -1.1, 0.35)
+	_look_hint_tick(real_dt)
 	pivot.rotation = Vector3(cam_pitch, cam_yaw, 0.0)
-	pivot.position.y = move_toward(pivot.position.y, CAM_CROUCH if crouched else CAM_STAND, delta * 3.0)
+	if ots_camera():
+		pivot.position.y = move_toward(pivot.position.y, OTS_PIVOT_CROUCH if crouched else OTS_PIVOT, delta * 3.0)
+	else:
+		pivot.position.y = move_toward(pivot.position.y, CAM_CROUCH if crouched else CAM_STAND, delta * 3.0)
+	if InputMap.has_action("shoulder_swap") and Input.is_action_just_pressed("shoulder_swap"):
+		shoulder_side = -shoulder_side
 	if shake > 0.0:
 		var sk := shake * 0.25 * HFx.shake_scale() # settings: reduced camera shake
 		camera.h_offset = randf_range(-1.0, 1.0) * sk
@@ -1713,24 +1998,7 @@ func _process(delta: float) -> void:
 		punch = punch.lerp(Vector2.ZERO, minf(real_dt * 18.0, 1.0))
 		if punch.length() < 0.002:
 			punch = Vector2.ZERO
-	var target_fov: float = Settings.fov # SETTINGS HOOK: field of view (the dash / sprint kicks ride on it)
-	var kick := 0.35 if Settings.reduce_motion else 1.0
-	if dash_t > 0.0:
-		target_fov += 20.0 * kick
-	elif sprinting:
-		target_fov += 8.0 * kick
-	camera.fov = lerpf(camera.fov, target_fov, 10.0 * delta)
-	# the execution: the camera arm pulls in tight, then eases back out
-	if finisher_t > 0.0:
-		camera.fov = lerpf(camera.fov, 55.0, 8.0 * delta)
-	var arm := cam_arm
-	if lock_target != null and _lock_valid(lock_target):
-		var br = lock_target.get("body_radius")
-		arm = 5.3 + (clampf(float(br) * 0.9, 0.0, 1.6) if br != null else 0.0) # a boss: pull out to frame him
-	if arm_cap > 0.0:
-		arm = minf(arm, arm_cap) # MANOR HOOK
-	spring.spring_length = lerpf(spring.spring_length, 2.7 if finisher_t > 0.0 else arm, (7.0 if finisher_t > 0.0 else 3.0) * delta)
-	_camera_obstruction()
+	_camera_tick(delta, real_dt)
 	if dead:
 		return
 
@@ -1781,7 +2049,9 @@ func _lock_camera(dt: float) -> void:
 	var flat := Vector2(to.x, to.z).length()
 	var want_yaw := atan2(-to.x, -to.z)
 	cam_yaw = lerp_angle(cam_yaw, want_yaw, minf(7.0 * dt, 1.0))
-	var want_pitch := clampf(atan2(to.y, maxf(flat, 0.5)) * 0.6 - 0.2, -0.7, 0.15)
+	var want_pitch := clampf(atan2(to.y, maxf(flat, 0.5)) * 0.6 - 0.2, -0.45, 0.15) # QA4: never overhead
+	if ots_camera():
+		want_pitch = clampf(atan2(to.y - 0.3, maxf(flat, 0.5)) * 0.5 - 0.1, -0.35, 0.3) # over the shoulder: head height, looking at him
 	cam_pitch = lerpf(cam_pitch, want_pitch, minf(5.0 * dt, 1.0))
 	if lock_reticle != null:
 		lock_reticle.global_position = lp
@@ -1800,11 +2070,14 @@ const GHOST_SHADER := """
 shader_type spatial;
 render_mode unshaded, cull_back, depth_draw_always, shadows_disabled;
 uniform vec4 col : source_color = vec4(0.08, 0.06, 0.12, 1.0);
+uniform vec4 rim_col : source_color = vec4(0.62, 0.8, 1.0, 1.0);
 uniform float alpha = 0.45;
 void fragment() {
-	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0);
-	ALBEDO = col.rgb * (0.7 + 2.2 * rim);
-	ALPHA = alpha * (0.45 + 0.55 * rim);
+	// ROUND 5 (V10): a dark body that reads as a silhouette on a pale floor, edged with a bright cold
+	// fresnel rim that reads on a black street
+	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.2);
+	ALBEDO = mix(col.rgb, rim_col.rgb * 1.9, rim);
+	ALPHA = clamp(alpha * (0.62 + 0.75 * rim), 0.0, 1.0);
 }
 """
 static var _ghost_shader: Shader
@@ -1921,7 +2194,7 @@ func _spawn_ghost() -> void:
 	var i := ghost_next % n
 	ghost_next = (i + 1) % n
 	var hot := frenzy_t > 0.0 or rage_t > 0.0
-	spawn_afterimage(i, Color(0.7, 0.0, 0.05) if hot else Color(0.08, 0.06, 0.12), 0.4 if hot else 0.45, 0.0, 0.25)
+	spawn_afterimage(i, Color(0.7, 0.0, 0.05) if hot else Color(0.06, 0.035, 0.09), 0.4 if hot else 0.5, 0.0, 0.25)
 
 
 ## Red Afterimage (blood_rite.gd): a crimson Sol left where the dash began, holding until it bursts.
@@ -1967,6 +2240,7 @@ func spawn_afterimage(i: int, col: Color, alpha: float, hold: float, fade: float
 			else:
 				gm.visible = false
 		m.set_shader_parameter("col", col)
+		m.set_shader_parameter("rim_col", Color(1.0, 0.32, 0.18) if col.r > 0.4 else Color(0.62, 0.8, 1.0)) # hot ghosts rim crimson-orange
 		m.set_shader_parameter("alpha", alpha)
 	else:
 		g.global_transform = visual.global_transform
