@@ -226,6 +226,6 @@ Boss pool reminder: the Hollow Alpha, Marcus Crane and Cassius Vane are drawn pe
 | `subway_token_booth` | Vesper Line ticket hall | the booth logbook's last float count |
 | `manor_music_box` | Belle Rive nursery | the birth record: ward 3, bed 14 → 0314 |
 | `manor_master_strongbox` | Belle Rive master bedroom | Rive's household book: the date Her Grace came home (1989-10-31 → 1031) |
-| `clocktower_strongbox` | Vesper Clock Tower, top room | the bell-ringer's card: the hands stopped at twelve, the night of the 9th → 1209 |
+| `clocktower_strongbox` | Vesper Clock Tower, top room | the bell-ringer's card: the hour and the month the hands stopped (twelve, October) → 1210 |
 | `undercroft_reliquary` | the Undercroft Depths | Lacombe's surgical log: Lot 7, 3 a.m., 1979 → 7379 |
 | `lair_nia_lockbox` | the lair, Nia's bench | Nia's note to herself: the day she found it ("Sept. 15. Don't tell him.") → 0915 |
