@@ -99,8 +99,8 @@ func run(t: SceneTree, main, chk: Callable) -> bool:
 	var log0: int = hud.shown_log.size()
 	hud.popup("FIRST LINE")
 	hud.popup("SECOND LINE")
+	hud.popup("SECOND LINE") # a repeat of the last queued line: skipped
 	hud.announce("SUNRISE\nVampires burn.\nCoffins are full again.")
-	hud.popup("SECOND LINE") # repeat of the last queued: skipped
 	var queued := 0
 	for q in hud.messages:
 		if q in ["FIRST LINE", "SECOND LINE"] or String(q).begins_with("SUNRISE"):
