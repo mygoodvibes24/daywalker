@@ -512,7 +512,9 @@ func _stage_burst() -> void:
 		_ppos() + Vector3(0, 3.0, 0)], perch + Vector3(0, 1.3, 0))
 	if _moon_behind:
 		_extras.append(_build_moon(cam0, perch + Vector3(0, 1.4, 0)))
-	cs.shot(0.0, 3.6, [cam0, perch + Vector3(0, 1.3, 0), 30.0], [cam0 + Vector3(0, 0.1, 0), perch + Vector3(0, 1.45, 0), 23.0])
+	var her_d := cam0.distance_to(perch)
+	var fov0 := clampf(rad_to_deg(2.0 * atan(7.0 / her_d)), 10.0, 30.0) # she fills about a quarter of the frame
+	cs.shot(0.0, 3.6, [cam0, perch + Vector3(0, 1.3, 0), fov0 * 1.3], [cam0 + Vector3(0, 0.1, 0), perch + Vector3(0, 1.3, 0), fov0])
 	cs.line(0.4, line_id)
 	# 3.6-5.2: the wall behind the arena boils; something hits it from outside
 	var camw := end_pos + f * 7.0 + s * 2.0 + Vector3(0, 1.5, 0)
@@ -590,13 +592,14 @@ func _build_moon(cam: Vector3, her: Vector3) -> Node3D:
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.billboard_keep_scale = true # without this the billboard drops the node scale (a 1 m dot)
 	m.albedo_texture = _moon_tex()
 	m.disable_fog = true
 	q.material_override = m
 	q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var d := cam.distance_to(her)
 	main.add_child(q)
-	var size := 0.536 * (d + 40.0) * 0.3 # about a third of the frame's height at the shot's 30 degrees
+	var size := (d + 40.0) * 0.3 * 2.0 * tan(deg_to_rad(clampf(rad_to_deg(2.0 * atan(7.0 / maxf(d, 1.0))), 10.0, 30.0)) * 0.5) * 1.2 # about a third of the frame at the shot's closing FOV
 	q.global_position = her + dir * 40.0 + Vector3(0, size * 0.12, 0)
 	q.scale = Vector3.ONE * size
 	return q

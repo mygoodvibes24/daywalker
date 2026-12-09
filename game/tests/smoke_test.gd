@@ -2303,7 +2303,7 @@ func _boss_parry_checks(m, boss) -> bool:
 		"chain": [{"type": "swipe", "windup": 0.3, "range": 3.0, "dmg": 15.0, "recover": 0.6}]}
 	boss.state = "windup"
 	boss.state_t = 0.3
-	ok = _check("a boss swipe near its strike is parryable", p._parryable(boss) and boss.parry_open()) and ok
+	ok = _check("a boss swipe near its strike is parryable (dead %s, dormant %s, shown %s, entrance %s)" % [boss.dead, boss.dormant, boss.visual.visible, boss.in_entrance], p._parryable(boss) and boss.parry_open()) and ok
 	p._parry()
 	await _wait_physics(3)
 	m.clear_slowmo()
