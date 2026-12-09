@@ -235,9 +235,9 @@ func run(tree_: SceneTree, main_, check_: Callable) -> bool:
 		vcam.current = false
 	p.camera.make_current()
 	var probe_node: Node3D = null
-	for ch in main.city.get_children():
-		if ch is MeshInstance3D and ch != m and ch != m.facade and (ch as Node3D).visible:
-			probe_node = ch
+	for cc in main.city.get_children():
+		if cc is MeshInstance3D and cc != m and cc != m.facade and (cc as Node3D).visible:
+			probe_node = cc
 			break
 	p.global_position = m.to_global(Vector3(-1.0, m.F0 + 0.1, -3.0))
 	p.velocity = Vector3.ZERO
