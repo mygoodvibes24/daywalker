@@ -1999,7 +1999,7 @@ func _menu_checks(main) -> bool:
 	var fx_ok := AudioServer.get_bus_effect_count(0) >= 2 and AudioServer.get_bus_effect(0, 0) is AudioEffectCompressor \
 		and AudioServer.get_bus_effect(0, 1) is AudioEffectLimiter and AudioServer.is_bus_effect_enabled(0, 1)
 	var AudioS = load("res://scripts/audio/audio.gd")
-	var hot := 0.0
+	var hot := -99.0
 	for k in ["combat", "boss", "boss_marcus", "boss_abomination", "boss_knight", "boss_hollow", "rival_crowe"]:
 		hot = maxf(hot, float(AudioS.MUSIC_DB[k]))
 	ok = _check("audio peaks: Master compressor + limiter, fight music trimmed (loudest %.1f dB), crypt bed %.0f dB" % [hot, AudioS.CRYPT_DB],
