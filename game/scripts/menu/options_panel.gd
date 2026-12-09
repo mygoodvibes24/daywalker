@@ -60,6 +60,7 @@ const ROWS := [
 		["hint_mode", "Control hints", "choice", SettingsScript.HINT_MODES],
 		["button_icons", "Button icons", "choice", SettingsScript.BUTTON_ICONS],
 		["hunt_cutscene", "Play the Begin the Hunt cutscene", "toggle"],
+		["touch_controls", "Touch controls (phone)", "toggle"],
 		["touch_size", "Touch controls size", "slider", 0.7, 1.4, 0.05, "%d%%", 100.0],
 		["touch_opacity", "Touch controls opacity", "slider", 0.2, 1.0, 0.05, "%d%%", 100.0],
 	],

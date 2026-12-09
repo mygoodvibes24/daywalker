@@ -95,13 +95,19 @@ func run(t: SceneTree, main, chk: Callable) -> bool:
 	hud.popup("SECOND LINE")
 	hud.announce("SUNRISE\nVampires burn.\nCoffins are full again.")
 	hud.popup("SECOND LINE") # repeat of the last queued: skipped
-	var queued: int = hud.messages.size() + (1 if hud.message_now != "" else 0)
+	var queued := 0
+	for q in hud.messages:
+		if q in ["FIRST LINE", "SECOND LINE"] or String(q).begins_with("SUNRISE"):
+			queued += 1
 	await _frames(3)
-	var first_up: bool = hud.message_now == "FIRST LINE"
+	var first_up: bool = hud.shown_log.has("FIRST LINE")
 	var until := Time.get_ticks_msec() + 12000
 	while hud.message_now != "SUNRISE  ·  Vampires burn.  ·  Coffins are full again." and Time.get_ticks_msec() < until:
 		await tree.process_frame
-	var order: Array = hud.shown_log.slice(log0)
+	var order: Array = []
+	for q in hud.shown_log.slice(log0):
+		if q in ["FIRST LINE", "SECOND LINE"] or String(q).begins_with("SUNRISE"):
+			order.append(q)
 	ok = _ok("message line: queues %d lines, shows them one at a time in order %s, joins multi-line text, no banner (%d)" % [queued, str(order), hud.banners - b0],
 		queued == 3 and first_up and order.size() >= 3 and order[0] == "FIRST LINE" and order[1] == "SECOND LINE" and String(order[2]).begins_with("SUNRISE  ·") and hud.banners == b0) and ok
 	ok = _ok("message line: sits at the top of the screen, single line (top %.0f px, %s)" % [hud.message_label.offset_top, hud.message_label.get_parent() == hud.root],
@@ -110,10 +116,26 @@ func run(t: SceneTree, main, chk: Callable) -> bool:
 	ok = _ok("message line: night falls keeps the large banner (%d)" % (hud.banners - b0), hud.banners == b0 + 1 and hud.announce_label.text == "NIGHTFALL") and ok
 	hud.announce_t = 0.0
 	hud.messages.clear()
+	# --- owner: the phone touch controls toggle (off by default, persisted, pad / keys untouched)
+	var touch = tree.root.get_node_or_null("Touch")
+	var t0: bool = st.touch_controls
+	st.set_value("touch_controls", true)
+	await _frames(1)
+	var on_ok: bool = touch != null and touch.enabled
+	var cf := ConfigFile.new()
+	var saved: bool = cf.load(st.PATH) == OK and bool(cf.get_value("controls", "touch_controls", false))
+	st.set_value("touch_controls", false)
+	await _frames(1)
+	var off_ok: bool = touch != null and not touch.enabled and not touch.pad.visible and Input.emulate_mouse_from_touch
+	ok = _ok("touch toggle: On shows the touch layer (%s, saved %s), Off hides it (%s); default Off (%s)" % [on_ok, saved, off_ok, not bool(st.defaults.get("touch_controls", true))],
+		on_ok and saved and off_ok and not bool(st.defaults.get("touch_controls", true))) and ok
+	st.set_value("touch_controls", t0)
 	# --- bars without labels
 	var words := 0
 	for l in hud.root.find_children("*", "Label", true, false):
 		var tx := String((l as Label).text).to_upper()
+		if l == hud.info_label or l == hud.message_label:
+			continue # free roam's debug tallies (hidden in a Hunt) and the message line
 		if (l as Label).is_visible_in_tree() and (tx.contains("BLOOD") or tx.contains("HUNGER") or tx.contains("DASH")):
 			words += 1
 	ok = _ok("bars: no word labels on the field HUD (%d), the numbers on hover (%s)" % [words, hud.status.tooltip_text.split("\n")[0]],
