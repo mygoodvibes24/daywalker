@@ -2029,6 +2029,8 @@ func _menu_checks(main) -> bool:
 	var opt_k: float = opt_panel.fit_scale(Vector2(1280, 720))
 	ok = _check("the Options panel fits 720p with Back on screen (%.0f px x %.2f)" % [opt_h, opt_k], opt_h * opt_k <= 720.0 and opt_k >= 0.85 and opt_panel.back_button.get_parent() == opt_panel.get_child(0)) and ok
 	menu._back()
+	ok = _check("the main menu has the touch controls toggle (%s)" % (menu.touch_button.text if menu.touch_button != null else "none"),
+		menu.touch_button != null and menu.touch_button.text.begins_with("Touch controls (phone)") and menu.touch_button.text.ends_with("Off")) and ok
 	menu.debug_show("controls")
 	await process_frame
 	ok = _check("Controls screen opens", menu.controls.visible) and ok
