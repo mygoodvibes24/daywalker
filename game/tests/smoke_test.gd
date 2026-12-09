@@ -1997,6 +1997,15 @@ func _menu_checks(main) -> bool:
 	for f in ["res://scripts/settings.gd", "res://scripts/audio/audio.gd", "res://scripts/audio/dialogue.gd"]:
 		no_add_bus = no_add_bus and not FileAccess.get_file_as_string(f).contains("AudioServer.add_bus(")
 	ok = _check("web audio: no runtime AudioServer.add_bus() (breaks the Web Audio buses)", no_add_bus) and ok
+	# QA4 #14: a gentle compressor then a limiter on Master, from the layout (not added at runtime)
+	var fx_ok := AudioServer.get_bus_effect_count(0) >= 2 and AudioServer.get_bus_effect(0, 0) is AudioEffectCompressor \
+		and AudioServer.get_bus_effect(0, 1) is AudioEffectLimiter and AudioServer.is_bus_effect_enabled(0, 1)
+	var AudioS = load("res://scripts/audio/audio.gd")
+	var hot := -99.0
+	for k in ["combat", "boss", "boss_marcus", "boss_abomination", "boss_knight", "boss_hollow", "rival_crowe"]:
+		hot = maxf(hot, float(AudioS.MUSIC_DB[k]))
+	ok = _check("audio peaks: Master compressor + limiter, fight music trimmed (loudest %.1f dB), crypt bed %.0f dB" % [hot, AudioS.CRYPT_DB],
+		fx_ok and hot <= -7.0 and AudioS.CRYPT_DB <= -12.0) and ok
 
 	# the main menu scene loads, builds the lair and its screens
 	main.queue_free()
@@ -2462,6 +2471,72 @@ func _modifier_checks(m) -> bool:
 	return ok
 
 
+## QA4 #1: over 30 seeds, no generated site or micro-POI stands on a landmark's door or footprint
+## (a field boss and its plinth filled Sanguine's doorway), and every seed still fills its Hunt.
+func _keep_out_checks(m) -> bool:
+	var Sp = load("res://scripts/hunt/poi_spawner.gd")
+	var Mi = load("res://scripts/hunt/micro_poi.gd")
+	var bad: Array = []
+	var fewest_sites := 1 << 20
+	var fewest_micros := 1 << 20
+	for seed_ in 30:
+		var sites: Array = Sp.generate(1000 + seed_ * 7919, m.city)
+		var avoid: Array = []
+		for e in sites:
+			avoid.append(e.pos)
+			var hit: String = Sp.in_keep_out(Vector2(e.pos.x, e.pos.z), 4.0)
+			if hit != "":
+				bad.append("%s@%s" % [e.type, hit])
+		var micros: Array = Mi.generate(1000 + seed_ * 7919, m.city, avoid)
+		for e in micros:
+			var hit: String = Sp.in_keep_out(Vector2(e.pos.x, e.pos.z))
+			if hit != "":
+				bad.append("%s@%s" % [e.type, hit])
+		fewest_sites = mini(fewest_sites, sites.size())
+		fewest_micros = mini(fewest_micros, micros.size())
+	var ok := _check("30 seeds: no site or micro-POI on a landmark door (Sanguine, Belle Rive, the Vesper stair, the office, the clock tower, the well) %s" % [bad.slice(0, 6)], bad.is_empty())
+	ok = _check("30 seeds still fill the Hunt (fewest %d sites, %d micro-POIs)" % [fewest_sites, fewest_micros], fewest_sites >= 18 and fewest_micros >= 8) and ok
+	var dressed = load("res://scripts/hunt/poi_dressing.gd").mats().get("stone")
+	ok = _check("the Landmark plinth's stone is textured, not flat grey", dressed is StandardMaterial3D and dressed.albedo_texture != null) and ok
+	return ok
+
+
+## QA4 #8: Amos, Lionel, the captive and the dancers each look their own (material recolour, build,
+## accessories), the skinned mesh itself untouched, and Lionel's cap sits on top of his head.
+func _npc_look_checks(m) -> bool:
+	var NL = load("res://scripts/world/npc_look.gd")
+	var ps := load("res://assets/characters/civilian/civilian_anim.scn") as PackedScene
+	var ref := ps.instantiate() as Node3D
+	var ref_mesh: Mesh = (ref.get_node("Skeleton/Body") as MeshInstance3D).mesh
+	ref.free()
+	var jackets := {}
+	var mesh_same := true
+	var looks := [NL.look_for("lionel"), NL.look_for("amos"), NL.look_for("captive")]
+	for i in 6:
+		looks.append(NL.random_look(i * 31 + 5))
+	var cap_ok := false
+	for i in looks.size():
+		var mdl := ps.instantiate() as Node3D
+		m.add_child(mdl)
+		NL.apply(mdl, looks[i])
+		var body := mdl.get_node("Skeleton/Body") as MeshInstance3D
+		var mat = body.get_surface_override_material(0)
+		mesh_same = mesh_same and body.mesh == ref_mesh and mat is ShaderMaterial
+		if mat is ShaderMaterial:
+			jackets[str(mat.get_shader_parameter("jacket"))] = true
+		if i == 0:
+			var sk := mdl.get_node("Skeleton") as Skeleton3D
+			var head := sk.get_node_or_null("NpcLookHead") as Node3D
+			if head != null and head.get_child_count() > 0:
+				var rest := sk.get_bone_global_rest(sk.find_bone("Head"))
+				var crown: Vector3 = rest * (head.get_child(0) as Node3D).position
+				cap_ok = crown.y > 1.72 and absf(crown.z) < 0.06 # on top of the skull, not behind it (the "dark lump")
+		mdl.free()
+	var ok := _check("NPC looks: %d distinct jackets over %d civilians, by material only (the skinned mesh is the scene's own)" % [jackets.size(), looks.size()], jackets.size() >= 7 and mesh_same)
+	ok = _check("Lionel's peaked cap sits on his crown (no lump behind his head)", cap_ok) and ok
+	return ok
+
+
 ## L2: micro-POIs between the camps: a cache, a captive, a blood fridge and a shrine, each one use.
 func _micro_checks(m) -> bool:
 	var ok := true
@@ -2798,6 +2873,35 @@ func _hunt_checks() -> bool:
 	ok = _check("the Hunt map shows the Vesper Line and Sanguine (%s)" % [under_types], "vesper" in under_types and "club" in under_types) and ok
 	ok = await _modifier_checks(m) and ok
 	ok = await _micro_checks(m) and ok
+	ok = _keep_out_checks(m) and ok
+	ok = _npc_look_checks(m) and ok
+	# QA4 #7 / #16: every landmark flag implies a Hunt; no absolute get_node before the panel is in
+	# the tree; the lair's pause menu doesn't ask for the missing toggle_rain action
+	var MM = load("res://scripts/menu/main_menu.gd")
+	var flags_ok := true
+	for f in ["manor", "subway", "club", "office", "clocktower", "undercroft"]:
+		flags_ok = flags_ok and f in MM.HUNT_FLAGS
+	ok = _check("?manor, ?subway, ?club, ?office and ?clocktower start a Hunt without &autohunt", flags_ok) and ok
+	# QA4 #6: Sol's fill sits a fixed distance from him on the camera side (no bleach up close, no
+	# black when the arm is long) and rises when the camera looks into the sun
+	var SL = load("res://scripts/sol_light.gd")
+	var fill_ok := false
+	if m.atmo != null and m.atmo.fill != null and m.atmo.fill.is_inside_tree():
+		await process_frame
+		var fd: float = m.atmo.fill.global_position.distance_to(m.player.global_position + Vector3(0, SL.CHEST, 0))
+		fill_ok = fd > SL.FILL_DIST - 0.3 and fd < SL.FILL_DIST + 0.9 and m.atmo.fill.light_cull_mask == m.atmo.SOL_LIGHT_LAYER
+	var tc := Camera3D.new()
+	m.add_child(tc)
+	tc.look_at_from_position(Vector3(0, 2, 5), Vector3(0, 2, 0), Vector3.UP) # looking down -Z
+	var back_k: float = SL.backlit(Vector3(0, -0.5, 1), tc) # light travelling +Z: toward the camera
+	var front_k: float = SL.backlit(Vector3(0, -0.5, -1), tc)
+	tc.free()
+	ok = _check("Sol's fill: a fixed %.1f m from him on the camera side, Sol-only; backlit %.2f vs front-lit %.2f" % [SL.FILL_DIST, back_k, front_k],
+		fill_ok and back_k > 0.8 and front_k < 0.1) and ok
+	var op_src := FileAccess.get_file_as_string("res://scripts/menu/options_panel.gd")
+	var pm_src := FileAccess.get_file_as_string("res://scripts/ui/pause_menu.gd")
+	ok = _check("console clean-ups: options panel reads Touch via the root, pause menu guards toggle_rain",
+		not op_src.contains("get_node_or_null(\"/root/Touch\")") and pm_src.contains("InputMap.has_action(\"toggle_rain\")")) and ok
 	var dists := {}
 	for poi in h.pois:
 		dists[load("res://scripts/map/map_layout.gd").district_at(poi.global_position.x, poi.global_position.z)] = true

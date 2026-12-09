@@ -96,14 +96,19 @@ static func test_flags() -> bool:
 	return false
 
 
+## Flags that imply a Hunt on their own (QA3 #11, QA4 #7): each landmark's test drop.
+const HUNT_FLAGS := ["autohunt", "bench", "undercroft", "manor", "subway", "club", "office", "clocktower"]
+
+
 static func _autohunt_wanted() -> bool:
-	if "--autohunt" in OS.get_cmdline_user_args() or "--undercroft" in OS.get_cmdline_user_args():
-		return true
+	for f in HUNT_FLAGS:
+		if f != "bench" and ("--" + f) in OS.get_cmdline_user_args():
+			return true
 	if not OS.has_feature("web"):
 		return false
 	var q := str(JavaScriptBridge.eval("window.location.search", true)).trim_prefix("?")
 	for part in q.split("&", false):
-		if part.split("=")[0] in ["autohunt", "bench", "undercroft"]: # PERF: ?bench runs the benchmark Hunt; ?undercroft implies a Hunt (QA3 #11)
+		if part.split("=")[0] in HUNT_FLAGS: # PERF: ?bench runs the benchmark Hunt; ?undercroft, ?manor, ?club... imply a Hunt
 			return true
 	return false
 
@@ -239,6 +244,9 @@ func _refresh_menu() -> void:
 		var s := SaveSlots.summary(latest)
 		cont_note.text = "        %s  ·  %d Hunt%s  ·  %s" % [s.label, int(s.hunts), "" if int(s.hunts) == 1 else "s", SaveSlots.format_date(s.last_played)]
 	load_button.disabled = not SaveSlots.any_save()
+	# QA4 #18: a click on the greyed Load Game no longer takes the highlight (focus)
+	load_button.focus_mode = Control.FOCUS_NONE if load_button.disabled else Control.FOCUS_ALL
+	load_button.mouse_default_cursor_shape = Control.CURSOR_ARROW if load_button.disabled else Control.CURSOR_POINTING_HAND
 	var live: Array[Button] = []
 	for b in buttons:
 		if b.visible and not b.disabled:

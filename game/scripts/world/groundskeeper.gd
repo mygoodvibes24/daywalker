@@ -5,6 +5,7 @@ extends Node3D
 ## Also runs the warm lights of his shed and dig site, which follow the street lamps (they wake
 ## at dusk with main's lamp material).
 
+const NpcLook = preload("res://scripts/world/npc_look.gd")
 const TALK_R := 5.5
 const LINES := "keeper_"
 
@@ -30,13 +31,9 @@ func _ready() -> void:
 			var h := body.get_aabb().size.y
 			if h > 0.1:
 				model.scale = Vector3.ONE * (1.74 / h)
-			# a darker, older work coat than the city's civilians
-			var tint := StandardMaterial3D.new()
-			tint.albedo_color = Color(0.0, 0.0, 0.0, 0.25)
-			tint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			tint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			body.material_overlay = tint
-			_hat(sk)
+			# QA4 #8: an olive work coat, brown cords, grey hair, a flat cap, glasses and a scarf
+			# (npc_look.gd), so he never reads as Lionel or one of the Pack's civilians
+			NpcLook.apply(model, NpcLook.look_for("amos"))
 		anim = model.get_node_or_null("AnimationPlayer") as AnimationPlayer
 		if anim != null and anim.has_animation("idle"):
 			anim.play("idle")
@@ -52,43 +49,6 @@ func _ready() -> void:
 	cs.position = Vector3(0, 0.88, 0)
 	body.add_child(cs)
 	add_child(body)
-
-
-## A flat cap on the head bone, so he never reads as one of the Pack's civilians.
-func _hat(sk: Skeleton3D) -> void:
-	var hb := -1
-	for i in sk.get_bone_count():
-		if sk.get_bone_name(i).to_lower().contains("head"):
-			hb = i
-			break
-	if hb < 0:
-		return
-	var att := BoneAttachment3D.new()
-	att.bone_idx = hb
-	sk.add_child(att)
-	var mi := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.105
-	cyl.bottom_radius = 0.115
-	cyl.height = 0.07
-	cyl.radial_segments = 10
-	mi.mesh = cyl
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.13, 0.11, 0.09)
-	m.roughness = 0.95
-	mi.material_override = m
-	var s := 1.0 / maxf(model.scale.x, 0.001)
-	mi.scale = Vector3.ONE * s
-	mi.position = Vector3(0, 0.16, 0.0) * s
-	att.add_child(mi)
-	var brim := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.2, 0.015, 0.1)
-	brim.mesh = bm
-	brim.material_override = m
-	brim.scale = mi.scale
-	brim.position = Vector3(0, 0.135, 0.1) * s
-	att.add_child(brim)
 
 
 func _main_node() -> Node:
