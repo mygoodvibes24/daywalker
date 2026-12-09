@@ -450,7 +450,7 @@ func _stage_draw() -> void:
 		boss.call("sheathe_blade")
 	# 0.0-2.8: up from his boots to the crowned helm
 	cs.shot(0.0, 2.8, [end_pos + f * 4.4 + s * 1.2 + Vector3(0, 0.5, 0), end_pos + Vector3(0, 0.7, 0), 40.0],
-		[end_pos + f * 5.0 + s * 1.2 + Vector3(0, h * 0.5, 0), end_pos + Vector3(0, h * 0.78, 0), 38.0], Tween.TRANS_SINE, Tween.EASE_IN_OUT)
+		[end_pos + f * 6.2 + s * 1.4 + Vector3(0, h * 0.45, 0), end_pos + Vector3(0, h * 0.68, 0), 40.0], Tween.TRANS_SINE, Tween.EASE_IN_OUT)
 	cs.line(0.9, line_id)
 	# 2.8-5.2: three-quarter, closer: he draws
 	cs.shot(2.8, 5.2, [end_pos + f * 4.6 + s * 2.6 + Vector3(0, h * 0.55, 0), end_pos + Vector3(0, h * 0.62, 0), 42.0],

@@ -18,7 +18,7 @@ func _build() -> void:
 	kind = 0
 	transformed = false
 	aura_color = Color(0.95, 0.15, 0.55)
-	base_overlay = Color(0.06, 0.05, 0.08, 0.62)
+	base_overlay = Color(0.06, 0.05, 0.08, 0.38) # blackened plate, but the body still reads at night
 	vein_color = Color(1.0, 0.1, 0.5)
 	vein_amount = 0.6
 	vein_scale = 7.0
