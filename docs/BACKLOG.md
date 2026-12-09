@@ -5,6 +5,8 @@ Requests from the owner's playtests that aren't built yet, in the order they'll 
 ## In progress
 - **PRIORITY 1: RE Requiem-style interaction and combat** (Next 1 below). Agent running.
 - **PRIORITY 2: story campaign** (Next 2 below). Agent running.
+- **Soundscape (owner):** no music in the street or regular fights. Music only in the lair/basement before a Hunt and in boss fights. Otherwise footsteps, blade and kick impacts, enemy attacks, place-dependent ambience, light rain when rain is on, occasional wind. Agent running.
+- **World scale (owner):** match the proportions of Sol, doors, cars, streets, storeys and props to RE Requiem (reference shots in scratchpad camera_ref/). Agent running.
 - Lag fix and over-the-shoulder camera: landed (a browser timing check is still due).
 - **Round 5 fixes** from docs/CRITIC_REPORT_R4.md (R4: 6.5 overall):
   - **N, combat camera:** a closer camera in fights, interior camera limits, kick knockdowns, a real scabbard.
