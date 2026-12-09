@@ -1455,8 +1455,8 @@ func _asset_r3_checks(main) -> bool:
 	await physics_frame
 	audio._update_context()
 	var ctx_wake: String = audio.context
-	ok = _check("music rule: near a sleeping, then waking field boss the music stays (%s, %s, fighting %s)" % [ctx_sleep, ctx_wake, fb.fighting],
-		ctx_sleep == "explore" and ctx_wake in ["explore", "combat"] and not fb.fighting) and ok
+	ok = _check("music rule: near a sleeping, then waking field boss there is still no music (%s, %s, fighting %s)" % [ctx_sleep, ctx_wake, fb.fighting],
+		ctx_sleep == "" and ctx_wake == "" and not fb.fighting) and ok
 	fb.take_hit(1.0, Vector3.FORWARD) # the fight is on
 	ok = _check("boss music: an engaged field boss plays the shared boss track (%s)" % audio.context, fb.fighting and audio.context == "boss") and ok
 	# a night boss: its theme waits for the fight (set_boss with the boss node)
@@ -1470,7 +1470,7 @@ func _asset_r3_checks(main) -> bool:
 	fb.dead = true
 	audio._calm_t = 99.0
 	audio._update_context()
-	ok = _check("boss music: a fallen field boss drops back to explore (%s)" % audio.context, audio.context == "explore") and ok
+	ok = _check("boss music: a fallen field boss's music fades out to silence (%s)" % audio.context, audio.context == "") and ok
 	main.enemies_root.remove_child(fb)
 	fb.free()
 	var rv = load("res://scripts/map/undercroft_rival.gd").new()
@@ -1484,12 +1484,12 @@ func _asset_r3_checks(main) -> bool:
 	rv.reset_to(rv.position)
 	audio._calm_t = 99.0
 	audio._update_context()
-	ok = _check("rival music: the duel ends when he goes back to his post (%s)" % audio.context, audio.context == "explore") and ok
+	ok = _check("rival music: the duel ends when he goes back to his post (%s)" % audio.context, audio.context == "") and ok
 	main.enemies_root.remove_child(rv)
 	rv.free()
 	audio.duel = null
 	audio.unlocked = was_unl
-	audio.set_music("explore", 0.1)
+	audio.set_music("", 0.1)
 	main.game_over = was_over
 	for n in ["wolf_roar", "claw_swipe", "pounce_whoosh", "lunge_whoosh", "body_fall", "boss_slam_impact"]:
 		ok = _check("creature SFX loads: " + n, audio._pick(n) != null) and ok
@@ -1675,34 +1675,9 @@ func _audio_checks(main) -> bool:
 				mute.append("%s.%s" % [bd.id, k])
 	ok = _check("every boss has a voiced intro and death line %s" % [mute], mute.is_empty()) and ok
 	ok = _check("hunt line ids exist for the run hooks", dlg.has_line("hunt_deploy_1") and dlg.has_line("curfew_warning") and dlg.has_line("boss_alpha_intro")) and ok
-	# music follows the fight: enemies near -> combat, boss -> boss, calm -> explore
-	_clear_enemies(main)
-	var was_over: bool = main.game_over
-	main.game_over = false
-	audio.attach_world(main)
-	audio._calm_t = 99.0
-	audio._poll_t = 0.0
-	await process_frame
-	await process_frame
-	ok = _check("music is the exploration bed with no enemies near", audio.context == "explore") and ok
-	_spawn(main, 0, main.player.global_position + Vector3(3, 0, 0))
-	audio._poll_t = 0.0
-	await process_frame
-	await process_frame
-	ok = _check("music switches to combat when enemies engage", audio.context == "combat") and ok
-	audio.set_boss(true)
-	ok = _check("music switches to the boss track", audio.context == "boss") and ok
-	audio.set_boss(false)
-	_clear_enemies(main)
-	audio._calm_t = 99.0
-	audio._poll_t = 0.0
-	await process_frame
-	await process_frame
-	ok = _check("music falls back to explore when calm", audio.context == "explore") and ok
-	audio.set_music("menu", 0.1)
-	ok = _check("menu music context", audio.context == "menu" and audio._music[audio._music_cur].stream != null) and ok
-	audio.set_music("explore", 0.1)
-	main.game_over = was_over
+	# owner's music rule: no music walking the street or fighting ordinary enemies there; music in the
+	# lair hub (and the menu) and in a boss fight; story scenes score with play_cue / stop
+	ok = await _soundscape_checks(main, audio) and ok
 	# Voice bus and subtitle setting round-trip
 	var path := "user://smoke_audio.cfg"
 	var keep: Dictionary = St.volume.duplicate()
@@ -1725,6 +1700,180 @@ func _audio_checks(main) -> bool:
 ## PERF: the quality presets set their values and reach the scene, the settings persist, the pause
 ## menu opens the shared tabbed panel, Very Low is truly minimal, dynamic resolution reacts, the
 ## first-use loads are pre-warmed, and a generous per-frame time guard at a fixed spot.
+## Every AudioStreamPlayer(3D) under `n` playing on the Music bus (music, or a world sound wrongly
+## routed as score).
+func _music_bus_players(n: Node, out: Array) -> Array:
+	if (n is AudioStreamPlayer or n is AudioStreamPlayer3D) and n.playing and String(n.bus) == "Music":
+		out.append(n.name)
+	for c in n.get_children():
+		_music_bus_players(c, out)
+	return out
+
+
+## Wait (up to `secs` of real time) for the Music bus to fall silent.
+func _music_quiet(secs: float) -> Array:
+	var t0 := Time.get_ticks_msec()
+	var busy: Array = _music_bus_players(root, [])
+	while not busy.is_empty() and Time.get_ticks_msec() - t0 < int(secs * 1000.0):
+		await process_frame
+		busy = _music_bus_players(root, [])
+	return busy
+
+
+## The owner's rule (soundscape round): no music walking the street or fighting ordinary enemies
+## there, only footsteps, blades, impacts and the place's ambience; music in the lair hub (lair_checks)
+## and in a boss fight; rain heard outdoors when it is on and not at all when it is off.
+func _soundscape_checks(main, audio) -> bool:
+	var ok := true
+	var St = load("res://scripts/settings.gd")
+	var p = main.player
+	var keep_rain: bool = St.rain
+	var was_over: bool = main.game_over
+	var was_unl: bool = audio.unlocked
+	audio.unlocked = true
+	main.game_over = false
+	main.spawn_timer = 9999.0
+	_clear_enemies(main)
+	p.dead = false
+	p.hp = p.max_hp
+	p.global_position = Vector3(10.0, 0.1, 10.0) # the cathedral plaza: open street
+	p.velocity = Vector3.ZERO
+	audio.attach_world(main)
+	audio._calm_t = 99.0
+	audio._poll_t = 0.0
+	St.rain = true
+	audio._classify_t = 0.0
+	for i in 6: await process_frame
+	var busy: Array = await _music_quiet(4.0)
+	ok = _check("music rule: standing in the street there is no music (context '%s', Music bus %s)" % [audio.context, busy], audio.context == "" and busy.is_empty() and not audio.music_on()) and ok
+	# walking: footsteps, still no music
+	var steps0: int = audio.steps_played
+	_pad_axis(JOY_AXIS_LEFT_Y, -1.0)
+	for i in 70: await physics_frame
+	_pad_axis(JOY_AXIS_LEFT_Y, 0.0)
+	busy = _music_bus_players(root, [])
+	ok = _check("music rule: walking the street: footsteps (%d, surface %s) and no music (Music bus %s)" % [audio.steps_played - steps0, audio.last_step, busy],
+		audio.steps_played > steps0 and audio.SFX.has(audio.last_step) and busy.is_empty() and audio.context == "") and ok
+	ok = _check("the street's ambience plays (place %s, beds %s)" % [audio.place, audio.bed_targets()], audio.place in ["street", "alley"] and audio.bed_targets().has("amb_street")) and ok
+	var bed_on := false
+	for b in audio._beds:
+		if audio._beds[b].playing and String(b).begins_with("amb_"):
+			bed_on = true
+	ok = _check("an ambience bed is actually playing in the street (the web RMS check's floor without music)", bed_on) and ok
+	# footsteps by surface
+	ok = _check("footsteps follow the ground: wet pavement in the rain, dry stone without, wood indoors, gravel / grass / mud outside town",
+		_surface_for(audio, St, "street", true) == "step" and _surface_for(audio, St, "street", false) == "step_stone" and _surface_for(audio, St, "interior", true) == "step_wood"
+		and _surface_for(audio, St, "park", true) == "step_gravel" and _surface_for(audio, St, "woods", true) == "step_grass" and _surface_for(audio, St, "bayou", true) == "step_mud"
+		and _surface_for(audio, St, "underground", true) == "step_stone") and ok
+	var surf_ok := true
+	for k in ["step", "step_stone", "step_wood", "step_grass", "step_gravel", "step_metal", "step_mud"]:
+		for path in audio.SFX[k]:
+			var st: AudioStream = audio.stream(path)
+			surf_ok = surf_ok and st != null and st.get_length() < 0.45 # one hit per clip
+		surf_ok = surf_ok and audio.SFX[k].size() >= 2
+	ok = _check("every surface has 2+ single-hit footstep variants", surf_ok) and ok
+	# rain: on outdoors, gone when off
+	audio._classify_t = 0.0
+	for i in 4: await process_frame
+	var rain_on: bool = audio.bed_targets().has("rain") and audio._beds.has("rain") and audio._beds["rain"].playing
+	St.rain = false
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 4000 and audio._beds.has("rain") and audio._beds["rain"].playing:
+		await process_frame
+	var t: Dictionary = audio.bed_targets()
+	var rain_off: bool = not t.has("rain") and not t.has("rain_muffled") and not t.has("rain_patter") and not (audio._beds.has("rain") and audio._beds["rain"].playing)
+	ok = _check("rain: a light bed outdoors when it is on (%s), silent when it is off (%s)" % [rain_on, rain_off], rain_on and rain_off) and ok
+	St.rain = true
+	# muffled inside, patter under cover, nothing underground (forced places: no building needed)
+	audio._classify_t = 999.0
+	audio.place = "interior"
+	audio.covered = false
+	var ti: Dictionary = audio.bed_targets()
+	audio.place = "street"
+	audio.covered = true
+	var tc: Dictionary = audio.bed_targets()
+	audio.place = "underground"
+	audio.covered = false
+	var tu: Dictionary = audio.bed_targets()
+	ok = _check("rain is muffled indoors %s, patters on an awning overhead %s, and is not heard underground %s" % [ti.keys(), tc.keys(), tu.keys()],
+		ti.has("rain_muffled") and not ti.has("rain") and ti.has("amb_room") and tc.has("rain_patter") and tc.has("rain") and float(tc.rain) < audio.RAIN_DB
+		and not tu.has("rain") and not tu.has("rain_muffled") and tu.has("crypt")) and ok
+	var P: Dictionary = audio.PLACES
+	ok = _check("some places are quieter than others: the street bed is loudest; the alley, the park and indoors sit lower; gusts strongest in the open",
+		float(P.street.beds.amb_street) > float(P.alley.beds.amb_alley) and float(P.street.beds.amb_street) > float(P.park.beds.amb_park) and float(P.street.beds.amb_street) > float(P.interior.beds.amb_room)
+		and float(P.park.wind) > float(P.street.wind) and float(P.alley.wind) < float(P.street.wind)) and ok
+	audio._classify_t = 0.0
+	# a street fight: blades, impacts and grunts, still no music
+	var e = _spawn(main, 0, p.global_position + Vector3(0, 0, -2.5))
+	await physics_frame
+	audio._poll_t = 0.0
+	for i in 3: await process_frame
+	var imp0: int = audio.impacts_played
+	p.attack_block_until = 0
+	Input.action_press("attack")
+	for i in 3: await physics_frame
+	Input.action_release("attack")
+	for i in 30: await physics_frame
+	var swung_hits: int = audio.impacts_played - imp0
+	if is_instance_valid(e) and not e.dead:
+		e.take_hit(1.0, Vector3.FORWARD)
+		audio.kick_hit(e.global_position)
+	p.invuln_t = 0.0
+	p.dash_t = 0.0
+	p.parry_t = 0.0
+	p.take_damage(1.0, null)
+	busy = _music_bus_players(root, [])
+	ok = _check("music rule: a street fight has no music (fight on %s, context '%s', Music bus %s)" % [audio.in_street_fight(), audio.context, busy],
+		audio.in_street_fight() and audio.context == "" and busy.is_empty() and not audio.music_on()) and ok
+	ok = _check("a street fight is heard: blade / kick / body impacts fire (%d from the swing, %d in all)" % [swung_hits, audio.impacts_played - imp0], audio.impacts_played - imp0 >= 3) and ok
+	p.hp = p.max_hp
+	_clear_enemies(main)
+	# a boss fight brings the music; the kill takes it away
+	audio.set_boss(true, "marcus")
+	for i in 40: await process_frame
+	busy = _music_bus_players(root, [])
+	ok = _check("music rule: a boss fight plays its theme (context %s, Music bus %s)" % [audio.context, busy], audio.context == "boss_marcus" and not busy.is_empty() and audio.music_on()) and ok
+	audio.set_boss(false)
+	busy = await _music_quiet(5.0)
+	ok = _check("music rule: the boss down, the music fades out to silence (context '%s', Music bus %s)" % [audio.context, busy], audio.context == "" and busy.is_empty()) and ok
+	# the story API: cutscenes score with play_cue / stop
+	audio.play_cue("explore")
+	var cue_on: bool = audio.context == "explore"
+	audio.stop(0.1)
+	ok = _check("story music API: Audio.play_cue(name) plays, Audio.stop() ends it (%s, then '%s')" % [cue_on, audio.context], cue_on and audio.context == "" and audio.cue == "") and ok
+	# the mix: a glue compressor then a limiter under 0 dBFS on Master, so a fight's stack can't clip
+	var m := AudioServer.get_bus_index("Master")
+	var comp := false
+	var lim_ok := false
+	for i in AudioServer.get_bus_effect_count(m):
+		var fx := AudioServer.get_bus_effect(m, i)
+		if fx is AudioEffectCompressor and AudioServer.is_bus_effect_enabled(m, i):
+			comp = true
+		if fx is AudioEffectLimiter and AudioServer.is_bus_effect_enabled(m, i) and (fx as AudioEffectLimiter).ceiling_db <= -0.5:
+			lim_ok = comp # after the compressor
+		if fx is AudioEffectHardLimiter and AudioServer.is_bus_effect_enabled(m, i) and (fx as AudioEffectHardLimiter).ceiling_db <= -0.5:
+			lim_ok = comp
+	ok = _check("the Master bus glues and limits under 0 dBFS (no clipping in fights)", comp and lim_ok) and ok
+	St.rain = keep_rain
+	audio.unlocked = was_unl
+	main.game_over = was_over
+	return ok
+
+
+func _surface_for(audio, St, pl: String, rain: bool) -> String:
+	var kp: String = audio.place
+	var kc: bool = audio.covered
+	var kr: bool = St.rain
+	audio.place = pl
+	audio.covered = false
+	St.rain = rain
+	var s: String = audio.surface()
+	audio.place = kp
+	audio.covered = kc
+	St.rain = kr
+	return s
+
+
 func _perf_checks(main) -> bool:
 	var ok := true
 	var St = load("res://scripts/settings.gd")

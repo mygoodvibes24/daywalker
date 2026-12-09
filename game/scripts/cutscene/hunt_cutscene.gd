@@ -139,7 +139,7 @@ func _build() -> void:
 	cs.action(17.8, 27.6, _walk)
 	cs.shot(17.8, 21.0, [_track.bind(Vector3(-1.45, 1.45, 1.35)), _track.bind(Vector3(0, 1.25, 0)), 50.0],
 		[_track.bind(Vector3(-1.35, 1.5, 1.6)), _track.bind(Vector3(0, 1.2, -0.3)), 46.0], Tween.TRANS_LINEAR, Tween.EASE_IN_OUT, 3.5)
-	cs.at(19.5, func(): Audio.set_music("explore", 6.0)) # AUDIO HOOK: the swell into the Hunt's own track
+	cs.at(19.5, func(): Audio.stop(6.0)) # AUDIO HOOK: the lair's music fades as he walks out (the street has no score)
 	cs.action(17.8, 19.0, func(a, _dt): _lit.light_energy = (1.0 - a) * 1.6)
 	cs.at(20.9, _tunnel_light)
 	# 6: down the tunnel, looking back at the gate: he walks out of the candlelight into the dark

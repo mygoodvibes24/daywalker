@@ -15,8 +15,9 @@ extends "res://scripts/map/under_kit.gd"
 ##                   candles, haze; where the Court feeds (three and a Courtier), with two caches
 ##
 ## The club's loop (124 BPM, four to the floor) is synthesised here in code (no new asset, no
-## credits) and plays from the DJ booth on the Music bus; Audio.club keeps the street's music and
-## rain off while Sol is inside. When fighting starts the disguised vampires on the floor show
+## credits) and plays from the DJ booth as a world sound (the SFX bus, positional: not score, the
+## owner's no-music-in-the-street rule): full on the floor, a muffled thump through the walls from
+## the lobby and the street. Audio.club keeps the street's ambience and rain out while Sol is inside. When fighting starts the disguised vampires on the floor show
 ## themselves, the crowd runs for the door and the music cuts.
 
 const Crowd = preload("res://scripts/map/club_crowd.gd")
@@ -744,7 +745,7 @@ func _music_player() -> void:
 	music = AudioStreamPlayer3D.new()
 	music.name = "ClubMusic"
 	music.position = DJ + Vector3(0, 1.5, 0)
-	music.bus = "Music"
+	music.bus = "SFX" # diegetic: the speakers in the room, not a score
 	music.unit_size = 9.0
 	music.max_distance = 55.0
 	music.volume_db = -3.0
@@ -757,6 +758,8 @@ static func loop_len() -> int:
 
 
 const BPM_ := 124.0
+const MUSIC_IN_DB := -3.0 # on the dance floor
+const MUSIC_OUT_DB := -13.0 # through the walls: the lobby, the stair top, the street at the door
 
 
 ## Synthesise [from, to) samples into buf.
@@ -854,13 +857,20 @@ func tick_room(delta: float, pp: Vector3) -> void:
 	if music != null:
 		_music_tick()
 		var want: bool = not fight and music.stream != null
+		# on the floor it is loud and bright; from the lobby stair and the street it is the bass
+		# through the walls (quieter, the highs gone)
+		var on_floor: bool = inside and pp.y < -1.6
+		music.attenuation_filter_cutoff_hz = move_toward(music.attenuation_filter_cutoff_hz, 6000.0 if on_floor else 700.0, delta * 12000.0)
 		if want and not music.playing:
+			music.volume_db = MUSIC_IN_DB if on_floor else MUSIC_OUT_DB
 			music.play()
-		elif not want and music.playing:
+		elif want:
+			music.volume_db = move_toward(music.volume_db, MUSIC_IN_DB if on_floor else MUSIC_OUT_DB, delta * 12.0)
+		elif music.playing:
 			music.volume_db = move_toward(music.volume_db, -60.0, delta * 40.0)
 			if music.volume_db <= -59.0:
 				music.stop()
-				music.volume_db = -3.0
+				music.volume_db = MUSIC_IN_DB
 	var calm: bool = Settings.reduce_flashing
 	led_mat.set_shader_parameter("calm", 1.0 if calm else 0.0)
 	screen_mat.set_shader_parameter("calm", 1.0 if calm else 0.0)
