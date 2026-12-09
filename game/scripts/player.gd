@@ -40,8 +40,11 @@ const CAM_LENS := 0.16 # the lens's own clearance from any collider (near plane 
 ## The arm is OTS_ARM x Settings.camera_distance exploring, OTS_FIGHT in a fight, longer for a boss,
 ## and pulls out a little for the big moves (cam_pull_out: kicks, Arts) so they read. The shoulder
 ## swaps with G / mouse button 4 (shoulder_swap). Classic (mode 1) is the round-5 chase camera.
-const OTS_ARM := 2.3
-const OTS_FIGHT := 1.95
+## WORLD SCALE: the arm lengths live in scripts/world_scale.gd with the rest of the human-scale
+## numbers (the reference frames Leon head to thigh, his back a third of the frame wide).
+const WS = preload("res://scripts/world_scale.gd")
+const OTS_ARM: float = WS.OTS_ARM
+const OTS_FIGHT: float = WS.OTS_FIGHT
 const OTS_SHOULDER := 0.6
 const OTS_TOE := 0.15 # radians the lens turns away from the shoulder side (Sol to the left third)
 const OTS_PIVOT := 1.62 # head height (the classic pivot rides at CAM_STAND, above his head)

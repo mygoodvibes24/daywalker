@@ -6,6 +6,7 @@ extends RefCounted
 ## draws for a whole building); colliders go on one StaticBody3D per landmark (layer 1, so the
 ## navmesh bake and the camera spring see them too).
 
+const WS = preload("res://scripts/world_scale.gd")
 const INDOOR_ARM := 2.5 # the camera arm while Sol is inside (the street's is 4.8)
 
 
@@ -135,7 +136,7 @@ static func floor_slab(c, b: StaticBody3D, bt, under, r: Rect2, holes: Array, y:
 ## along `dir` (unit, flat) for `run` metres, up to y1, `w` wide. Solid down to base_y (no gap
 ## to get stuck under). Steps are drawn; the collider is a smooth wedge under the step noses.
 static func flight(c, b: StaticBody3D, step_bt, side_bt, p0: Vector3, dir: Vector3, run: float, y0: float, y1: float, w: float, base_y: float, col: Color, side_col: Color) -> void:
-	var n := maxi(int(round((y1 - y0) / 0.19)), 1)
+	var n := maxi(int(round((y1 - y0) / WS.STAIR_RISE)), 1) # WORLD SCALE: ~0.175 m risers
 	var rise := (y1 - y0) / n
 	var tread := run / n
 	var side := Vector3(-dir.z, 0, dir.x) # left of the walking direction

@@ -167,7 +167,7 @@ func _ots(p, spot: Vector3) -> bool:
 	var fight: float = p.spring.spring_length
 	var ex: float = p.camera.unproject_position(e.global_position + Vector3(0, 1.2, 0)).x / vp.x
 	ok = _ok("over-the-shoulder: the arm is close (calm %.2f m, fight %.2f m), the lens at head height (%.2f m), Sol in the left third (x %.2f) and the enemy ahead right of him (x %.2f)" % [calm, fight, lens_up, sx, ex],
-		calm >= 1.8 and calm <= 2.6 and fight >= 1.6 and fight < calm and lens_up > 1.3 and lens_up < 2.3 and sx < 0.34 and ex > sx + 0.1) and ok
+		calm >= 1.2 and calm <= 1.8 and fight >= 1.05 and fight < calm and lens_up > 1.3 and lens_up < 2.3 and sx < 0.34 and ex > sx + 0.1) and ok
 	p.cam_pull_out(1.0, 0.3)
 	await _frames(40)
 	var pulled: float = p.spring.spring_length
