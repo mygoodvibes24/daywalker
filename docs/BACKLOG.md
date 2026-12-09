@@ -12,6 +12,13 @@ Requests from the owner's playtests that aren't built yet, in the order they'll 
   - QA round 4 finishing.
 
 ## Next, in this order
+1. **Resident Evil Requiem-style action and interaction (owner, high).** Reference: Leon's sections.
+   - Searchable world: drawers, cabinets, lockers, desks and wardrobes open with a short animation and hand IK to reveal items. Locked ones need a lockpick (consumed) or a key. Safes and strongboxes take codes found as notes in the world. A few "sealed" cabinets need a later tool.
+   - Combat: stagger-then-finish. Kick or shoot a leg to stagger, then a contextual finisher on [E]: a roundhouse, a blade execution, a stomp.
+   - Pick up a downed enemy's weapon for a few swings.
+   - Melee weapon sharpness: it dulls with use and is sharpened at a whetstone or the lair bench. Parry is weaker or impossible when dull.
+   - Keep our loadout, crates and Blood Rite.
+2. **Story campaign (owner).** An original, strong, staged storyline in the RE style. A story treatment first (acts, characters, the Seraphine reveal, boss motives), then cutscenes using the cutscene helper.
 0. **(Low priority) Touch controls toggle on the main menu.** Turn phone touch controls on or off. Mouse, keyboard and gamepad always work regardless. Assigned to the HUD agent, after its main work.
 1. **M, desktop look and Steam:** Windows and Linux presets, Forward+ look and budget, fix the sparkle and the first-shot buildings, a light on Sol at night.
 2. **L, faces:** blinks and a voice-driven jaw, reframe the cutscene shots, the neck seam.
