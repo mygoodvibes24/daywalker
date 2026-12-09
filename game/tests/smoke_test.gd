@@ -1799,8 +1799,11 @@ func _soundscape_checks(main, audio) -> bool:
 		ti.has("rain_muffled") and not ti.has("rain") and ti.has("amb_room") and tc.has("rain_patter") and tc.has("rain") and float(tc.rain) < audio.RAIN_DB
 		and not tu.has("rain") and not tu.has("rain_muffled") and tu.has("crypt")) and ok
 	var P: Dictionary = audio.PLACES
-	ok = _check("some places are quieter than others: the street bed is loudest; the alley, the park and indoors sit lower; gusts strongest in the open",
-		float(P.street.beds.amb_street) > float(P.alley.beds.amb_alley) and float(P.street.beds.amb_street) > float(P.park.beds.amb_park) and float(P.street.beds.amb_street) > float(P.interior.beds.amb_room)
+	var L := {}
+	for k in ["street", "alley", "park", "interior", "underground", "docks"]:
+		L[k] = snappedf(audio.place_loudness(k), 0.1)
+	ok = _check("some places are quieter than others (bed dBFS %s): the street loudest, the alley, the park and indoors 4+ dB under; gusts strongest in the open" % [L],
+		L.street - L.alley >= 4.0 and L.street - L.park >= 4.0 and L.street - L.interior >= 4.0
 		and float(P.park.wind) > float(P.street.wind) and float(P.alley.wind) < float(P.street.wind)) and ok
 	audio._classify_t = 0.0
 	# a street fight: blades, impacts and grunts, still no music

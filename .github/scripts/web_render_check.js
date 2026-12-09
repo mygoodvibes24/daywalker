@@ -25,6 +25,9 @@ const outDir = process.argv[3] || 'web-render-check';
 const READY_TIMEOUT_MS = 240000; // SwiftShader on CI runners is slow (about 1 fps)
 const SETTLE_MS = 15000; // the Hunt's fade-in and first frames after HUNT_READY
 const MIN_STDDEV = 12; // broken (sky only) measures about 5.5; a drawn city 25-85
+// No music plays in the street any more (owner's rule: only the lair and boss fights are scored), so
+// the floor is the place's ambience bed (the street bed lands near 0.015 RMS at default volumes), the
+// rain bed when rain is on, the footsteps and the two sword swings below; 0.002 stays well under that.
 const MIN_RMS = 0.002;
 const LAIR_MIN_STDDEV = 4; // the lair is a dark candle-lit crypt: a drawn room measures ~8 (18 only while broken, shredded characters added contrast); black or uniform ~0
 
@@ -162,7 +165,8 @@ async function centreStddev(browser, png) {
   }
 
   // Sound. Nothing has clicked yet, so the page must still be silent; one click (an attack in
-  // the Hunt) must unlock the AudioContext, and music, rain and the sword must then be audible.
+  // the Hunt) must unlock the AudioContext, and the street's ambience, rain and the sword must then be
+  // audible (there is no music in the street).
   // (page.evaluate counts as a user gesture, so read the probe only after the click.)
   const vp = page.viewportSize();
   await page.mouse.click(vp.width * 0.5, vp.height * 0.55);

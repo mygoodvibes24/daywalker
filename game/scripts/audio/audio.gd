@@ -809,7 +809,7 @@ static func crypt_stream() -> AudioStreamWAV:
 const PLACES := {
 	"street": {"beds": {"amb_street": -10.0}, "rain": 0.0, "wind": -14.0, "step": "pave",
 		"events": [["car_pass", 12.0, 35.0, -2.0, 18.0], ["siren_far", 45.0, 110.0, 3.0, 45.0], ["dog_far", 30.0, 80.0, 0.0, 30.0]]},
-	"alley": {"beds": {"amb_alley": -9.0, "amb_street": -24.0}, "rain": -3.0, "wind": -20.0, "step": "pave",
+	"alley": {"beds": {"amb_alley": -11.0, "amb_street": -26.0}, "rain": -3.0, "wind": -20.0, "step": "pave",
 		"events": [["drip", 2.5, 7.0, -9.0, 3.0], ["dog_far", 40.0, 100.0, -2.0, 30.0], ["siren_far", 80.0, 180.0, 0.0, 55.0]]},
 	"park": {"beds": {"amb_park": -12.0}, "rain": -1.0, "wind": -9.0, "step": "gravel",
 		"events": [["dog_far", 60.0, 140.0, -4.0, 45.0]]},
@@ -825,6 +825,9 @@ const PLACES := {
 	"lair": {"beds": {"amb_room": -13.0}, "step": "stone",
 		"events": [["drip", 8.0, 20.0, -12.0, 5.0], ["creak", 25.0, 60.0, -14.0, 6.0]]},
 }
+## Each bed file's RMS as tools/build_soundscape.py normalised it (dBFS), so a place's loudness is its
+## gain plus this.
+const BED_RMS := {"amb_street": -22.0, "amb_alley": -26.0, "amb_park": -24.0, "amb_bayou": -24.0, "amb_docks": -24.0, "amb_room": -30.0, "crypt": -18.0}
 const RAIN_DB := -17.0 # the outdoor rain bed: light, constant
 const RAIN_IN_DB := -13.0 # the rain through walls and a roof (rain_muffled; the lair a little less)
 const RAIN_COVER_DB := -9.0 # the patter on an awning or a porch roof right overhead
@@ -894,7 +897,7 @@ func _ambience(dt: float) -> void:
 	for b in _beds:
 		var pl: AudioStreamPlayer = _beds[b]
 		var target := db_to_linear(float(want[b])) if want.has(b) else 0.0
-		var g: float = move_toward(float(_bed_gain[b]), target, dt * maxf(maxf(target, float(_bed_gain[b])), 0.02) / BED_FADE)
+		var g: float = move_toward(float(_bed_gain[b]), target, dt * maxf(maxf(target, float(_bed_gain[b])), 0.15) / BED_FADE)
 		_bed_gain[b] = g
 		if g <= 0.0005 and not want.has(b):
 			if pl.playing:
@@ -968,10 +971,10 @@ func _classify() -> void:
 		place = "underground"
 		return
 	var sh := _shelter(p, pos)
-	if sh.walls >= 3 and sh.roof:
+	if int(sh["walls"]) >= 3 and bool(sh["roof"]):
 		place = "interior"
 		return
-	covered = sh.roof
+	covered = bool(sh["roof"])
 	var d := MapLayout.district_at(pos.x, pos.z)
 	match d:
 		"cemetery":
@@ -983,7 +986,7 @@ func _classify() -> void:
 		"docks":
 			place = "docks"
 		_:
-			place = "alley" if (sh.narrow or _in_alley(pos)) else "street"
+			place = "alley" if (bool(sh["narrow"]) or _in_alley(pos)) else "street"
 
 
 ## Rays from Sol: a roof within 14 m overhead (an awning counts: city.gd's camera-only layer), and
@@ -996,10 +999,12 @@ func _shelter(p: Node3D, pos: Vector3) -> Dictionary:
 	var space := w3.direct_space_state
 	if space == null:
 		return out
-	var ex: Array[RID] = [p.get_rid()] if p is CollisionObject3D else []
+	var ex: Array[RID] = []
+	if p is CollisionObject3D:
+		ex.append((p as CollisionObject3D).get_rid())
 	var head := pos + Vector3(0, 1.6, 0)
 	var q := PhysicsRayQueryParameters3D.create(head, head + Vector3(0, 14.0, 0), 1 | 512, ex)
-	out.roof = not space.intersect_ray(q).is_empty()
+	out["roof"] = not space.intersect_ray(q).is_empty()
 	var mid := pos + Vector3(0, 1.2, 0)
 	var hits := []
 	for dv in [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1)]:
@@ -1007,8 +1012,8 @@ func _shelter(p: Node3D, pos: Vector3) -> Dictionary:
 		hits.append(-1.0 if r.is_empty() else mid.distance_to(r.position))
 	for h in hits:
 		if h >= 0.0:
-			out.walls += 1
-	out.narrow = (hits[0] >= 0.0 and hits[1] >= 0.0 and hits[0] + hits[1] < 5.5) or (hits[2] >= 0.0 and hits[3] >= 0.0 and hits[2] + hits[3] < 5.5)
+			out["walls"] = int(out["walls"]) + 1
+	out["narrow"] = (hits[0] >= 0.0 and hits[1] >= 0.0 and hits[0] + hits[1] < 5.5) or (hits[2] >= 0.0 and hits[3] >= 0.0 and hits[2] + hits[3] < 5.5)
 	return out
 
 
@@ -1030,6 +1035,15 @@ func _in_alley(pos: Vector3) -> bool:
 		if u < 7.0 and v < 2.4:
 			return true
 	return false
+
+
+## How loud a place's beds are (dBFS RMS, rain aside): the busy street is the loudest.
+func place_loudness(pl: String) -> float:
+	var e := 0.0
+	var beds: Dictionary = PLACES.get(pl, {}).get("beds", {})
+	for b in beds:
+		e += db_to_linear(float(beds[b]) + float(BED_RMS.get(b, -24.0))) ** 2
+	return linear_to_db(sqrt(maxf(e, 1e-12)))
 
 
 ## The place's name for the HUD / debug overlay and the tests.
