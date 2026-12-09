@@ -403,6 +403,7 @@ func _process(delta: float) -> void:
 	if poi == null and main.get("hunt") != null and main.hunt.get("poi_root") != null:
 		_register_poi()
 	Kit.indoor_arm(_arm, main, contains(p.global_position))
+	p.look_hint = watchman if contains(p.global_position) else (null if p.look_hint == watchman else p.look_hint) # QA4 #3: keep Lionel in frame
 	if not _flag_done and Kit.can_drop(main):
 		_flag_done = true
 		if Kit.wanted_flag(main, "office"):

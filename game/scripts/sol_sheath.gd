@@ -170,6 +170,10 @@ func set_mount(m: Dictionary, mname := "") -> void:
 ## A new weapon is in the carrier: move to its mount and refit the scabbard around it.
 func use_item(item: Dictionary) -> void:
 	set_mount(mount_for(item), mount_name_for(item))
+	if not item.is_empty() and not item.has("mount"):
+		var fam: String = String(ItemDB.get_def(item.get("id", "marrow_silver")).get("family", ""))
+		if fam in BARE_FAMILIES:
+			scabbard.visible = false # a polearm, the hammer or the whip hangs bare on its strap
 	fit_scabbard()
 
 
@@ -190,6 +194,20 @@ static func _measure_back(model: Node3D) -> float:
 
 
 ## Rebuild the scabbard around the carried sword (a weapon swap changes its length and width).
+## ROUND 5 (V5): no more box. The blade is measured at FIT_STATIONS stations along its length and the
+## sheath is a lofted leather body that follows it (a lens cross-section, tapering to a rounded tip),
+## with a metal throat at the mouth, two locket bands where a baldric would hang it, and a chape
+## over the tip. scabbard_fit() reports the fit (smoke test).
+const FIT_STATIONS := 10
+const RING_SIDES := 12
+const BARE_FAMILIES := ["halberd", "scythe", "hammer", "whip"] # polearms, the hammer, the whip: carried bare
+var _fit := {}
+var _st_z: Array[float] = []
+var _st_c: Array[Vector2] = []
+var _st_h: Array[Vector2] = []
+var _tip_z := 1.0
+
+
 func fit_scabbard() -> void:
 	if scabbard == null:
 		return
@@ -198,8 +216,7 @@ func fit_scabbard() -> void:
 	var blade_len := 0.0
 	var guard_z := 0.05
 	var guard_w := 0.0
-	var lo := Vector3(INF, INF, 0)
-	var hi := Vector3(-INF, -INF, 0)
+	var pts: Array[Vector3] = []
 	var inv := carrier.global_transform.affine_inverse() if carrier.is_inside_tree() else Transform3D()
 	for mi in carrier.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
@@ -208,40 +225,158 @@ func fit_scabbard() -> void:
 		var rel: Transform3D = inv * m.global_transform if carrier.is_inside_tree() else _rel(m)
 		var v: PackedVector3Array = m.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 		for p in v:
-			blade_len = maxf(blade_len, (rel * p).z)
-		for p in v:
 			var q := rel * p
-			if q.z > blade_len * 0.35 and q.z < blade_len * 0.75:
-				lo = Vector3(minf(lo.x, q.x), minf(lo.y, q.y), 0)
-				hi = Vector3(maxf(hi.x, q.x), maxf(hi.y, q.y), 0)
-			elif q.z > -0.02 and q.z < blade_len * 0.25 and absf(q.y) > guard_w:
-				guard_w = absf(q.y)
-				guard_z = q.z
-	if blade_len <= 0.1 or lo.x == INF:
+			pts.append(q)
+			blade_len = maxf(blade_len, q.z)
+	for q in pts:
+		if q.z > -0.02 and q.z < blade_len * 0.25 and absf(q.y) > guard_w:
+			guard_w = absf(q.y)
+			guard_z = q.z
+	if blade_len <= 0.1:
 		blade_len = 1.0
-		lo = Vector3(-0.01, -0.025, 0)
-		hi = Vector3(0.01, 0.025, 0)
-	var mid := (lo + hi) * 0.5 # the blade's cross-section centre (not always on the grip axis)
-	var size := hi - lo
 	var mouth := guard_z + 0.015
-	var body_len := maxf(blade_len - mouth + 0.02, 0.3)
+	# the blade's cross-section at each station (x: thickness, y: width; centre and half-extents)
+	_st_z.clear()
+	_st_c.clear()
+	_st_h.clear()
+	var band := maxf((blade_len - mouth) / float(FIT_STATIONS) * 0.6, 0.02)
+	for i in FIT_STATIONS:
+		var z: float = lerpf(mouth + 0.02, blade_len - 0.02, float(i) / float(FIT_STATIONS - 1))
+		var lo := Vector2(INF, INF)
+		var hi := Vector2(-INF, -INF)
+		for q in pts:
+			if absf(q.z - z) < band and q.z > mouth:
+				lo = Vector2(minf(lo.x, q.x), minf(lo.y, q.y))
+				hi = Vector2(maxf(hi.x, q.x), maxf(hi.y, q.y))
+		if lo.x == INF:
+			if _st_h.is_empty():
+				lo = Vector2(-0.01, -0.025)
+				hi = Vector2(0.01, 0.025)
+			else:
+				lo = _st_c[-1] - _st_h[-1]
+				hi = _st_c[-1] + _st_h[-1]
+		_st_z.append(z)
+		_st_c.append((lo + hi) * 0.5)
+		_st_h.append((hi - lo) * 0.5)
+	# leather over the steel: a small allowance; never wider toward the tip than at the mouth
+	for i in FIT_STATIONS:
+		var h: Vector2 = _st_h[i] + Vector2(0.007, 0.01)
+		if i > 0:
+			h = Vector2(minf(h.x, _st_h[i - 1].x), minf(h.y, _st_h[i - 1].y))
+		_st_h[i] = h
+	_tip_z = blade_len + 0.035
 	var leather := StandardMaterial3D.new()
-	leather.albedo_color = Color(0.045, 0.035, 0.032)
-	leather.roughness = 0.5
-	leather.metallic_specular = 0.35
+	leather.albedo_color = Color(0.13, 0.065, 0.045) # oxblood leather (reads brown, not a black plank)
+	leather.roughness = 0.52
+	leather.metallic_specular = 0.45
+	leather.rim_enabled = true
+	leather.rim = 0.25
+	leather.rim_tint = 0.6
 	var iron := StandardMaterial3D.new()
-	iron.albedo_color = Color(0.12, 0.11, 0.1)
-	iron.metallic = 0.8
-	iron.roughness = 0.4
-	var box := BoxMesh.new()
-	box.size = Vector3(size.x + 0.012, size.y + 0.014, body_len)
-	_part(box, leather, Vector3(mid.x, mid.y, mouth + body_len * 0.5))
-	var throat := BoxMesh.new()
-	throat.size = Vector3(size.x + 0.02, size.y + 0.024, 0.05)
-	_part(throat, iron, Vector3(mid.x, mid.y, mouth + 0.025))
-	var chape := BoxMesh.new()
-	chape.size = Vector3(size.x + 0.018, size.y + 0.02, 0.06)
-	_part(chape, iron, Vector3(mid.x, mid.y, mouth + body_len - 0.03))
+	iron.albedo_color = Color(0.46, 0.41, 0.34) # aged steel and brass fittings
+	iron.metallic = 0.85
+	iron.roughness = 0.3
+	var body_len := _tip_z - mouth
+	var zs: Array = []
+	for i in 21:
+		var k: float = float(i) / 20.0
+		zs.append(mouth + body_len * (1.0 - pow(1.0 - k, 1.6))) # denser toward the tip
+	_part(_loft(zs, 1.0, true, true), leather, Vector3.ZERO)
+	# the throat (a deep metal collar), two locket bands, the chape over the last fifth
+	_part(_loft([mouth - 0.004, mouth + 0.03, mouth + 0.07], 1.16, true, false), iron, Vector3.ZERO)
+	for f in [0.2, 0.42]:
+		var zc: float = mouth + body_len * f
+		_part(_loft([zc - 0.014, zc, zc + 0.014], 1.1, false, false), iron, Vector3.ZERO)
+	var chape_z: Array = []
+	for i in 9:
+		chape_z.append(lerpf(mouth + body_len * 0.82, _tip_z + 0.004, float(i) / 8.0))
+	_part(_loft(chape_z, 1.07, false, true), iron, Vector3.ZERO)
+	var zm := mouth + body_len * 0.5
+	var bw_lo := INF
+	var bw_hi := -INF
+	for q in pts:
+		if absf(q.z - zm) < band and q.z > mouth:
+			bw_lo = minf(bw_lo, q.y)
+			bw_hi = maxf(bw_hi, q.y)
+	_fit = {"length": body_len, "blade_len": blade_len, "mouth": mouth, "width": _prof(zm)[1].y * 2.0,
+		"blade_width": (bw_hi - bw_lo) if bw_hi > bw_lo else 0.0, "tip_width": _prof(mouth + body_len * 0.95)[1].y * 2.0,
+		"parts": scabbard.get_child_count() - 0}
+
+
+## How the scabbard fits its blade (metres): body length from the mouth, the blade's length, the
+## mouth's z, the sheath's and the blade's width at mid-length, the width near the tip, the parts.
+func scabbard_fit() -> Dictionary:
+	var f := _fit.duplicate()
+	f.parts = 0
+	for c in scabbard.get_children():
+		if not c.is_queued_for_deletion():
+			f.parts += 1
+	return f
+
+
+## [centre, half-extent] of the sheath at z (the tip rounds off past the last station).
+func _prof(z: float) -> Array:
+	if z <= _st_z[0]:
+		return [_st_c[0], _st_h[0]]
+	for i in range(1, _st_z.size()):
+		if z <= _st_z[i]:
+			var k: float = (z - _st_z[i - 1]) / maxf(_st_z[i] - _st_z[i - 1], 0.0001)
+			return [_st_c[i - 1].lerp(_st_c[i], k), _st_h[i - 1].lerp(_st_h[i], k)]
+	var k2: float = clampf((z - _st_z[-1]) / maxf(_tip_z - _st_z[-1], 0.0001), 0.0, 1.0)
+	var round_k := sqrt(maxf(1.0 - k2 * k2, 0.0)) # a rounded end
+	return [_st_c[-1], _st_h[-1] * Vector2(lerpf(1.0, 0.55, k2), maxf(round_k, 0.08))]
+
+
+## A lofted ring tube along z through _prof, scaled by `grow`; caps at either end. The cross-section
+## is a lens: full over the flats, narrowing to the edges.
+func _loft(zs: Array, grow: float, cap0: bool, cap1: bool) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(0)
+	var rings: Array = []
+	for z in zs:
+		var pr: Array = _prof(float(z))
+		var c: Vector2 = pr[0]
+		var h: Vector2 = pr[1] * grow
+		var ring: Array = []
+		for j in RING_SIDES:
+			var a := TAU * float(j) / float(RING_SIDES)
+			var ca := cos(a)
+			var sa := sin(a)
+			var x := signf(ca) * pow(absf(ca), 0.7) * h.x
+			var y := signf(sa) * pow(absf(sa), 1.3) * h.y
+			ring.append(Vector3(c.x + x, c.y + y, float(z)))
+		rings.append(ring)
+	for r in rings.size() - 1:
+		var a0: Array = rings[r]
+		var a1: Array = rings[r + 1]
+		for j in RING_SIDES:
+			var j1 := (j + 1) % RING_SIDES
+			st.add_vertex(a0[j])
+			st.add_vertex(a1[j])
+			st.add_vertex(a1[j1])
+			st.add_vertex(a0[j])
+			st.add_vertex(a1[j1])
+			st.add_vertex(a0[j1])
+	for end in [0, 1]:
+		if (end == 0 and not cap0) or (end == 1 and not cap1):
+			continue
+		var ring: Array = rings[0] if end == 0 else rings[-1]
+		var ctr := Vector3.ZERO
+		for v in ring:
+			ctr += v
+		ctr /= float(RING_SIDES)
+		for j in RING_SIDES:
+			var j1 := (j + 1) % RING_SIDES
+			st.add_vertex(ctr)
+			if end == 0:
+				st.add_vertex(ring[j1])
+				st.add_vertex(ring[j])
+			else:
+				st.add_vertex(ring[j])
+				st.add_vertex(ring[j1])
+	st.generate_normals()
+	return st.commit()
 
 
 func _rel(n: Node3D) -> Transform3D:

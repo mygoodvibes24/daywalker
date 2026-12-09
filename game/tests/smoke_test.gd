@@ -117,6 +117,7 @@ func _initialize() -> void:
 	ok = await _perf_checks(main) and ok
 	ok = await _cemetery_checks(main) and ok
 	ok = await load("res://tests/landmark_checks.gd").new().run(self, main, _check) and ok # the office and the clock tower
+	ok = await load("res://tests/camera_checks.gd").new().run(self, main, _check) and ok # round 5 Group N: the camera, knockdowns, scabbards
 	ok = await _locomotion_checks(main) and ok
 	ok = await _menu_checks(main) and ok
 	ok = await load("res://tests/lair_checks.gd").new().run(self, _check) and ok # the walkable lair + the wardrobe
