@@ -4,6 +4,7 @@ extends Control
 ## healing, its slot shows the progress as a crimson ring. Redrawn only when something changes.
 
 const ItemDB = preload("res://scripts/items/item_db.gd")
+const Glyphs = preload("res://scripts/ui/glyphs.gd")
 const SLOT := 46.0
 
 var main
@@ -27,7 +28,7 @@ func _process(_delta: float) -> void:
 	var dose: Dictionary = inv.dose
 	if not dose.is_empty():
 		sig += "%s%.2f" % [dose.phase, float(dose.t)]
-	sig += str(main.hud.using_pad)
+	sig += str(Glyphs.revision) + str(main.hud.help_label.visible)
 	if sig != _sig:
 		_sig = sig
 		queue_redraw()
@@ -39,7 +40,7 @@ func _draw() -> void:
 	var pad: bool = main.hud.using_pad
 	var keys := ["LB", "RB"] if pad else ["1", "2"]
 	var vp := get_viewport_rect().size # (the root Control under the HUD layer reports no size of its own)
-	var base := Vector2(24.0, vp.y - SLOT - 96.0) # above the help lines
+	var base := Vector2(24.0, vp.y - SLOT - (84.0 if main.hud.help_label.visible else 30.0)) # above the hint strip when it shows
 	for i in inv.quick.size():
 		var q: Dictionary = inv.quick[i]
 		var r := Rect2(base + Vector2(i * (SLOT + 10.0), 0.0), Vector2(SLOT, SLOT))
@@ -52,7 +53,7 @@ func _draw() -> void:
 			if not dose.is_empty() and dose.inst == q:
 				var f: float = clampf(float(dose.t) / maxf(float(dose.use if dose.phase == "use" else dose.over), 0.01), 0.0, 1.0)
 				draw_arc(r.get_center(), SLOT * 0.62, -PI / 2.0, -PI / 2.0 + TAU * f, 32, Color(0.95, 0.1, 0.15, 0.9), 3.0, true)
-		draw_string(font, r.position + Vector2(0, -5.0), keys[i], HORIZONTAL_ALIGNMENT_CENTER, SLOT, 12, Color(0.9, 0.85, 0.8, 0.8))
+		Glyphs.draw_glyph(self, font, r.position + Vector2(SLOT * 0.5, -11.0), keys[i], 17.0, "", 0.9)
 	var d2: Dictionary = inv.dose
 	if not d2.is_empty() and d2.phase == "heal" and not inv.quick.has(d2.inst):
 		var c := base + Vector2(2.0 * (SLOT + 10.0) + SLOT * 0.5, SLOT * 0.5)

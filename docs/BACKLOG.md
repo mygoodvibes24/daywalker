@@ -3,10 +3,12 @@
 Requests from the owner's playtests that aren't built yet, in the order they'll be picked up. Agents remove an item when it lands. The coordinator keeps this current.
 
 ## In progress
-- **PRIORITY 1: lag in fights and interiors** (the Undercroft, Belle Rive, Sanguine, the subway). Dedicated performance agent.
-- **PRIORITY 2: over-the-shoulder camera** like the Resident Evil remakes. Close behind Sol, Sol on the left third of the screen, looking past his right shoulder, with a shoulder swap and a Classic option. The owner's reference screenshots are in the scratchpad at camera_ref/ (ignore the streamer webcams).
+- **PRIORITY 1: RE Requiem-style interaction and combat** (Next 1 below). Agent running.
+- **PRIORITY 2: story campaign** (Next 2 below). Agent running.
+- **Soundscape (owner):** no music in the street or regular fights. Music only in the lair/basement before a Hunt and in boss fights. Otherwise footsteps, blade and kick impacts, enemy attacks, place-dependent ambience, light rain when rain is on, occasional wind. Agent running.
+- **World scale (owner):** match the proportions of Sol, doors, cars, streets, storeys and props to RE Requiem (reference shots in scratchpad camera_ref/). Agent running.
+- Lag fix and over-the-shoulder camera: landed (a browser timing check is still due).
 - **Round 5 fixes** from docs/CRITIC_REPORT_R4.md (R4: 6.5 overall):
-  - **K, boss presentation:** staged entrances, auras only at the intro and enrage, a calmer Curfew wall, boss moves, Seraphine.
   - **N, combat camera:** a closer camera in fights, interior camera limits, kick knockdowns, a real scabbard.
   - **O, HUD diet:** fewer words, pad button icons, a parchment map.
   - QA round 4 finishing.
@@ -20,6 +22,7 @@ Requests from the owner's playtests that aren't built yet, in the order they'll 
    - Keep our loadout, crates and Blood Rite.
 2. **Story campaign (owner).** An original, strong, staged storyline in the RE style. A story treatment first (acts, characters, the Seraphine reveal, boss motives), then cutscenes using the cutscene helper.
 0. **(Low priority) Touch controls toggle on the main menu.** Turn phone touch controls on or off. Mouse, keyboard and gamepad always work regardless. Assigned to the HUD agent, after its main work.
+1. **K, boss presentation (moved down by the owner):** staged entrances, auras only at the intro and enrage, a calmer Curfew wall, boss moves, Seraphine. Work so far is saved on its agent branch; resume after the two priorities.
 1. **M, desktop look and Steam:** Windows and Linux presets, Forward+ look and budget, fix the sparkle and the first-shot buildings, a light on Sol at night.
 2. **L, faces:** blinks and a voice-driven jaw, reframe the cutscene shots, the neck seam.
 3. QA round 5, then critic round 5.
