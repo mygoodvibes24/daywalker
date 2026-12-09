@@ -44,6 +44,7 @@ func _ready() -> void:
 	_build_vow_view(stack)
 	hint_lbl = S.label("", 14, S.TEXT_DIM, 3)
 	hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	preload("res://scripts/ui/glyph_label.gd").attach(hint_lbl) # round 5: button glyphs
 	stack.add_child(hint_lbl)
 	flash = ColorRect.new()
 	flash.color = Color(1.0, 0.85, 0.6, 0.0)
