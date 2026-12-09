@@ -17,8 +17,8 @@ extends "res://scripts/map/under_kit.gd"
 ## The club's loop (124 BPM, four to the floor) is synthesised here in code (no new asset, no
 ## credits) and plays from the DJ booth as a world sound (the SFX bus, positional: not score, the
 ## owner's no-music-in-the-street rule): full on the floor, a muffled thump through the walls from
-## the lobby and the street. Audio.club keeps the street's ambience and rain out while Sol is inside. When fighting starts the disguised vampires on the floor show
-## themselves, the crowd runs for the door and the music cuts.
+## the lobby and the street. Audio.club keeps the street's ambience and rain out while Sol is inside.
+## When fighting starts the disguised vampires on the floor show themselves, the crowd runs for the door and the music cuts.
 
 const Crowd = preload("res://scripts/map/club_crowd.gd")
 
