@@ -20,8 +20,14 @@ func _frames(n: int) -> void:
 		await tree.process_frame
 
 
+## Press and release (a held Shift or pad A would leak into the movement checks after this file).
 func _event(ev: InputEvent) -> void:
 	Input.parse_input_event(ev)
+	Input.flush_buffered_events()
+	await _frames(1)
+	var up := ev.duplicate()
+	up.pressed = false
+	Input.parse_input_event(up)
 	Input.flush_buffered_events()
 	await _frames(2)
 
@@ -57,13 +63,13 @@ func run(t: SceneTree, main, chk: Callable) -> bool:
 	var icons0: int = st.button_icons
 	st.button_icons = 0
 	var k := InputEventKey.new()
-	k.physical_keycode = KEY_SHIFT
-	k.keycode = KEY_SHIFT
+	k.physical_keycode = KEY_F10
+	k.keycode = KEY_F10
 	k.pressed = true
 	await _event(k)
 	var kb: bool = Glyphs.style() == "kb" and not hud.using_pad
 	var jb := InputEventJoypadButton.new()
-	jb.button_index = JOY_BUTTON_A
+	jb.button_index = JOY_BUTTON_MISC1 # bound to nothing
 	jb.device = 0
 	jb.pressed = true
 	await _event(jb)
