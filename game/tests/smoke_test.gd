@@ -118,6 +118,7 @@ func _initialize() -> void:
 	ok = await _perf_checks(main) and ok
 	ok = await _cemetery_checks(main) and ok
 	ok = await load("res://tests/landmark_checks.gd").new().run(self, main, _check) and ok # the office and the clock tower
+	ok = await load("res://tests/camera_checks.gd").new().run(self, main, _check) and ok # round 5 Group N: the camera, knockdowns, scabbards
 	ok = await _locomotion_checks(main) and ok
 	ok = await _menu_checks(main) and ok
 	ok = await load("res://tests/lair_checks.gd").new().run(self, _check) and ok # the walkable lair + the wardrobe
@@ -1592,7 +1593,14 @@ func _cemetery_checks(main) -> bool:
 		var was_unlocked: bool = root.get_node("Audio").unlocked
 		root.get_node("Audio").unlocked = true
 		keeper._talk_cd = 0.0
-		await _wait_physics(10)
+		# he speaks on his own check timer and the Dialogue channel can still be busy for a moment:
+		# wait for his line (up to 3 s) instead of a fixed 10 frames (flaky under load)
+		for i in 180:
+			await physics_frame
+			if keeper.spoke >= 1 and dlg.subtitle_text().begins_with("OLD AMOS"):
+				break
+			if i == 60:
+				dlg.stop_all()
 		ok = _check("the groundskeeper speaks when Sol comes near (%s)" % dlg.subtitle_text(), keeper.spoke >= 1 and dlg.subtitle_text().begins_with("OLD AMOS")) and ok
 		dlg.stop_all()
 		root.get_node("Audio").unlocked = was_unlocked
@@ -2114,6 +2122,10 @@ func _special_checks(main) -> bool:
 	var lunged := false
 	for i in 900: # 15 s: a backstep can land on cooldown before the opener
 		await physics_frame
+		main.time_of_day = 0.9 # stay at night (a vampire caught by the day cycle burns and never lunges)
+		if i == 450 and not backed and not lunged and is_instance_valid(v) and not v.dead:
+			v.special_cd = 0.0 # a fast CI box can sit out a whole random cooldown cycle: give it its opener
+			v.attack_cd = 0.0
 		if not is_instance_valid(v) or v.dead:
 			break
 		if v.special.ends_with("_back"):

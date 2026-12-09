@@ -22,6 +22,15 @@ const STEP := 1000
 
 ## [name, seconds]
 const ROUTE := [["dropin", 5.0], ["roam", 10.0], ["camp", 15.0], ["boss", 15.0], ["map", 4.0]]
+## PERF (lag round): the owner's laggy spots. "--route=spaces" (or ?bench=spaces): a camp fight with
+## kicks and every VFX, then each interior: the moment of entering (its own short segment, so its max
+## is the entry hitch) and a fight / walk inside. Each segment also counts what the GL Compatibility
+## renderer really draws: real lights, lit object x light passes, skinned instances on screen.
+const SPACES := [["dropin", 3.0], ["kicks", 12.0], ["undercroft_enter", 3.0], ["undercroft", 10.0],
+	["manor_enter", 3.0], ["manor", 8.0], ["club_enter", 3.0], ["club_floor", 8.0], ["club_fight", 8.0],
+	["den_enter", 3.0], ["den", 8.0], ["subway_enter", 3.0], ["subway", 8.0]]
+static var route_name := "hunt"
+var route: Array = ROUTE
 
 var main
 var seg := -1
@@ -33,6 +42,7 @@ var _p_mark := PackedInt64Array()
 var _f_mark := PackedInt64Array()
 var _markers: Array = []
 var _attack_t := 0.0
+var _hits := 0
 var _started := false
 var _t_start := 0
 var _cats_seen := {}
@@ -85,6 +95,15 @@ func _ready() -> void:
 	for n in get_tree().root.find_children("*", "", true, false):
 		_classify(n)
 	_t_start = Time.get_ticks_msec()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--route="):
+			route_name = a.substr(8)
+	if OS.has_feature("web"):
+		var q := str(JavaScriptBridge.eval("window.location.search", true))
+		if q.contains("bench=spaces"):
+			route_name = "spaces"
+	if route_name == "spaces":
+		route = SPACES
 
 
 static func category(n: Node) -> String:
@@ -202,7 +221,7 @@ func _process(delta: float) -> void:
 		return
 	seg_t += delta
 	_drive(delta)
-	if seg_t >= float(ROUTE[seg][1]):
+	if seg_t >= float(route[seg][1]):
 		_close_segment()
 		_next_segment()
 
@@ -215,14 +234,14 @@ func _next_segment() -> void:
 	_cur = {}
 	_sum = {}
 	_worst = []
-	if seg >= ROUTE.size():
+	if seg >= route.size():
 		_finish()
 		return
-	_setup(ROUTE[seg][0])
+	_setup(route[seg][0])
 
 
 func _release_all() -> void:
-	for a in ["move_forward", "sprint", "attack"]:
+	for a in ["move_forward", "sprint", "attack", "kick"]:
 		Input.action_release(a)
 
 
@@ -249,6 +268,36 @@ func _setup(s: String) -> void:
 			_clear()
 			if h != null and h.map_screen != null:
 				h.map_screen.open()
+		"kicks":
+			if h != null:
+				if h.deploy != null and h.deploy.playing:
+					h.deploy.finish()
+				h.debug_view_camp()
+			_top_up(8)
+		"undercroft_enter":
+			_clear()
+			if main.depths != null:
+				main.depths.drop_sol_at_bottom()
+		"manor_enter":
+			_clear()
+			var m = _manor()
+			if m != null:
+				_place(m.to_global(m.FRONT) + m.global_basis * Vector3(0, 0, -5.0), 0.0)
+		"club_enter":
+			_clear()
+			if main.club != null:
+				_place(Vector3(181.0, main.club.FLOOR + 0.15, -31.0), -PI * 0.5)
+		"club_fight":
+			if main.club != null:
+				main.club.start_fight()
+		"den_enter":
+			_clear()
+			if main.club != null:
+				_place(Vector3(188.0, main.club.DEN_Y + 0.15, -9.0), PI)
+		"subway_enter":
+			_clear()
+			if main.subway != null:
+				_place(main.subway.PLATFORM_SPOT + Vector3(0, 0.15, 0), 0.0)
 
 
 func _drive(delta: float) -> void:
@@ -257,28 +306,47 @@ func _drive(delta: float) -> void:
 		return
 	p.max_hp = 1e9
 	p.hp = 1e9
-	var s: String = ROUTE[seg][0]
+	var s: String = route[seg][0]
 	match s:
 		"roam":
 			p.cam_yaw += delta * 0.25 # sweep the view across the city
-		"camp", "boss":
+		"camp", "boss", "kicks", "undercroft", "club_fight", "den", "manor", "club_floor", "subway":
+			if s in ["manor", "club_floor", "subway"]:
+				p.cam_yaw += delta * 0.4 # look round the room
+				return
 			_attack_t -= delta
 			if _attack_t <= 0.0:
 				_attack_t = 0.35
+				_hits += 1
+				var act := "kick" if s == "kicks" and _hits % 4 >= 2 else "attack"
 				if Input.is_action_pressed("attack"):
 					Input.action_release("attack")
+				elif Input.is_action_pressed("kick"):
+					Input.action_release("kick")
 				else:
-					Input.action_press("attack")
+					Input.action_press(act)
 			var e = _nearest(p.global_position)
 			if e != null:
 				var to: Vector3 = e.global_position - p.global_position
 				p.cam_yaw = atan2(-to.x, -to.z)
-				if s == "camp" and Vector2(to.x, to.z).length() > 2.5:
+				if s in ["camp", "kicks", "club_fight", "den"] and Vector2(to.x, to.z).length() > 2.5:
 					Input.action_press("move_forward")
 				else:
 					Input.action_release("move_forward")
-			if s == "camp" and fmod(seg_t, 3.0) < delta:
+			if s in ["camp", "kicks"] and fmod(seg_t, 3.0) < delta:
 				_top_up(8)
+
+
+func _manor():
+	return main.find_child("BelleRive", true, false)
+
+
+func _place(pos: Vector3, yaw: float) -> void:
+	var p = main.player
+	p.global_position = pos
+	p.velocity = Vector3.ZERO
+	p.cam_yaw = yaw
+	p.has_safe = false
 
 
 func _nearest(at: Vector3):
@@ -321,7 +389,7 @@ func _clear() -> void:
 
 
 func _close_segment() -> void:
-	var s: String = ROUTE[seg][0]
+	var s: String = route[seg][0]
 	var n := _frame_ms.size()
 	var r := {"frames": n}
 	if n > 0:
@@ -353,8 +421,73 @@ func _close_segment() -> void:
 			w.append({"ms": snappedf(f[0], 0.01), "top": _ms_dict(f[1], 1, 0.3)})
 		r.worst = w
 	r.enemies = main.living_enemies()
+	if route_name == "spaces":
+		r.merge(scene_counts(get_viewport()))
 	results[s] = r
-	print("BENCH: %-7s frames %4d  p50 %6.2f  p95 %6.2f  p99 %6.2f  max %6.2f ms  spikes %d  enemies %d" % [s, n, r.get("p50", 0.0), r.get("p95", 0.0), r.get("p99", 0.0), r.get("max", 0.0), r.get("spikes", 0), r.enemies])
+	print("BENCH: %-16s frames %4d  p50 %6.2f  p95 %6.2f  p99 %6.2f  max %6.2f ms  spikes %d  enemies %d  draws %s  lights %s  passes %s  geo %s  skinned %s" % [s, n, r.get("p50", 0.0), r.get("p95", 0.0), r.get("p99", 0.0), r.get("max", 0.0), r.get("spikes", 0), r.enemies, r.get("draws", 0), r.get("lights", "-"), r.get("light_passes", "-"), r.get("geo", "-"), r.get("skinned", "-")])
+
+
+## What the renderer draws from this camera: real omni / spot lights that show, the object x light
+## pairs inside the view (on GL Compatibility each pair is one more additive pass over the object,
+## up to rendering/limits/opengl/max_lights_per_object), visible geometry and skinned meshes.
+static func scene_counts(vp: Viewport) -> Dictionary:
+	var cam := vp.get_camera_3d()
+	var out := {"lights": 0, "light_passes": 0, "geo": 0, "skinned": 0, "shadow_lights": 0}
+	if cam == null:
+		return out
+	var planes := cam.get_frustum()
+	var geos: Array = []
+	for g in vp.get_tree().root.find_children("*", "GeometryInstance3D", true, false):
+		var gi := g as GeometryInstance3D
+		if not gi.is_visible_in_tree() or gi is Label3D:
+			continue
+		var bb := gi.global_transform * gi.get_aabb()
+		if not _aabb_in(planes, bb):
+			continue
+		var vr := gi.visibility_range_end
+		if vr > 0.0 and bb.get_center().distance_to(cam.global_position) > vr + gi.visibility_range_end_margin:
+			continue
+		geos.append([gi, bb])
+		if gi is MeshInstance3D and (gi as MeshInstance3D).skin != null:
+			out.skinned += 1
+		elif gi is MeshInstance3D and gi.get_parent() is Skeleton3D:
+			out.skinned += 1
+	out.geo = geos.size()
+	var per_obj := {}
+	var maxl := int(ProjectSettings.get_setting("rendering/limits/opengl/max_lights_per_object", 8))
+	for l in vp.get_tree().root.find_children("*", "Light3D", true, false):
+		if l is DirectionalLight3D or not (l as Light3D).is_visible_in_tree() or (l as Light3D).light_energy <= 0.0:
+			continue
+		var lp: Vector3 = l.global_position
+		var rr: float = l.omni_range if l is OmniLight3D else l.spot_range
+		if l.distance_fade_enabled and lp.distance_to(cam.global_position) > l.distance_fade_begin + l.distance_fade_length:
+			continue
+		var lb := AABB(lp - Vector3.ONE * rr, Vector3.ONE * rr * 2.0)
+		if not _aabb_in(planes, lb):
+			continue
+		out.lights += 1
+		if l.shadow_enabled:
+			out.shadow_lights += 1
+		for e in geos:
+			if (e[1] as AABB).intersects(lb):
+				var k = e[0].get_instance_id()
+				per_obj[k] = int(per_obj.get(k, 0)) + 1
+	for k in per_obj:
+		out.light_passes += mini(per_obj[k], maxl)
+	return out
+
+
+## Godot's frustum planes face outwards: the box is outside when its nearest corner is in front.
+static func _aabb_in(planes: Array, bb: AABB) -> bool:
+	for pl in planes:
+		var p := pl as Plane
+		var n := bb.position
+		if p.normal.x < 0: n.x += bb.size.x
+		if p.normal.y < 0: n.y += bb.size.y
+		if p.normal.z < 0: n.z += bb.size.z
+		if p.distance_to(n) > 0.0:
+			return false
+	return true
 
 
 ## Bucket sums (usec) -> average ms per frame, largest first, dropping the ones under `floor` ms.
