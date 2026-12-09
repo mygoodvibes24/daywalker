@@ -17,7 +17,7 @@ const BUILDINGS := [
 			["drawers", Vector3(-5.0, 1.05, 2.6), 180.0, "", ""], # the parlour, under the front window
 			["cabinet", Vector3(-3.66, 1.05, -3.4), -90.0, "pick", ""], # the pantry, against the hall wall
 			["cabinet", Vector3(6.37, 1.05, 1.9), -90.0, "key:manor_china", "tier:major"], # the dining room's china cabinet
-			["footlocker", Vector3(-4.42, 6.2, 0.5), 90.0, "", "key:manor_china,tier:minor"], # bedroom 1, at the foot of the bed
+			["footlocker", Vector3(-4.54, 6.2, 0.5), 90.0, "", "key:manor_china,tier:minor"], # bedroom 1, at the foot of the bed
 			["wardrobe", Vector3(-3.72, 6.2, -3.6), -90.0, "sealed", "tier:safe"], # bedroom 2, warped by the damp
 			["safe", Vector3(6.2, 6.2, 2.5), 180.0, "code", ""], # the study
 			["drawers", Vector3(5.0, 6.2, -2.82), 180.0, "", "note:lore_manor,tier:minor"], # the master bedroom's dresser
@@ -30,7 +30,7 @@ const BUILDINGS := [
 		"spots": [
 			["locker", Vector3(7.0, 0.08, 100.8), 0.0, "pick", "tier:major"],
 			["medicine", Vector3(8.4, 0.08, 100.62), 0.0, "", ""],
-			["strongbox", Vector3(11.52, 0.08, 105.75), -90.0, "code", ""],
+			["strongbox", Vector3(11.3, 0.08, 105.82), 180.0, "code", ""],
 		],
 		"notes": [
 			["code_office", Vector3(11.0, 0.785, 104.25), -80.0], # on the watch desk
@@ -47,7 +47,7 @@ const BUILDINGS := [
 		"notes": [
 			["code_tower", Vector3(47.05, 12.93, 69.5), 95.0], # on the workbench
 		],
-		"whetstones": [[Vector3(47.0, 12.0, 67.9), 90.0]]},
+		"whetstones": [[Vector3(48.3, 0.1, 71.5), 90.0]]},
 	# ---------------------------------------------------------------- the Vesper Line station (world)
 	{"id": "subway", "name": "Velvet Mile Station", "frame": "subway", "vis": "subway_deep", "amb": 0.28, "code_len": 3,
 		"spots": [
@@ -66,7 +66,7 @@ const BUILDINGS := [
 			["locker", Vector3(197.74, -4.2, -40.5), -90.0, "pick", ""], # staff lockers
 			["locker", Vector3(197.74, -4.2, -39.94), -90.0, "", "tier:minor"],
 			["footlocker", Vector3(179.25, -7.0, -6.0), 90.0, "sealed", "tier:safe"], # the blood den
-			["cabinet", Vector3(197.76, -7.0, -9.0), -90.0, "", "note:lore_club,tier:major"],
+			["cabinet", Vector3(197.76, -7.0, -4.0), -90.0, "", "note:lore_club,tier:major"],
 		],
 		"notes": [
 			["code_club", Vector3(180.4, -3.035, -40.0), 10.0], # on the bar
@@ -77,7 +77,7 @@ const BUILDINGS := [
 			["medicine", Vector3(8.92, -9.0, 20.6), -90.0, "", "tier:medicine"],
 			["footlocker", Vector3(8.72, -9.0, 23.5), -90.0, "pick", ""],
 			["strongbox", Vector3(-8.7, -9.0, 35.5), 90.0, "code", ""],
-			["cabinet", Vector3(-8.75, -9.0, 22.0), 90.0, "", "note:lore_depths,tier:minor"],
+			["cabinet", Vector3(8.75, -9.0, 34.5), -90.0, "", "note:lore_depths,tier:minor"],
 		],
 		"notes": [
 			["code_depths", Vector3(-7.6, -9.0, 30.0), 70.0],

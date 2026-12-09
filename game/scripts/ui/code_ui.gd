@@ -158,7 +158,7 @@ func pick(delta: int) -> void:
 func submit() -> void:
 	if not visible:
 		return
-	var s := searchables()
+	var s = searchables()
 	if s != null and container != null and s.try_code(container, code()):
 		Audio.play("manhole_clank", -10.0, 0.1) # AUDIO HOOK: the bolts draw back
 		var c = container

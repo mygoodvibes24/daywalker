@@ -561,6 +561,7 @@ func front_point(c: Dictionary) -> Vector3:
 
 
 var _street_done := false
+var street_log: Array = []
 
 
 func _physics_process(delta: float) -> void:
@@ -974,7 +975,7 @@ func _tick_anim(delta: float) -> void:
 		a.t += delta
 		var c: Dictionary = a.c
 		if a.get("rattle", false):
-			var k := sin(a.t * 70.0) * (1.0 - a.t / a.dur) * 0.06
+			var k: float = sin(a.t * 70.0) * (1.0 - a.t / a.dur) * 0.06
 			_pose(c, k, true)
 			if a.t >= a.dur:
 				_pose(c, 0.0, true)
@@ -1157,7 +1158,7 @@ func _place_street() -> void:
 	if space == null:
 		return
 	var Spawner = load("res://scripts/hunt/poi_spawner.gd")
-	var pts: Array = (main.city.road_points as Array).duplicate()
+	var pts: Array = Array(main.city.road_points)
 	var r := RandomNumberGenerator.new()
 	r.seed = 9157
 	for k in range(pts.size() - 1, 0, -1):
@@ -1170,6 +1171,7 @@ func _place_street() -> void:
 	if main.loot != null:
 		for c in main.loot.caches:
 			avoid.append(c.pos)
+	street_log.append("pts %d" % pts.size())
 	for p in pts:
 		if placed.size() >= Spots.STREET_COUNT:
 			break
@@ -1200,7 +1202,9 @@ func _place_street() -> void:
 			var pos: Vector3 = (hit.position as Vector3) + n * (sz.z * 0.5 + 0.04)
 			pos.y = main.ground_y(pos.x, pos.z) if main.has_method("ground_y") else 0.0
 			var yaw := atan2(n.x, n.z)
-			if not spot_clear(pos, yaw, sz, space):
+			var why := spot_report(pos, yaw, sz, space)
+			street_log.append(why)
+			if why != "":
 				continue
 			var lock: String = Spots.STREET_LOCKS[k % Spots.STREET_LOCKS.size()]
 			var contents := "note:street_%d,tier:minor" % (k / 3 + 1) if k % 3 == 1 and k < 6 else ""
