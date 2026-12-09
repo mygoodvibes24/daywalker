@@ -48,6 +48,7 @@ var _hud_state: Array = []
 var _player_was_proc := true
 var _was_peaceful := false
 var seraphine: Node3D # the silhouette (tests)
+var _moon_behind := false
 var stoop: Node3D
 
 
@@ -420,7 +421,7 @@ func _find_perch(dir: Vector3, rmin: float, rmax: float, hmin: float, hmax: floa
 			var score: float = y - absf(float(i) / 12.0 - 0.5) * 4.0 - r * 0.1
 			if score > best_score:
 				best_score = score
-				best = edge - tow * 0.4
+				best = edge - tow * 0.15
 	return best
 
 
@@ -493,6 +494,7 @@ func _stage_burst() -> void:
 		_extras.append(_perch_block(perch))
 	seraphine = _build_seraphine(perch, atan2(center.x - perch.x, center.z - perch.z))
 	_extras.append(seraphine)
+	_moon_behind = true
 	# the Abomination waits beyond the wall, out of sight
 	boss.visible = false
 	_set_boss(outside, atan2(-out.x, -out.z))
@@ -508,6 +510,8 @@ func _stage_burst() -> void:
 		_ppos() - her_side * 0.9 - to_her * 0.8 + Vector3(0, 1.9, 0),
 		_ppos() + to_her * 3.0 + Vector3(0, 1.2, 0),
 		_ppos() + Vector3(0, 3.0, 0)], perch + Vector3(0, 1.3, 0))
+	if _moon_behind:
+		_extras.append(_build_moon(cam0, perch + Vector3(0, 1.4, 0)))
 	cs.shot(0.0, 3.6, [cam0, perch + Vector3(0, 1.3, 0), 30.0], [cam0 + Vector3(0, 0.1, 0), perch + Vector3(0, 1.45, 0), 23.0])
 	cs.line(0.4, line_id)
 	# 3.6-5.2: the wall behind the arena boils; something hits it from outside
@@ -574,6 +578,53 @@ func _clear_view(spots: Array, target: Vector3) -> Vector3:
 	return spots[0]
 
 
+## A pale full moon low behind Seraphine on the camera's line, so her black shape reads against it.
+## One unshaded billboard: no light, no cost to speak of (owner: lag).
+func _build_moon(cam: Vector3, her: Vector3) -> Node3D:
+	var dir := (her - cam).normalized()
+	var q := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(1, 1)
+	q.mesh = qm
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.albedo_texture = _moon_tex()
+	m.disable_fog = true
+	q.material_override = m
+	q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var d := cam.distance_to(her)
+	main.add_child(q)
+	var size := 0.536 * (d + 40.0) * 0.3 # about a third of the frame's height at the shot's 30 degrees
+	q.global_position = her + dir * 40.0 + Vector3(0, size * 0.12, 0)
+	q.scale = Vector3.ONE * size
+	return q
+
+
+static var _moon_t: ImageTexture
+
+
+static func _moon_tex() -> ImageTexture:
+	if _moon_t != null:
+		return _moon_t
+	var n := 128
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var u := (x + 0.5) / n * 2.0 - 1.0
+			var v := (y + 0.5) / n * 2.0 - 1.0
+			var r := sqrt(u * u + v * v)
+			var disc := clampf((0.62 - r) * 40.0, 0.0, 1.0)
+			var halo := clampf(1.0 - r, 0.0, 1.0)
+			var mottle := 0.9 + 0.1 * sin(u * 9.0 + v * 5.0) * sin(v * 11.0 - u * 3.0)
+			var a := maxf(disc, halo * halo * 0.35)
+			var c := Color(0.86, 0.88, 0.95) * (mottle if disc > 0.0 else 1.0)
+			img.set_pixel(x, y, Color(c.r, c.g, c.b, a))
+	_moon_t = ImageTexture.create_from_image(img)
+	return _moon_t
+
+
 func _ring_flash() -> void:
 	var d = boss.get("director")
 	if d != null and d.get("ring") != null:
@@ -596,7 +647,7 @@ render_mode unshaded, cull_back, shadows_disabled;
 uniform vec4 rim_color : source_color = vec4(0.62, 0.7, 0.95, 1.0);
 void fragment() {
 	float f = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.6);
-	ALBEDO = vec3(0.008, 0.006, 0.01) + rim_color.rgb * f * 0.85;
+	ALBEDO = vec3(0.008, 0.006, 0.01) + rim_color.rgb * f * 1.3;
 }
 """
 	sil.shader = sh
