@@ -3,7 +3,8 @@ extends CanvasLayer
 ## right, and round buttons for attack (hold for the charged slash), Blood Dash, jump,
 ## bite / take, parry, a sprint toggle, crouch (tap to crouch, tap again to stand), the Coat, the map
 ## and pause. A stick pushed part way walks; all the way runs. Shown only on touch
-## when asked for (?touch / --touch, or the hidden Settings.touch_controls toggle; OFF by default on
+## when asked for (?touch / --touch, or Settings.touch_controls: "Touch controls (phone)" on the main menu
+## and in Options > Preferences; OFF by default on
 ## every platform, a touch screen included: this is a Steam game first), and only while Sol is in play.
 ##
 ## In menus (the title screen, the hub, the Coat, pause, results...) touches stay emulated
@@ -34,9 +35,10 @@ func _ready() -> void:
 	layer = 50 # over the HUD (1), the Hunt HUD (5) and the map, under the menus' own layers
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var args := OS.get_cmdline_user_args()
-	enabled = "--touch" in args or _url_flag("touch") or Settings.touch_controls
-	if "--notouch" in args or _url_flag("notouch"):
-		enabled = false
+	_forced = "--touch" in args or _url_flag("touch")
+	_blocked = "--notouch" in args or _url_flag("notouch")
+	apply_setting()
+	Settings.changed.connect(apply_setting)
 	font = preload("res://scripts/ui/ui_style.gd").serif()
 	pad = Control.new()
 	pad.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -56,6 +58,26 @@ func _ready() -> void:
 	_add("pause", "II", ["@pause"], Vector2(-46, 150), 26.0, false, "top")
 	_add("map", "MAP", ["hunt_map"], Vector2(-114, 150), 26.0, false, "top")
 	_add("coat", "COAT", ["inventory"], Vector2(-182, 150), 26.0, false, "top")
+
+
+var _forced := false # ?touch / --touch: on whatever the setting says
+var _blocked := false # ?notouch / --notouch
+
+
+## Follows Settings.touch_controls live (the main-menu toggle and Options). Mouse, keyboard and pad
+## always work either way: switching off hands the touches back to the mouse emulation.
+func apply_setting() -> void:
+	var on := (_forced or Settings.touch_controls) and not _blocked
+	if on == enabled:
+		return
+	enabled = on
+	if not on:
+		if active:
+			_release_all()
+		active = false
+		Input.emulate_mouse_from_touch = true
+		if pad != null:
+			pad.visible = false
 
 
 func _add(id: String, label: String, actions: Array, pos: Vector2, r: float, toggle := false, anchor := "bottom") -> void:

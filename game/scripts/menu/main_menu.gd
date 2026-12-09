@@ -29,6 +29,7 @@ var target_scene := GAME_SCENE # what the fade-out loads: the lair (Start) or a 
 var ui: CanvasLayer
 var menu_box: Control # the title + buttons column
 var buttons: Array[Button] = []
+var touch_button: Button # "Touch controls (phone): Off" (Settings.touch_controls)
 var options: Control
 var controls: Control
 var hub: Control # the old hub panel (tests): loadout, record, "Begin the Hunt"
@@ -165,6 +166,13 @@ func _build_ui() -> void:
 	continue_button = buttons[0]
 	load_button = buttons[1]
 	new_button = buttons[2]
+	# owner: phone touch controls on / off (off by default; mouse, keyboard and pad always work)
+	touch_button = MS.item(_touch_label(), 20)
+	touch_button.name = "TouchToggle"
+	touch_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	touch_button.pressed.connect(toggle_touch)
+	menu_box.add_child(touch_button)
+	Settings.changed.connect(_on_touch_setting)
 	# the latest save under Continue, in small type
 	cont_note = S.label("", 15, MS.BONE_DIM, 3)
 	cont_note.offset_left = 0
@@ -448,3 +456,18 @@ func _enter(scene: PackedScene) -> void:
 		push_error("main menu: could not load " + target_scene)
 		return
 	get_tree().change_scene_to_packed(scene)
+
+
+func _on_touch_setting() -> void:
+	if touch_button != null:
+		touch_button.text = _touch_label()
+
+
+func _touch_label() -> String:
+	return "Touch controls (phone):  %s" % ("On" if Settings.touch_controls else "Off")
+
+
+## Flips the persisted touch setting (Settings saves it; ?touch still forces the layer on).
+func toggle_touch() -> void:
+	Settings.set_value("touch_controls", not Settings.touch_controls)
+	touch_button.text = _touch_label()

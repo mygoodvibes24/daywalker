@@ -194,6 +194,9 @@ func _end_frame(now: int) -> void:
 	if seg >= 0 and _last_p_end > 0:
 		var ms := (now - _last_p_end) / 1000.0
 		_frame_ms.append(ms)
+		# the navigation server's own step (map sync, avoidance) and the physics step, per frame
+		_fb["mon_nav"] = int(Performance.get_monitor(Performance.TIME_NAVIGATION_PROCESS) * 1e6)
+		_fb["mon_phys"] = int(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1e6)
 		for k in _fb:
 			_sum[k] = int(_sum.get(k, 0)) + _fb[k]
 		if _worst.size() < 5 or ms > _worst[-1][0]:
@@ -429,7 +432,8 @@ func _close_segment() -> void:
 
 ## What the renderer draws from this camera: real omni / spot lights that show, the object x light
 ## pairs inside the view (on GL Compatibility each pair is one more additive pass over the object,
-## up to rendering/limits/opengl/max_lights_per_object), visible geometry and skinned meshes.
+## up to rendering/limits/opengl/max_lights_per_object; a light at energy 0 still costs its passes,
+## one with cull mask 0 doesn't), visible geometry and skinned meshes.
 static func scene_counts(vp: Viewport) -> Dictionary:
 	var cam := vp.get_camera_3d()
 	var out := {"lights": 0, "light_passes": 0, "geo": 0, "skinned": 0, "shadow_lights": 0}
@@ -456,7 +460,7 @@ static func scene_counts(vp: Viewport) -> Dictionary:
 	var per_obj := {}
 	var maxl := int(ProjectSettings.get_setting("rendering/limits/opengl/max_lights_per_object", 8))
 	for l in vp.get_tree().root.find_children("*", "Light3D", true, false):
-		if l is DirectionalLight3D or not (l as Light3D).is_visible_in_tree() or (l as Light3D).light_energy <= 0.0:
+		if l is DirectionalLight3D or not (l as Light3D).is_visible_in_tree() or (l as Light3D).light_cull_mask == 0:
 			continue
 		var lp: Vector3 = l.global_position
 		var rr: float = l.omni_range if l is OmniLight3D else l.spot_range
@@ -464,6 +468,9 @@ static func scene_counts(vp: Viewport) -> Dictionary:
 			continue
 		var lb := AABB(lp - Vector3.ONE * rr, Vector3.ONE * rr * 2.0)
 		if not _aabb_in(planes, lb):
+			continue
+		if l.light_cull_mask & 1 == 0:
+			out.body_lights = int(out.get("body_lights", 0)) + 1 # lights one layer only (Sol's rim and fill)
 			continue
 		out.lights += 1
 		if l.shadow_enabled:

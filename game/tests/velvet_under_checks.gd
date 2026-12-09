@@ -207,6 +207,8 @@ func _club(p) -> bool:
 		if C.music.stream != null:
 			break
 		await tree.process_frame
+	if C.music.stream == null and C.has_method("finish_music"):
+		C.finish_music() # PERF: it's made in the background in small slices (a headless run outpaces it)
 	var w: AudioStreamWAV = C.music.stream
 	var peak := 0
 	if w != null:

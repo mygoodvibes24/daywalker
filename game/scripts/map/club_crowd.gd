@@ -234,6 +234,9 @@ func _process(delta: float) -> void:
 				continue
 		if (i + _frame) % groups != 0:
 			continue
+		if d.state == "dance" and not d.node.visible:
+			d.acc = 0.0 # PERF (lag round): a dancer the tier's limit hides isn't animated either
+			continue
 		var dt: float = d.acc
 		d.acc = 0.0
 		d.updates += 1
