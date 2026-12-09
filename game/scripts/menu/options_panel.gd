@@ -53,6 +53,8 @@ const ROWS := [
 		["pad_sensitivity", "Controller look sensitivity", "slider", 0.2, 3.0, 0.05, "%.2f x", 1.0],
 		["touch_sensitivity", "Touch look sensitivity", "slider", 0.2, 3.0, 0.05, "%.2f x", 1.0],
 		["invert_y", "Invert Y look", "toggle"],
+		["camera_mode", "Camera", "choice", SettingsScript.CAMERA_MODES],
+		["camera_distance", "Camera distance", "slider", 0.75, 1.35, 0.05, "%d%%", 100.0],
 		["camera_shake", "Camera shake", "slider", 0.0, 1.0, 0.05, "%d%%", 100.0],
 		["aim_assist", "Aim assist (soft lock)", "toggle"],
 		["hints", "Control hints", "toggle"],
@@ -201,7 +203,10 @@ func _row_wanted(key: String) -> bool:
 		"ssao":
 			return SettingsScript.cinematic()
 		"touch_size", "touch_opacity", "touch_sensitivity": # only with the touch controls switched on
-			var t = get_node_or_null("/root/Touch")
+			# the panel is built before it enters the tree: go through the root, not an absolute
+			# get_node (QA4 #16: 3 errors per panel on every load)
+			var tree := Engine.get_main_loop() as SceneTree
+			var t = tree.root.get_node_or_null("Touch") if tree != null else null
 			return t != null and bool(t.get("enabled"))
 	return true
 

@@ -127,7 +127,7 @@ func _input(event: InputEvent) -> void:
 	if not visible:
 		return
 	# keep the Coat / Vigil / rain bindings from firing underneath
-	if event.is_action_pressed("inventory") or event.is_action_pressed("toggle_rain"):
+	if event.is_action_pressed("inventory") or (InputMap.has_action("toggle_rain") and event.is_action_pressed("toggle_rain")): # the lair has no atmosphere.gd, so no rain action (QA4 #16)
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("ui_cancel"):

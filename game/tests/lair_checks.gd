@@ -98,6 +98,7 @@ func run(t: SceneTree, c: Callable) -> bool:
 	Input.action_release("move_forward")
 	var moved: float = p.global_position.distance_to(start)
 	ok = _ok("Sol walks around the lair (%.1f m)" % moved, moved > 1.0 and p.global_position.y > -0.1) and ok
+	ok = await load("res://tests/camera_checks.gd").new().lair(tree, p, check) and ok # round 5: the lens never in a wall
 	# no combat
 	Input.action_press("attack")
 	await _frames(3)

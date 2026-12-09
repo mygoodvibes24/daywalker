@@ -6,10 +6,42 @@ extends RefCounted
 const Cfg = preload("res://scripts/hunt/hunt_config.gd")
 const MIN_SPACING := 30.0 # two camps of enemies get a good sprint between them
 const CALM_SPACING := 20.0 # a chapel or a cart can sit closer
+const Velvet = preload("res://scripts/map/velvet_club.gd")
+const Manor = preload("res://scripts/map/manor.gd")
+const Subway = preload("res://scripts/map/vesper_subway.gd")
+const Office = preload("res://scripts/map/cemetery_office.gd")
+const Tower = preload("res://scripts/map/clock_tower.gd")
+const DOOR_CLEAR := 10.0 # metres kept free in front of every landmark door (QA4 #1)
 
 
-## Every anchor free for a POI: away from the plaza, the boss arenas and the deployment
-## points. [{pos, district, tag}]
+## The landmarks' doors and footprints no site, camp or micro-POI may stand on (QA4 #1: a field
+## boss and its plinth filled Sanguine's doorway). [{id, pos: Vector2, r}] in XZ.
+static func keep_outs() -> Array:
+	var sub_mouth := Subway.OPENING.get_center()
+	return [
+		{"id": "undercroft_well", "pos": Vector2(0.0, 0.0), "r": 12.0},
+		{"id": "belle_rive_door", "pos": Vector2(Manor.ORIGIN.x, Manor.ORIGIN.z + Manor.ZF + 3.0), "r": DOOR_CLEAR},
+		{"id": "belle_rive", "pos": Vector2(Manor.ORIGIN.x + Manor.ROOMS.get_center().x, Manor.ORIGIN.z + Manor.ROOMS.get_center().y), "r": 13.0},
+		{"id": "vesper_stair", "pos": sub_mouth, "r": DOOR_CLEAR},
+		{"id": "sanguine_door", "pos": Vector2(Velvet.DOOR.x - 2.0, Velvet.DOOR.z), "r": DOOR_CLEAR},
+		{"id": "sanguine", "pos": Velvet.LOT.get_center(), "r": 9.0},
+		{"id": "office_door", "pos": Vector2(Office.DOOR_OUT.x, Office.DOOR_OUT.z), "r": DOOR_CLEAR},
+		{"id": "office", "pos": Office.KEEP_OUT.get_center(), "r": 9.0},
+		{"id": "clock_tower_door", "pos": Vector2(Tower.DOOR_OUT.x, Tower.DOOR_OUT.z), "r": DOOR_CLEAR},
+		{"id": "clock_tower", "pos": Vector2(Tower.C.x, Tower.C.z), "r": 9.0},
+	]
+
+
+## The keep-out `q` falls in (with `margin` metres more), or "" if it is clear.
+static func in_keep_out(q: Vector2, margin := 0.0) -> String:
+	for k in keep_outs():
+		if q.distance_to(k.pos) < float(k.r) + margin:
+			return k.id
+	return ""
+
+
+## Every anchor free for a POI: away from the plaza, the boss arenas, the deployment
+## points and the landmark doors (keep_outs()). [{pos, district, tag}]
 static func candidate_spots(city) -> Array:
 	var anchors: Array = city.poi_anchors if city != null and "poi_anchors" in city else []
 	var out: Array = []
@@ -25,6 +57,8 @@ static func candidate_spots(city) -> Array:
 		for d in Cfg.DEPLOY_POINTS:
 			if q.distance_to(Vector2(d.pos.x, d.pos.z)) < 18.0:
 				bad = true
+		if not bad and in_keep_out(q, 4.0) != "": # a site's dressing spreads ~6 m round its anchor
+			bad = true
 		if not bad:
 			out.append(a)
 	out.sort_custom(func(a, b): return a.pos.x < b.pos.x or (a.pos.x == b.pos.x and a.pos.z < b.pos.z)) # stable before the seeded shuffle

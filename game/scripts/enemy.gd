@@ -2,6 +2,7 @@ class_name Enemy
 extends CharacterBody3D
 ## Vampires of the Velvet Court and the Hollow Pack (who change at night).
 
+const NpcLook = preload("res://scripts/world/npc_look.gd")
 const U = preload("res://scripts/util.gd")
 const Vfx = preload("res://scripts/vfx_kit.gd")
 const HFx = preload("res://scripts/hunt/hunt_fx.gd") # glints, blood spray, the soft landing cue
@@ -178,6 +179,25 @@ var hp_bar_mat: ShaderMaterial
 var engaged_t := 0.0
 # the execution: seconds the victim's half of Sword Judgment still owns his animation
 var exec_t := 0.0
+# ROUND 5 (G3) KNOCKDOWN: a hard kick (items/arsenal.gd _kick_impact) knocks him off his feet:
+# a stumble back off the boot, the fall (his death clip from where it buckles, the vampire spun round
+# by the kick so he goes down away from Sol), a beat on the ground (hits land for DOWN_BONUS x), and
+# the get-up (the same stretch of the death clip played backward). A lighter kick is the stumble
+# alone. No knockdown clips exist on the enemy rigs; this re-uses the owned ones.
+const KNOCK_STUMBLE := 0.26
+const KNOCK_LIGHT := 0.42
+const KNOCK_DOWN := 1.15
+const KNOCK_FALL_SPEED := 1.55
+const KNOCK_RISE_SPEED := 1.35
+const DOWN_BONUS := 1.6
+## Per rig: [death clip time where the legs buckle, where he is flat on the street, spun 180 for the fall]
+const KNOCK_CLIP := {"vampire": [1.2, 2.15, true], "werewolf": [0.66, 1.7, false], "civilian": [0.66, 1.7, false]}
+var downed := false # off his feet (fall, down, rise)
+var down_phase := "" # "" | stumble | fall | down | rise
+var down_t := 0.0
+var down_dir := Vector3.FORWARD
+var knockdowns := 0 # (smoke test)
+var _down_yaw := 0.0
 var _rest_n := 0 # PERF: physics frames spent resting (idle and parked)
 
 
@@ -400,6 +420,8 @@ func _anim_update(delta: float, spd: float) -> void:
 	anim_lock_t = maxf(anim_lock_t - delta, 0.0)
 	if dead:
 		return
+	if down_phase != "":
+		return # knock_down drives the clips
 	if exec_t > 0.0:
 		return # execution_victim() drives the clips until the killing cut
 	if special != "":
@@ -521,7 +543,9 @@ func _build_civilian() -> void:
 	body_mat = U.mat(body_color, 0.9)
 	skin_mat = U.mat(skin_color, 0.6)
 	eye_mat = U.glow(eye_color, 0.0)
-	if not _set_model("civilian"):
+	if _set_model("civilian"):
+		NpcLook.apply(model, NpcLook.random_look(randi())) # QA4 #8: no two passers-by alike
+	else:
 		_limbs(U.mat(Color(0.15, 0.18, 0.3), 0.9), body_mat, body_mat)
 		U.part(visual, U.sphere(0.175), U.mat(Color(0.08, 0.06, 0.05), 0.9), Vector3(0, 1.84, -0.02), Vector3.ZERO, Vector3(1, 0.7, 1))
 	max_hp = 50.0
@@ -592,6 +616,8 @@ func _revert_transform() -> void:
 
 func _clear_combat_state() -> void:
 	staggered = false
+	downed = false
+	down_phase = ""
 	stagger_t = 0.0
 	windup_t = 0.0
 	if special != "":
@@ -635,6 +661,12 @@ func _physics_process(delta: float) -> void:
 			_die(false)
 			return
 
+	if down_phase != "":
+		_down_tick(delta)
+		_move(Vector3.ZERO, delta) # the boot's knockback still slides him
+		_animate(delta, 0.0)
+		_update_bar(player)
+		return
 	var hvel := Vector3.ZERO
 	if special != "" and (transform_t > 0.0 or staggered or player == null or player.dead):
 		_cancel_special()
@@ -1056,7 +1088,7 @@ func _update_bar(player) -> void:
 			engaged_t = maxf(engaged_t, 2.5)
 	var show := engaged_t > 0.0 or staggered
 	var cam := get_viewport().get_camera_3d()
-	if cam != null and cam.global_position.distance_squared_to(global_position) < 6.25:
+	if cam != null and cam.global_position.distance_squared_to(global_position) < 2.25: # (1.5 m: the over-the-shoulder lens sits closer)
 		show = false # right at the lens it would cover the screen (the bar draws over everything)
 	if not show:
 		if hp_bar != null:
@@ -1211,7 +1243,9 @@ func _animate(delta: float, spd: float) -> void:
 	var lean := 0.0
 	if anim != null: # the clips carry the bob and most of the body language
 		visual.position.y = 0.0
-		if staggered:
+		if down_phase == "stumble":
+			lean = -0.32 # rocked back off the boot
+		elif staggered:
 			lean = 0.2
 		elif windup_t > 0.0:
 			lean = -0.1
@@ -1221,7 +1255,11 @@ func _animate(delta: float, spd: float) -> void:
 		visual.rotation.z = (sin(phase * 9.0) * 0.035) if burning else 0.0
 	else:
 		visual.position.y = absf(sin(phase)) * 0.06 * clampf(spd / 5.0, 0.0, 1.0)
-		if staggered:
+		if down_phase == "stumble":
+			lean = -0.32
+		elif down_phase in ["fall", "down"]:
+			lean = -1.45 # the primitive body: a tweened fall flat on its back
+		elif staggered:
 			lean = 0.55
 		elif windup_t > 0.0:
 			lean = -0.25 # rear back before the strike
@@ -1286,6 +1324,17 @@ func _hit_feedback(amount: float, dir: Vector3) -> void:
 func take_hit(amount: float, dir: Vector3) -> void:
 	if dead or evading():
 		return
+	if downed:
+		# on the ground: the blow lands for DOWN_BONUS x, and he stays down a touch longer
+		hp -= amount * DOWN_BONUS
+		_hit_feedback(amount * DOWN_BONUS, dir)
+		engaged_t = 5.0
+		if hp <= 0.0:
+			_die(false)
+			return
+		if down_phase == "down":
+			down_t = minf(down_t + 0.15, KNOCK_DOWN)
+		return
 	if staggered:
 		_die(false)
 		return
@@ -1305,6 +1354,82 @@ func take_hit(amount: float, dir: Vector3) -> void:
 	_anim_hit()
 
 
+## Knocked back by a kick (`dir`: away from Sol). hard: off his feet (fall, down, get up); else a
+## stumble that keeps him standing. A staggered enemy (the bite window) only reels as before.
+func knock_down(dir: Vector3, hard := true) -> void:
+	if dead or staggered or exec_t > 0.0 or transform_t > 0.0 or downed:
+		return
+	if special != "":
+		_cancel_special()
+	windup_t = 0.0
+	tell_t = 0.0
+	cue_t = -1.0
+	main.release_attack_token(self)
+	var d := Vector3(dir.x, 0.0, dir.z)
+	down_dir = d.normalized() if d.length() > 0.01 else -Vector3(sin(visual.rotation.y), 0, cos(visual.rotation.y))
+	downed = hard
+	down_phase = "stumble"
+	down_t = KNOCK_STUMBLE if hard else KNOCK_LIGHT
+	if hard:
+		knockdowns += 1
+	if anim != null:
+		_play("hit", 0.05, 1.5 if hard else 1.3, 0.0)
+		anim_state = "knock"
+	attack_cd = maxf(attack_cd, 0.6)
+
+
+func _knock_clip() -> Array:
+	return KNOCK_CLIP.get(model_name, KNOCK_CLIP.civilian)
+
+
+func _down_tick(delta: float) -> void:
+	down_t -= delta
+	var kc := _knock_clip()
+	var has_death: bool = anim != null and anim.has_animation("death")
+	match down_phase:
+		"stumble":
+			if down_t <= 0.0:
+				if not downed:
+					down_phase = ""
+					anim_state = "" # locomotion picks up again
+					return
+				down_phase = "fall"
+				down_t = (float(kc[1]) - float(kc[0])) / KNOCK_FALL_SPEED
+				if has_death:
+					_play("death", 0.12, KNOCK_FALL_SPEED, float(kc[0]))
+					anim_state = "knock"
+				if kc[2]: # this rig's death fall goes forward: the kick spins him round to go down away from Sol
+					_down_yaw = atan2(down_dir.x, down_dir.z)
+				else:
+					_down_yaw = atan2(-down_dir.x, -down_dir.z)
+		"fall":
+			visual.rotation.y = lerp_angle(visual.rotation.y, _down_yaw, minf(14.0 * delta, 1.0))
+			if down_t <= 0.0:
+				down_phase = "down"
+				down_t = KNOCK_DOWN
+				if has_death:
+					anim.speed_scale = 0.0 # flat on the street
+				HFx.puff(main, global_position + Vector3(0, 0.15, 0) + down_dir * 0.5, Color(0.32, 0.29, 0.26), 10, 0.22, 1.6) # dust off the street
+				Audio.play_at("kick_impact", global_position, -8.0, 0.15) # AUDIO HOOK: the body hits the ground
+		"down":
+			if down_t <= 0.0:
+				down_phase = "rise"
+				down_t = (float(kc[1]) - float(kc[0])) / KNOCK_RISE_SPEED
+				if has_death:
+					anim.speed_scale = -KNOCK_RISE_SPEED # the fall, backward: he pushes himself up
+		"rise":
+			if down_t <= 0.0:
+				downed = false
+				down_phase = ""
+				anim_state = ""
+				anim_lock_t = 0.0
+				attack_cd = maxf(attack_cd, 0.5)
+				if hp <= max_hp * STAGGER_FRAC: # up, but reeling: the bite window
+					staggered = true
+					stagger_t = 3.0
+					marker.visible = true
+
+
 ## Called when the Daywalker bites. Returns blood type: 0 human, 1 vampire, 2 wolf.
 func drain() -> int:
 	var blood := 1 if kind == VAMPIRE else (2 if transformed else 0)
@@ -1316,6 +1441,9 @@ func _die(_drained: bool) -> void:
 	if dead:
 		return
 	dead = true
+	var was_down := downed
+	downed = false
+	down_phase = ""
 	marker.visible = false
 	if hp_bar != null:
 		hp_bar.visible = false
@@ -1331,7 +1459,7 @@ func _die(_drained: bool) -> void:
 	var tw := create_tween()
 	if anim != null:
 		visual.rotation.z = 0.0
-		_play("death", 0.1, 2.0 if kind == VAMPIRE else 1.25, 0.0)
+		_play("death", 0.1, 2.0 if kind == VAMPIRE else 1.25, float(_knock_clip()[1]) if was_down else 0.0) # killed on the ground: he stays down
 	if body_mesh != null:
 		body_mesh.material_overlay = null
 	if kind == VAMPIRE:

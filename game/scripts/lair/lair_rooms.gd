@@ -341,6 +341,7 @@ func _colliders() -> void:
 	_box(Vector3(5.0, 6, 0.8), Vector3(2.35, 3, -8.6)) # back, right of the tunnel
 	_box(Vector3(2.0, 6, 0.8), Vector3(-4.4, 3, -8.6)) # back, left of it
 	_box(Vector3(10.0, 6, 0.6), Vector3(0.0, 3, FRONT_Z))
+	_box(Vector3(14.0, 0.4, 16.0), Vector3(0.0, 4.0, -2.0)) # QA4 #3: a lid under the vault's crown, so the camera never rises through it
 	_box(Vector3(0.4, 6, 14.0), Vector3(LEFT_BOUND - 0.2, 3, -2.0))
 	_box(Vector3(3.6, 3.2, 0.3), Vector3(s.TUNNEL_X, 1.6, -8.3)) # the tunnel gate: locked until the Hunt
 	for p in [Vector3(-2.7, 0, -4.4), Vector3(s.TUNNEL_X + 2.05, 0, -7.7), Vector3(-2.7, 0, 0.8), Vector3(-2.7, 0, 3.75)]:

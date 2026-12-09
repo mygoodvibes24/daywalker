@@ -18,6 +18,7 @@ extends Node3D
 ## the rest flee: they run the run clip along the way out (the stair, the lobby, the door) and are
 ## gone once they reach the street.
 
+const NpcLook = preload("res://scripts/world/npc_look.gd")
 const BPM := 124.0
 const CIV := "res://assets/characters/civilian/civilian_anim.scn"
 const VAMP := "res://assets/characters/vampire/vampire_anim.scn"
@@ -105,8 +106,12 @@ func _make(vamp: bool, rng: RandomNumberGenerator) -> Dictionary:
 	var body := sk.get_node_or_null("Body") as MeshInstance3D if sk != null else null
 	if body != null:
 		var h := body.get_aabb().size.y
-		model.scale = Vector3.ONE * (1.74 / maxf(h, 0.1)) * rng.randf_range(0.93, 1.06)
+		model.scale = Vector3.ONE * (1.74 / maxf(h, 0.1))
 		body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if not vamp: # QA4 #8: every civilian dancer gets their own clothes, skin, hair, build and extras
+			NpcLook.apply(model, NpcLook.random_look(rng.randi()))
+		else:
+			model.scale *= rng.randf_range(0.93, 1.06)
 	var anim := model.get_node_or_null("AnimationPlayer") as AnimationPlayer
 	if anim != null:
 		anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL

@@ -867,6 +867,40 @@ func on_parried(_t: float = 0.0) -> void:
 	main.release_attack_token(self)
 
 
+## ROUND 5 (G3, Group N): a hard kick sends a boss reeling, never off his feet: the attack breaks, he
+## skids back a step on his hit clip with a heavy lean back, open for HEAVY_REEL s. Once per
+## HEAVY_REEL_CD s, so the kick is a punish, not a lock (items/arsenal.gd _kick_impact).
+const HEAVY_REEL := 0.95
+const HEAVY_REEL_CD := 5.0
+var reel_k := 0.0 # the lean back of the reel (read by _animate)
+var _heavy_cd_until := 0
+
+
+func heavy_stagger(dir: Vector3) -> void:
+	if dead or dormant or intro_t > 0.0 or state == "vanish":
+		return
+	var now := Time.get_ticks_msec()
+	if now < _heavy_cd_until:
+		return
+	_heavy_cd_until = now + int(HEAVY_REEL_CD * 1000.0)
+	atk = {"type": "kick_reel", "recover": HEAVY_REEL * (0.7 if enraged else 1.0), "cd": 0.8}
+	act = {}
+	hit_done = true
+	state = "recover"
+	state_t = float(atk.recover)
+	velocity = Vector3.ZERO
+	flash_t = 0.12
+	if not _play_all("hit", 0.06, 0.75, 0.0):
+		_play_all("boss/stance", 0.1, 1.2)
+	anim_lock_t = state_t
+	reel_k = 1.0
+	var d := Vector3(dir.x, 0.0, dir.z)
+	if d.length() > 0.01:
+		var tw := create_tween()
+		tw.tween_property(self, "global_position", global_position + d.normalized() * 0.9, 0.3).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	main.release_attack_token(self)
+
+
 func _reappear(p) -> void:
 	var behind: Vector3 = p.global_position - p._forward() * 3.2
 	behind.y = global_position.y
@@ -1076,7 +1110,8 @@ func _animate(delta: float, spd: float) -> void:
 	if rk != _rim_last:
 		_rim_last = rk
 		overlay.set_shader_parameter("rim", rk)
-	var lean := 0.12 * crouch_b - 0.22 * howl_b
+	reel_k = move_toward(reel_k, 0.0, delta * 1.1)
+	var lean := 0.12 * crouch_b - 0.22 * howl_b - 0.3 * reel_k # (reel_k: heavy_stagger's lean back)
 	visual.rotation.x = lerpf(visual.rotation.x, lean, 8.0 * delta)
 	anim_lock_t = maxf(anim_lock_t - delta, 0.0)
 	var in_air: bool = state == "act" and act.get("kind", "") == "leap"
