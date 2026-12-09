@@ -68,15 +68,28 @@ func run(tree_: SceneTree, main_, check_: Callable) -> bool:
 	if main.get("subway") != null:
 		spaces.append(["the Vesper Line platform", main.subway.PLATFORM_SPOT + Vector3(0, 0.15, 0), 0.0, main.subway.lights])
 	for s in spaces:
-		_place(p, s[1], s[2])
-		var w: float = await _worst(90)
+		var w := 0.0
+		if s[0] == "the Undercroft":
+			# the crypt's ground first (its _process sets this from the next frame on), or the street's
+			# kill plane takes a body teleported 9 m under the plaza back up
+			var T = load("res://scripts/map/terrain.gd")
+			T.under_rect = main.depths.ZONE
+			T.under_y = main.depths.Y
+			main.depths.drop_sol_at_bottom()
+		else:
+			_place(p, s[1], s[2])
+		w = maxf(w, await _worst(90))
 		var on := LightBudget.count_on(s[3])
 		var strobe: bool = s[0].begins_with("Sanguine") and main.club.strobe.is_visible_in_tree() and main.club.strobe.light_cull_mask != 0
 		if s[0] in ["the Undercroft", "Belle Rive", "Sanguine's dance floor"]:
-			ok = _ok("entering %s: worst frame %.1f ms natively (< %.0f)" % [s[0], w, ENTRY_MS], w < ENTRY_MS) and ok
+			var entered: bool = (main.depths.inside if s[0] == "the Undercroft" else (main.club.inside if s[0].begins_with("Sanguine") else manor.inside))
+			ok = _ok("entering %s (in: %s): worst frame %.1f ms natively (< %.0f)" % [s[0], entered, w, ENTRY_MS], (entered or s[0] == "the Undercroft") and w < ENTRY_MS) and ok
 		ok = _ok("%s: %d real lights on at the web desktop cap (<= %d, + the strobe while it fires)" % [s[0], on, WEB_MEDIUM_CAP], on - (1 if strobe else 0) <= WEB_MEDIUM_CAP) and ok
 		if s[0] == "Sanguine's dance floor":
 			ok = await _club_checks(p) and ok
+		# back up on the street between spaces, so each one's exit restores what it hid
+		_place(p, start, 0.0)
+		await _worst(40)
 	LightBudget.override = -1
 	ok = _ok("the city's light governor runs (%d lights registered, cap %d)" % [main.get_node("LightGovernor").lights.size() if main.has_node("LightGovernor") else -1, Governor.cap()],
 		main.has_node("LightGovernor") and main.get_node("LightGovernor").lights.size() > 0) and ok
