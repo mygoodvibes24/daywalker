@@ -502,8 +502,12 @@ func _stage_burst() -> void:
 	to_her.y = 0.0
 	to_her = to_her.normalized() if to_her.length() > 0.1 else f
 	var her_side := Vector3(to_her.z, 0, -to_her.x)
-	var cam0 := _ppos() + her_side * 2.2 + to_her * 1.0
-	cam0.y = _ppos().y + 0.6
+	var cam0 := _clear_view([_ppos() + her_side * 2.2 + to_her * 1.0 + Vector3(0, 0.6, 0),
+		_ppos() - her_side * 2.2 + to_her * 1.0 + Vector3(0, 0.6, 0),
+		_ppos() + her_side * 0.9 - to_her * 0.8 + Vector3(0, 1.9, 0),
+		_ppos() - her_side * 0.9 - to_her * 0.8 + Vector3(0, 1.9, 0),
+		_ppos() + to_her * 3.0 + Vector3(0, 1.2, 0),
+		_ppos() + Vector3(0, 3.0, 0)], perch + Vector3(0, 1.3, 0))
 	cs.shot(0.0, 3.6, [cam0, perch + Vector3(0, 1.3, 0), 30.0], [cam0 + Vector3(0, 0.1, 0), perch + Vector3(0, 1.45, 0), 23.0])
 	cs.line(0.4, line_id)
 	# 3.6-5.2: the wall behind the arena boils; something hits it from outside
@@ -553,6 +557,21 @@ func _stage_burst() -> void:
 func _flare() -> void:
 	if boss.get("aura_t") != null:
 		boss.set("aura_t", 1.1)
+
+
+## The first camera spot with nothing solid between it and `target` (the plaza's statues and
+## plinths stood in the way of Seraphine); the first spot if none is clear.
+func _clear_view(spots: Array, target: Vector3) -> Vector3:
+	var w = main.get_world_3d()
+	var space: PhysicsDirectSpaceState3D = w.direct_space_state if w != null else null
+	if space == null:
+		return spots[0]
+	for c in spots:
+		var q := PhysicsRayQueryParameters3D.create(c, target - (target - c).normalized() * 1.2, 1)
+		if space.intersect_ray(q).is_empty():
+			# and nothing right in front of the lens either (a wall at our back is fine)
+			return c
+	return spots[0]
 
 
 func _ring_flash() -> void:
