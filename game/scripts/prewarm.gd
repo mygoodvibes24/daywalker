@@ -86,6 +86,18 @@ static func warm_resources(main_) -> int:
 			for path in audio.SFX[name]:
 				if audio.stream(path) != null:
 					n += 1
+	# the borrowed weapons (picked up mid-fight): their grip fit to Sol's fist (sol_hand_grip.gd cuts
+	# each model into cross-sections once, 20-60 ms) is cached now rather than on the pick-up
+	var WV = load("res://scripts/items/weapon_visual.gd")
+	var IDB = load("res://scripts/items/item_db.gd")
+	for path in [WV.SWORD_DIR + "sol_sword_cleaver.scn", "res://assets/gear/weapon_hammer.scn"]:
+		if ResourceLoader.exists(path):
+			_keep.append(load(path)) # the cache is keyed by the scene's own meshes: keep them loaded
+	for id in ["foundry_cleaver", "railspike_hammer"]:
+		var wv: Node3D = WV.build(IDB.make(id), 0.014, true)
+		if wv != null:
+			wv.free()
+			n += 1
 	var dlg = tree.root.get_node_or_null("Dialogue") if tree != null else null
 	if dlg != null and dlg.get("lines") is Dictionary:
 		for id in dlg.lines:

@@ -179,24 +179,31 @@ static func _grip_radius(bins: Array, c0: Vector2, s: Vector2, z0: float, z1: fl
 ## pommel (or the butt end).
 static func _ends(bins: Array, c0: Vector2, s: Vector2, r_h: float, shaft: bool, guard_reach := 0.4) -> Dictionary:
 	# a shaft's head sits on its line; a blade hanging beside it (the scythe's) is not its end
-	var reach := 0.1 if shaft else guard_reach
+	var reach := 0.07 if shaft else guard_reach
 	var guard := 9.0
 	var top := _scan(bins, c0, s, r_h, 0.0, BIN, reach, shaft)
 	if not shaft and top < 0.22 - BIN:
 		guard = top
-	var pommel := _scan(bins, c0, s, r_h, -0.02, -BIN, 0.12, shaft)
+	var pommel := _scan(bins, c0, s, r_h, -0.02, -BIN, 0.07 if shaft else 0.12, shaft)
 	return {"guard": guard, "top": top, "pommel": pommel}
 
 
 ## From z0 in steps of `step`: where the grip ends, either nothing on the line any more or a section
 ## much wider than the grip (on a shaft, a wide stretch at least SHAFT_HEAD long, so a collar does not
-## count). Blades stop looking 0.22 m up (the guard is never further).
+## count, nor a seam a slice or two wide where the model's shaft has a gap). Blades stop looking 0.22 m
+## up (the guard is never further).
 static func _scan(bins: Array, c0: Vector2, s: Vector2, r_h: float, z0: float, step: float, reach: float, shaft: bool) -> float:
 	var z := z0
 	var run := 0
+	var gap := 0
 	while z > ZMIN + BIN and z < ZMAX - BIN:
 		if _bin_count(bins, z, c0, s, 0.06) == 0:
-			return z - step * 0.5
+			gap += 1
+			if not shaft or gap * BIN >= 0.04:
+				return z - step * (gap - 0.5)
+			z += step
+			continue
+		gap = 0
 		var r := _bin_radius(bins, z, c0, s, reach, 0.97)
 		var wide := r > r_h * 1.6 and r > r_h + 0.008
 		run = run + 1 if wide else 0
