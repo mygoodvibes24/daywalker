@@ -839,6 +839,10 @@ func _camera_obstruction() -> void:
 	want = minf(want, _cam_safe_length(o, dirv, want))
 	if want < spring.spring_length:
 		spring.spring_length = want
+	# the last resort: pressed so tight that even the shoulder point is in the wall (a manor corner,
+	# smoke test 1 in 64 samples), the lens comes in to the middle of his head (he fades out there)
+	if want < 0.05 and _lens_q != null and not _lens_ok(o, get_world_3d().direct_space_state):
+		spring.position.x = 0.0
 	# give back the ones the lens has left
 	cp = o + dirv * minf(spring.spring_length, spring.get_hit_length())
 	for e in cam_hidden.keys():
