@@ -28,6 +28,8 @@ const MKit = preload("res://scripts/map/manor_kit.gd")
 const HFx = preload("res://scripts/hunt/hunt_fx.gd")
 const NoteUI = preload("res://scripts/ui/note_ui.gd")
 const CodeUI = preload("res://scripts/ui/code_ui.gd")
+const NotesData = preload("res://scripts/story/notes_data.gd") # STORY: the campaign's notes and codes
+const Campaign = preload("res://scripts/story/campaign.gd")
 
 const REACH := 1.25 # flat metres from the container's front point
 const OPEN_TIME := 0.5 # the door / drawer / lid swing
@@ -416,13 +418,21 @@ func _build_building(bd: Dictionary) -> void:
 	for i in digits:
 		code += str(rng.randi_range(0 if i > 0 else 1, 9))
 	b.code = code
+	# STORY: in the act whose notes give this safe's code, the campaign's code stands
+	var camp := NotesData.code_for_building(String(bd.id), Campaign.act(), digits)
+	if camp != "":
+		b.code = camp
 	# collect every box first (the MultiMeshes are sized once)
 	var boxes_w: Array = []
 	var boxes_m: Array = []
 	var glows: Array = []
+	var story_notes: Array = NotesData.for_building(String(bd.id), Campaign.act()) # STORY: this act's case notes
+	var built: Array = []
 	for s in bd.get("spots", []):
 		var c := _add_container(b, s, boxes_w, boxes_m, glows)
 		containers.append(c)
+		built.append(c)
+	_hide_story_notes(built, story_notes)
 	for n in bd.get("notes", []):
 		var pos: Vector3 = n[1]
 		var yaw := deg_to_rad(float(n[2]))
@@ -937,6 +947,10 @@ func code_of(building_id: String) -> String:
 # ---------------------------------------------------------------- notes
 func note_text(id: String, b: Dictionary) -> Dictionary:
 	var n: Dictionary = Spots.NOTES.get(id, {"title": "A note", "body": "The ink has run."})
+	if id.begins_with("@"): # STORY: a campaign note (story/notes_data.gd)
+		var cn := NotesData.note(id.substr(1))
+		if not cn.is_empty():
+			n = cn
 	return {"title": n.title, "body": String(n.body).replace("{code}", String(b.code)).replace("{code_spaced}", " ".join(PackedStringArray(String(b.code).split(""))))}
 
 
@@ -950,6 +964,23 @@ func read_note(n: Dictionary) -> void:
 	var col := mm.get_instance_color(n.glint)
 	col.a = 0.0
 	mm.set_instance_color(n.glint, col)
+
+
+## STORY: tuck the act's campaign notes into the building's containers ("note:@id"): openable ones
+## first (no code, not sealed), one note each, spares doubled up on the last.
+func _hide_story_notes(built: Array, ids: Array) -> void:
+	if ids.is_empty() or built.is_empty():
+		return
+	var pool := built.filter(func(c): return String(c.lock) in ["", "pick"] or String(c.lock).begins_with("key:"))
+	if pool.is_empty():
+		pool = built
+	for i in ids.size():
+		var c: Dictionary = pool[mini(i, pool.size() - 1)]
+		c.contents = ("note:@%s" % ids[i]) if String(c.contents) == "" else String(c.contents) + ",note:@" + String(ids[i])
+		story_notes_placed.append(String(ids[i]))
+
+
+var story_notes_placed: Array[String] = [] # tests: campaign notes tucked into containers
 
 
 func _open_note_later(id: String, b: Dictionary) -> void:

@@ -359,6 +359,8 @@ func _enter(s: String) -> void:
 func _physics_process(delta: float) -> void:
 	if state == "idle" or state == "over" or state == "intro":
 		return
+	if story != null and story.holds_run():
+		return # STORY: a staged scene (hunt_story.gd / story/story_scenes.gd) holds the Hunt
 	var p = main.player
 	run_time += delta
 	phase_t += delta
@@ -653,6 +655,8 @@ func _spawn_boss() -> void:
 	Audio.set_boss(true, def.id, b) # AUDIO HOOK: the boss theme, once the fight is on (boss_base.fighting)
 	if def.intro != "":
 		Dialogue.play(def.intro)
+	if story != null:
+		story.on_boss_spawned(def, b) # STORY: Sol's answer, queued behind the boss's line
 	Audio.play_at(def.intro_sfx, b.position, 3.0) # AUDIO HOOK
 	main.hud.announce(def.name + "\n" + b.boss_title)
 	main.set_slowmo(0.4, 0.6)
@@ -707,6 +711,8 @@ func _on_boss_died(b) -> void:
 	Audio.on_boss_died(def.id, b.global_position) # AUDIO HOOK: the body hits the ground
 	if def.death != "":
 		Dialogue.play(def.death)
+	if story != null:
+		story.on_boss_died(day, def, b) # STORY: Night 1's aftermath, the Final Night's reveal
 	main.loot.spawn_motes(b.global_position + Vector3(0, 1.5, 0), int(round(def.tithe * (1.0 + main.progression.stat("tithe_mult")))))
 	main.loot.spawn_item(random_item(ItemDB.LEGENDARY, "blade"), b.global_position + Vector3(1.5, 0, 0))
 	main.loot.spawn_item(random_item(ItemDB.LEGENDARY, "charm"), b.global_position + Vector3(-1.5, 0, 0))
@@ -1065,6 +1071,7 @@ func _end_run(won_: bool) -> void:
 	for d in [Cfg.FINAL_BOSS] + Cfg.NIGHT_BOSS_POOL:
 		if d.id == fell_to:
 			summary["fell_to_epitaph"] = d.epitaph
+	summary["act"] = Story.on_hunt_end(won) # STORY: a won Hunt closes the campaign's act
 	summary["epilogue"] = Story.epilogue(summary)
 	if won:
 		Dialogue.play("hunt_extract") # AUDIO HOOK
