@@ -76,6 +76,13 @@ const GRIP_IN := 9.0 # per second
 const GRIP_OUT := 12.0
 var crouch_pose: Node # sol_crouch_pose.gd: the procedural crouch (only without the crouch clips)
 var relaxed := false # player.gd: the hand is empty (sheathed, or reaching for the hilt)
+## The left fist (scripts/sol_hand_grip.gd): the build's relaxed half-open left hand, swapped for a
+## closed fist round the grip while the left hand holds the weapon (the two-handed grip, a pair).
+var _lfist: MeshInstance3D
+var _lfist_open: Mesh
+var _lfist_closed: Mesh
+var _ldual := false
+var left_closed := false
 var crouching := false # player.gd: Sol is crouched
 var crouch := 0.0 # eased 0..1
 var relax := 0.0 # eased 0..1 (ArmPose amount)
@@ -311,6 +318,18 @@ func play_move(m: Dictionary, rate: float = 1.0, back: bool = false) -> float:
 
 ## The two-handed grip: `on` for a two-handed weapon, `off_xf` its second grip (GripL) in the
 ## RightHand bone's space (player.gd measures it from the weapon in the hand).
+## The left hand's two meshes (player.gd _fit_hands): its own relaxed one and a closed fist round the
+## weapon's grip; `dual`: the left hand always holds (a pair of daggers).
+func set_left_fist(mi: MeshInstance3D, closed: Mesh, dual: bool) -> void:
+	if _lfist == null or _lfist != mi:
+		_lfist = mi
+		_lfist_open = mi.mesh
+	_lfist_closed = closed if closed != null else _lfist_open
+	_ldual = dual
+	left_closed = false
+	_lfist.mesh = _lfist_open
+
+
 func set_two_hand(on: bool, off_xf := Transform3D()) -> void:
 	two_hand = on
 	if grip_ik != null:
@@ -447,3 +466,8 @@ func update(delta: float, s: Dictionary) -> void:
 				want_grip = 0.0 if _free_move else 1.0
 		grip = move_toward(grip, want_grip, delta * (GRIP_IN if want_grip > grip else GRIP_OUT))
 		grip_ik.weight = grip
+	if _lfist != null:
+		var close: bool = armed and not relaxed and not dead and (_ldual or (grip_ik != null and grip > 0.5 and grip_ik.reach_ok))
+		if close != left_closed:
+			left_closed = close
+			_lfist.mesh = _lfist_closed if close else _lfist_open

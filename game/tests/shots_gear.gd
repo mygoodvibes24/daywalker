@@ -181,6 +181,7 @@ func _focus(slot: String) -> Array:
 
 
 # ---------------------------------------------------------------- weapons
+const HandGrip = preload("res://scripts/sol_hand_grip.gd")
 const TYPE_ITEM := {"longsword": "hunter_silver", "cleaver": "bayou_butcher", "katana": "ronin_katana", "daggers": "hawthorn_stakes",
 	"greatsword": "belltower_great", "halberd": "levee_halberd", "scythe": "canefield_scythe", "hammer": "foundry_maul", "whip": "censer_chain"}
 
@@ -201,6 +202,11 @@ func _weapons() -> void:
 		var wl: Node3D = WV.build_left(inst)
 		if wl != null:
 			gripl.add_child(wl)
+		# the fist round this grip, as player.gd fits it (scripts/sol_hand_grip.gd)
+		var fist := grip.get_parent().get_node("HandMesh") as MeshInstance3D
+		if not fist.has_meta("src_mesh"):
+			fist.set_meta("src_mesh", fist.mesh)
+		fist.mesh = HandGrip.fist_mesh(fist.get_meta("src_mesh"), fist.transform.affine_inverse() * grip.transform, float(wv.get_meta("grip_fit", {}).get("r", HandGrip.GRIP_R + 0.002)))
 		await _pose("stance", 0.4)
 		_look(Vector3(0, 1.1, 0), 40.0, 3.2, 0.2)
 		await _shot("weapon_%s_hand" % t)

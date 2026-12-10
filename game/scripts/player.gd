@@ -13,6 +13,7 @@ const Vfx = preload("res://scripts/vfx_kit.gd") # the VFX kit: clash, hurt, punc
 const SolSheath = preload("res://scripts/sol_sheath.gd") # the sword on his back: draw / sheathe
 const SolLoco = preload("res://scripts/sol_locomotion.gd") # walk / crouch speeds, the stick's walk band
 const SolOutfit = preload("res://scripts/sol_outfit.gd") # WARDROBE: clothes on the modular body
+const HandGrip = preload("res://scripts/sol_hand_grip.gd") # the fists closed round the weapon's grip
 const SHEATHE_AFTER := 7.0 # seconds of calm (no enemy near, no blows) before he puts the sword away
 const THREAT_RANGE := 6.0 # an enemy winding up this close makes him draw
 const HEAVY_HOLD := 0.4 # hold attack this long for the charged slash
@@ -1182,6 +1183,36 @@ func _fit_two_hand(item: Dictionary) -> void:
 	mod_anim.set_two_hand(true, socket.transform * weapon_visual.transform * gl.transform)
 
 
+## The fists round the grip (scripts/sol_hand_grip.gd: the rig has no finger bones, so the fist mesh's
+## finger tunnel is opened to the weapon's grip instead of curling fingers). The right fist always; the
+## left one is a closed fist (the mirrored right) for a weapon held in both hands or a pair, swapped in
+## by sol_modular_anim.gd while the left hand grips.
+func _fit_hands(item: Dictionary) -> void:
+	var socket: Node3D = sheath.hand_socket if sheath != null else visual.find_child("Blade", true, false) as Node3D
+	var hr := socket.get_parent() if socket != null else null
+	var fist := hr.get_node_or_null("HandMesh") as MeshInstance3D if hr != null else null
+	if fist == null:
+		return
+	if not fist.has_meta("src_mesh"):
+		fist.set_meta("src_mesh", fist.mesh)
+	var fit: Dictionary = weapon_visual.get_meta("grip_fit", {}) if weapon_visual != null else {}
+	var r: float = float(fit.get("r", HandGrip.GRIP_R + 0.002)) # a hand-built grip: the forge's ~1.7 cm
+	var sock_r: Transform3D = fist.transform.affine_inverse() * socket.transform # the tunnel in the fist mesh's own space
+	fist.mesh = HandGrip.fist_mesh(fist.get_meta("src_mesh"), sock_r, r)
+	var bl := visual.find_child("BladeL", true, false) as Node3D
+	var hl := bl.get_parent() if bl != null else null
+	var lfist := hl.get_node_or_null("HandMesh") as MeshInstance3D if hl != null else null
+	if lfist == null or mod_anim == null:
+		return
+	var td := WeaponVisual.type_data(item)
+	var left_r := r
+	var lv: Node3D = arsenal.get("_left_visual") as Node3D if arsenal != null else null
+	if lv != null and lv.has_meta("grip_fit"):
+		left_r = float(lv.get_meta("grip_fit").r)
+	mod_anim.set_left_fist(lfist, HandGrip.closed_left(fist.get_meta("src_mesh"), sock_r, lfist.transform.affine_inverse() * bl.transform, left_r),
+		bool(td.get("dual", false)))
+
+
 func set_weapon_visual(item: Dictionary) -> void:
 	weapon_item = item
 	if weapon_visual != null and is_instance_valid(weapon_visual):
@@ -1201,6 +1232,7 @@ func set_weapon_visual(item: Dictionary) -> void:
 		if arsenal != null:
 			arsenal.on_weapon_changed(item) # the left-hand twin, the whip chain, the trail
 		_fit_two_hand(item)
+		_fit_hands(item)
 		return
 	var blade := _find_blade_mesh()
 	if blade == null:

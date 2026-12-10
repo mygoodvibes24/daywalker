@@ -10,6 +10,9 @@ extends RefCounted
 const ItemDB = preload("res://scripts/items/item_db.gd")
 const Arsenal = preload("res://scripts/items/arsenal_data.gd")
 const WhipChain = preload("res://scripts/items/whip_chain.gd")
+const HandGrip = preload("res://scripts/sol_hand_grip.gd")
+## Families held by a haft rather than a hilt (sol_hand_grip.gd slims these to a shaft's thickness).
+const SHAFTS := ["halberd", "scythe", "hammer"]
 
 const FAMILIES := ["katana", "daggers", "greatsword", "halberd", "scythe", "hammer", "whip"]
 ## How far the striking end reaches from the grip (m), for the slash trail (arsenal.gd).
@@ -209,6 +212,9 @@ static func build_model(fam: String, r: int, left := false) -> Node3D:
 			m.rim_tint = 0.6
 			_model_mats[key] = m
 		mi.material_override = _model_mats[key]
+	# the generated grips were fitted by their bounding boxes: line the grip up with the fist's tunnel,
+	# the guard just above the knuckles, the grip slimmed to fit the hand (sol_hand_grip.gd)
+	HandGrip.fit_weapon(root, fam in SHAFTS)
 	return root
 
 
