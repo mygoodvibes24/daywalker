@@ -24,16 +24,25 @@ var _holder: Node3D
 var _card: CanvasLayer
 
 
+## Phones' browsers (iPhone Safari above all) give a tab far less memory than a computer: loading
+## every body, clip, sound and material up front (~650 MB of textures on the GPU) is what took the
+## iPhone's tab down as the Hunt loaded (owner, Dec 10). There, things load as they're first needed.
+static func phone_web() -> bool:
+	return OS.has_feature("web_ios") or OS.has_feature("web_android") or OS.has_feature("mobile")
+
+
 static func run(main_) -> Node:
 	var t0 := Time.get_ticks_msec()
-	var n := warm_resources(main_)
-	last_report = {"resources": n, "resource_ms": Time.get_ticks_msec() - t0}
+	var n := 0 if phone_web() else warm_resources(main_)
+	last_report = {"resources": n, "resource_ms": Time.get_ticks_msec() - t0, "phone": phone_web()}
 	# PERF (lag round): the open city's real-light budget (scripts/light_governor.gd)
 	if main_ is Node and main_.get_node_or_null("LightGovernor") == null:
 		var g = load("res://scripts/light_governor.gd").new()
 		g.main = main_
 		main_.add_child(g)
-	if DisplayServer.get_name() == "headless":
+	if DisplayServer.get_name() == "headless" or phone_web():
+		if phone_web():
+			print("prewarm: skipped on a phone browser (memory)")
 		return null
 	var w = load("res://scripts/prewarm.gd").new()
 	w.main = main_
