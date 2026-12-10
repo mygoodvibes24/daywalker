@@ -26,6 +26,7 @@ func _build() -> void:
 	keep_dist = 3.0
 	own_model = ResourceLoader.exists(ANIM_PATHS.marcus)
 	if own_model:
+		voice = "marcus"
 		add_rig("marcus", MODEL_SCALE, null, Color(1.0, 0.05, 0.05))
 		vein_amount = 0.0 # no lava veins over the velvet
 		base_overlay = Color(0, 0, 0, 0)

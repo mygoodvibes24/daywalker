@@ -85,6 +85,7 @@ void fragment() {
 
 signal died(boss)
 
+var voice := "" # the dialogue speaker whose lines move this boss's jaw (face_anim.gd)
 var main
 var director
 # --- enemy.gd-compatible surface
@@ -286,6 +287,10 @@ func add_rig(n: String, scale_: float, parent: Node3D = null, eye := Color(1, 0.
 		r.bone[sk.get_bone_name(i)] = i
 	for mi in inst.find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).material_overlay = overlay
+	if n in ["vampire", "marcus", "civilian"] and not torso and parent == visual:
+		# human-form bosses blink and move their jaw on their own lines (face_anim.gd); `voice` is the
+		# dialogue speaker (velvet_fang.gd, blood_knight.gd)
+		load("res://scripts/face_anim.gd").attach(inst, n, String(get("voice")) if get("voice") != null else "")
 	var ap := inst.get_node_or_null("AnimationPlayer") as AnimationPlayer
 	if ap != null:
 		ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL

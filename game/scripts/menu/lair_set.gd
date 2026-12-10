@@ -1090,6 +1090,7 @@ func _sol() -> void:
 	add_child(model)
 	for mi in model.find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	load("res://scripts/face_anim.gd").attach(model, "sol", "sol")
 	sol_skel = model.find_children("*", "Skeleton3D", true, false).front() if not model.find_children("*", "Skeleton3D", true, false).is_empty() else null
 	if sol_skel == null:
 		return
@@ -1199,6 +1200,7 @@ func _nia() -> void:
 	idle.name = "NiaIdle"
 	add_child(idle)
 	idle.setup(nia)
+	load("res://scripts/face_anim.gd").attach(nia, "nia", "nia")
 
 
 # ---------------------------------------------------------------- lights

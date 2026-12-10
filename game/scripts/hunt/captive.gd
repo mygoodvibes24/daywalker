@@ -35,6 +35,7 @@ func _ready() -> void:
 	model = _scene.instantiate()
 	add_child(model)
 	NpcLook.apply(model, NpcLook.look_for("captive")) # QA4 #8: not Amos's twin
+	load("res://scripts/face_anim.gd").attach(model, "civilian", "captive")
 	for mi in model.find_children("*", "MeshInstance3D", true, false):
 		var g := mi as MeshInstance3D
 		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

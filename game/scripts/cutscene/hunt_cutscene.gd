@@ -18,6 +18,7 @@ extends Node
 
 const Cutscene = preload("res://scripts/cutscene/cutscene.gd")
 const CutsceneIK = preload("res://scripts/cutscene/cutscene_ik.gd")
+const Face = preload("res://scripts/face_anim.gd")
 const LENGTH := 28.4
 const WALK_SPEED := 1.55 # m/s: a purposeful walk (footsteps sound from 1.5)
 const KNEEL := Vector3(0.15, 0.12, -2.0) # in front of the workbench's left end
@@ -104,9 +105,10 @@ func _build() -> void:
 	var k := KNEEL
 	var fwd := Vector3(sin(KNEEL_YAW), 0, cos(KNEEL_YAW)) # where he faces at the bench
 	var side := -Vector3(fwd.z, 0, -fwd.x) # his right: the open side, away from the bench
-	# 1: the boots, low and close; a slow push in
-	cs.shot(0.0, 5.6, [k + fwd * 1.0 + side * 1.15 + Vector3(0, 0.8, 0), k + fwd * 0.12 + side * 0.1 + Vector3(0, 0.45, 0), 46.0],
-		[k + fwd * 0.8 + side * 0.9 + Vector3(0, 0.7, 0), k + fwd * 0.12 + side * 0.1 + Vector3(0, 0.42, 0), 42.0], Tween.TRANS_SINE, Tween.EASE_IN_OUT, 1.6)
+	# 1: the boots, low and wide enough for his face (Group L: the old close shot was a headless
+	# torso): his hands on the laces low in frame, his face over them in the top third; a slow push in
+	cs.shot(0.0, 5.6, [k + fwd * 1.75 + side * 1.2 + Vector3(0, 0.55, 0), _aim.bind("boots", 0.62, 0.0), 42.0],
+		[k + fwd * 1.5 + side * 0.98 + Vector3(0, 0.52, 0), _aim.bind("boots", 0.62, 0.0), 39.0], Tween.TRANS_SINE, Tween.EASE_IN_OUT, 1.8)
 	cs.at(0.0, func(): beat = 1)
 	cs.action(0.0, 5.6, _laces)
 	cs.action(0.0, 1.2, func(a, _dt): _lit.light_energy = a * 1.6)
@@ -115,13 +117,15 @@ func _build() -> void:
 	cs.at(5.6, func():
 		beat = 2
 		player.crouched = false)
-	cs.shot(5.6, 10.0, [k + fwd * 1.5 + side * 0.9 + Vector3(0, 0.9, 0), k + Vector3(0, 0.95, 0), 46.0],
-		[k + fwd * 1.75 + side * 0.65 + Vector3(0, 1.35, 0), k + Vector3(0, 1.3, 0), 42.0], Tween.TRANS_SINE, Tween.EASE_IN_OUT, 2.2)
+	# (Group L: a waist-up medium that rises with him; the old one cut his head off as he stood)
+	cs.shot(5.6, 10.0, [k + fwd * 2.0 + side * 0.85 + Vector3(0, 1.05, 0), _aim.bind("chest", 0.6, 0.0), 42.0],
+		[k + fwd * 2.15 + side * 0.7 + Vector3(0, 1.45, 0), _aim.bind("chest", 0.6, 0.0), 40.0], Tween.TRANS_SINE, Tween.EASE_IN_OUT, 2.4)
 	cs.action(6.3, 9.9, _jacket)
-	# 3: the shades, a close-up on his face
+	# 3: the shades, a close-up on his face: the eyes on the upper third, forehead to chin in frame
 	cs.at(10.0, func(): beat = 3)
-	cs.shot(10.0, 15.0, [k + fwd * 0.95 + side * 0.32 + Vector3(0, 1.72, 0), k + Vector3(0, 1.66, 0), 34.0],
-		[k + fwd * 0.72 + side * 0.22 + Vector3(0, 1.7, 0), k + Vector3(0, 1.68, 0), 30.0], Tween.TRANS_SINE, Tween.EASE_IN_OUT, 1.0)
+	cs.shot(10.0, 15.0, [k + fwd * 0.98 + side * 0.34 + Vector3(0, 1.72, 0), _aim.bind("face", 1.0, 0.06), 31.0],
+		[k + fwd * 0.86 + side * 0.26 + Vector3(0, 1.72, 0), _aim.bind("face", 1.0, 0.06), 29.0], Tween.TRANS_SINE, Tween.EASE_IN_OUT, 1.0)
+	cs.face_light(10.0, 15.0, _aim.bind("face", 1.0, 0.0), [player.model_root])
 	cs.action(10.0, 13.6, _shades)
 	cs.action(13.0, 15.0, func(a, _dt): ik.head_pitch = lerpf(0.0, -0.08, _smooth(a)))
 	# 4: Nia, over his shoulder; he turns to her
@@ -130,8 +134,12 @@ func _build() -> void:
 	var nia_yaw := atan2(to_nia.x, to_nia.z)
 	cs.action(14.6, 15.6, func(a, _dt): _place(k, lerp_angle(KNEEL_YAW, nia_yaw, _smooth(a))))
 	var nia_side := Vector3(to_nia.z, 0, -to_nia.x)
-	cs.shot(15.0, 17.8, [k - to_nia * 0.75 - nia_side * 0.38 + Vector3(0, 1.72, 0), NIA_HEAD + Vector3(0, -0.08, 0), 34.0],
-		[k - to_nia * 0.6 - nia_side * 0.42 + Vector3(0, 1.7, 0), NIA_HEAD + Vector3(0, -0.05, 0), 31.0], Tween.TRANS_SINE, Tween.EASE_IN_OUT, 3.0)
+	# (Group L: tighter, so her face reads and her mouth moves on the line)
+	cs.shot(15.0, 17.8, [k - to_nia * 0.75 - nia_side * 0.38 + Vector3(0, 1.72, 0), NIA_HEAD + Vector3(0, -0.12, 0), 24.0],
+		[k - to_nia * 0.6 - nia_side * 0.42 + Vector3(0, 1.7, 0), NIA_HEAD + Vector3(0, -0.1, 0), 21.0], Tween.TRANS_SINE, Tween.EASE_IN_OUT, 3.0)
+	var nia = hub.set_.get("nia") if hub.set_ != null else null
+	if nia != null:
+		cs.face_light(15.0, 17.8, func(): return NIA_HEAD, [nia], 1.0, 1.2)
 	cs.line(15.25, "menu_lair_08a") # NIA: "If you die out there, I'm keeping the coat."
 	cs.action(15.0, 17.6, func(a, _dt): ik.head_pitch = lerpf(-0.08, 0.0, a))
 	# 5: he walks out; a tracking shot across the lab, candlelight behind him
@@ -170,6 +178,30 @@ func _tunnel_light() -> void:
 
 func _track(off: Vector3) -> Vector3:
 	return player.global_position + off
+
+
+## Group L, framing: a look point between a body anchor ("boots": the laces, "chest": the spine,
+## "face": the eyes) and his eyes (w = 1: the eyes), `drop` m lower, eased so the camera never
+## shakes with the clip's bob. A shot aimed here keeps his face where the shot wants it.
+var _aims := {}
+func _aim(anchor: String, w: float, drop: float) -> Vector3:
+	var fp: Dictionary = Face.points_of(player.model_root, "sol")
+	var eye: Vector3 = fp.get("eye", player.global_position + Vector3(0, 1.72, 0))
+	var low := eye
+	match anchor:
+		"boots":
+			low = (_bone("LeftFoot").origin + _bone("RightFoot").origin) * 0.5 + Vector3(0, 0.12, 0)
+		"chest":
+			low = _bone("Spine").origin
+	var target := low.lerp(eye, w) - Vector3(0, drop, 0)
+	var key := "%s%.2f%.2f" % [anchor, w, drop]
+	var now := cs.t if cs != null else 0.0
+	if not _aims.has(key) or absf(now - float(_aims[key].t)) > 0.4:
+		_aims[key] = {"p": target, "t": now}
+	var e: Dictionary = _aims[key]
+	e.p = (e.p as Vector3).lerp(target, 1.0 - exp(-5.0 * maxf(now - float(e.t), 0.0)))
+	e.t = now
+	return e.p
 
 
 # ---------------------------------------------------------------- actor actions

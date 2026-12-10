@@ -35,12 +35,21 @@ var _banter := false
 var _banter_next := 0 # msec
 var _banter_idx := 0
 var _last_input := 0 # msec
+## Faces (face_anim.gd): mouth envelopes of the voiced clips (data/voice_env.json, 30 per second,
+## 0..15 each; tools/build_voice_env.py) and when the current line started.
+const ENV_DATA := "res://data/voice_env.json"
+var _env := {} # audio path -> PackedByteArray
+var _env_rate := 30.0
+var _started := 0 # msec
+var _line_secs := 0.0
+var _has_audio := false
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	load("res://scripts/settings.gd").ensure_buses()
 	_load()
+	_load_env()
 	_player = AudioStreamPlayer.new()
 	_player.bus = "Voice"
 	add_child(_player)
@@ -59,6 +68,70 @@ func _load() -> void:
 	speakers = d.get("speakers", {})
 	for l in d.get("lines", []):
 		lines[l.id] = l
+
+
+func _load_env() -> void:
+	var f := FileAccess.open(ENV_DATA, FileAccess.READ)
+	if f == null:
+		return
+	var d = JSON.parse_string(f.get_as_text())
+	if typeof(d) != TYPE_DICTIONARY:
+		return
+	_env_rate = float(d.get("rate", 30))
+	var clips: Dictionary = d.get("clips", {})
+	for k in clips:
+		var hex := String(clips[k])
+		var b := PackedByteArray()
+		b.resize(hex.length())
+		for i in hex.length():
+			b[i] = hex.unicode_at(i) - (48 if hex.unicode_at(i) < 58 else 87)
+		_env[k] = b
+
+
+## How open `speaker`'s mouth is right now, 0..1 (face_anim.gd): 0 unless the line playing is theirs.
+## A voiced line follows its clip's envelope; a subtitle-only line gets a syllable rhythm from its text.
+func mouth(speaker: String) -> float:
+	if current.is_empty() or String(current.get("speaker", "")) != speaker:
+		return 0.0
+	var t := (Time.get_ticks_msec() - _started) / 1000.0
+	if _has_audio and _player.playing:
+		t = _player.get_playback_position() + AudioServer.get_time_since_last_mix()
+	var env: PackedByteArray = _env.get(String(current.get("audio", "")), PackedByteArray())
+	if _has_audio and not env.is_empty():
+		var x := t * _env_rate
+		var i := int(x)
+		if i >= env.size() - 1:
+			return 0.0 if i >= env.size() else env[i] / 15.0
+		return lerpf(env[i], env[i + 1], x - i) / 15.0
+	return syllables(String(current.get("text", "")), t, _line_secs)
+
+
+## A plausible talking rhythm for `text` spoken over `secs`, at `t` s in: one opening per vowel group,
+## each a little different, shut on spaces after punctuation and once the words run out.
+static func syllables(text: String, t: float, secs: float) -> float:
+	var talk := clampf(text.length() * 0.062, 0.4, maxf(secs - 0.15, 0.4))
+	if t < 0.0 or t >= talk or text.is_empty():
+		return 0.0
+	var u := t / talk
+	var ci := clampi(int(u * text.length()), 0, text.length() - 1)
+	# a pause: the gap after a comma, full stop, dash or ellipsis
+	var j := ci
+	while j > 0 and text[j] == " ":
+		j -= 1
+	if text[ci] == " " and ",.;:!?-…".contains(text[j]):
+		return 0.0
+	var vowels := 0
+	var prev := false
+	for c in text.to_lower():
+		var v := "aeiouy".contains(c)
+		if v and not prev:
+			vowels += 1
+		prev = v
+	vowels = maxi(vowels, 1)
+	var x := u * vowels
+	var k := fmod(x, 1.0)
+	var amp := 0.55 + 0.45 * absf(sin(floorf(x) * 12.9898 + 1.7)) # each syllable its own size
+	return amp * pow(sin(k * PI), 0.75)
 
 
 func _build_subtitles() -> void:
@@ -232,11 +305,14 @@ func _start(l: Dictionary) -> void:
 	_last[l.id] = now
 	var s = load(l.audio) if ResourceLoader.exists(l.audio) else null
 	var secs := float(l.get("duration", 2.0))
+	_has_audio = s != null
 	if s != null:
 		_player.stream = s
 		_player.play()
 		secs = maxf(secs, s.get_length())
 	_ends_at = now + int(secs * 1000.0)
+	_started = now
+	_line_secs = secs
 	_show_subtitle(l)
 	line_started.emit(l.id)
 

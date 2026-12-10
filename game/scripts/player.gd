@@ -301,6 +301,7 @@ func _build_modular() -> bool:
 	for mi in model.find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	matte_coat(model)
+	load("res://scripts/face_anim.gd").attach(model, "sol", "sol") # blinks, the voiced jaw, the neck fix
 	hurt.connect(func(_amount, _src): mod_anim.hit())
 	sheath = SolSheath.new()
 	if sheath.setup(model):

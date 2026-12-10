@@ -50,6 +50,7 @@ func _ready() -> void:
 			# the uniform (QA4 #8): a navy jacket, dark trousers and his peaked cap, recoloured on the
 			# body itself (npc_look.gd) instead of a translucent wash, so he no longer shares Amos's face
 			NpcLook.apply(model, NpcLook.look_for("lionel"))
+			load("res://scripts/face_anim.gd").attach(model, "civilian", "watchman")
 			_gear(sk)
 		anim = model.get_node_or_null("AnimationPlayer") as AnimationPlayer
 		if anim != null and anim.has_animation("idle"):
