@@ -340,6 +340,31 @@ void fragment() {
 	return sh
 
 
+## World-space landmarks of a face (cutscene framing, tests): the eye line's centre, the top of
+## the forehead, the chin, the mouth, and the face's forward. Works with or without a FaceAnim.
+static func points_of(model: Node, rig_: String) -> Dictionary:
+	if model == null or not RIGS.has(rig_):
+		return {}
+	var d: Dictionary = RIGS[rig_]
+	var m := model.find_child(String(d.mesh), true, false) as MeshInstance3D
+	if m == null or not m.is_inside_tree():
+		return {}
+	var xf := m.global_transform # mesh space = skeleton space at rest
+	var sk := m.get_parent() as Skeleton3D
+	if sk != null and String(d.bone) != "":
+		var b := sk.find_bone(String(d.bone))
+		if b >= 0:
+			xf = sk.global_transform * sk.get_bone_global_pose(b) * sk.get_bone_global_rest(b).affine_inverse()
+	var e: Vector3 = (d.eyes[0] + d.eyes[1]) * 0.5
+	var mo: Vector3 = d.mouth
+	return {"eye": xf * e, "top": xf * (e + Vector3(0, 0.075, -0.012)), "chin": xf * Vector3(mo.x, float(d.chin), mo.z - 0.012),
+		"mouth": xf * mo, "fwd": (xf.basis * Vector3(0, 0, 1)).normalized()}
+
+
+func points() -> Dictionary:
+	return points_of(get_parent(), rig)
+
+
 # ---------------------------------------------------------------- per frame
 func _on_skeleton() -> void:
 	if active:

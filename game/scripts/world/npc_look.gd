@@ -113,9 +113,16 @@ static func _accessories(sk: Skeleton3D, look: Dictionary) -> void:
 				dome.rings = 5
 				_part(att, dome, felt, inv * Transform3D(Basis().scaled(Vector3(1.0, 0.95, 1.1)).rotated(Vector3.RIGHT, -0.12), Vector3(0, CROWN_Y - 0.02, -0.01)))
 				_part(att, U.box(Vector3(0.17, 0.012, 0.1)), felt, inv * Transform3D(Basis(Vector3.RIGHT, 0.12), Vector3(0, CROWN_Y - 0.015, 0.135)))
-			"flat": # a flat cap
-				_part(att, U.cyl(0.118, 0.122, 0.05), felt, inv * Transform3D(Basis().scaled(Vector3(1.04, 1, 1.15)).rotated(Vector3.RIGHT, -0.1), Vector3(0, CROWN_Y + 0.0, 0.0)))
-				_part(att, U.box(Vector3(0.18, 0.012, 0.07)), felt, inv * Transform3D(Basis(Vector3.RIGHT, 0.2), Vector3(0, CROWN_Y - 0.02, 0.125)))
+			"flat": # a flat cap, seated over the hair (Group L: the old disc rode 3 cm above it and read as
+				# a floating plate): a low dome down to the band, the top pulled forward, a short peak
+				var dome := SphereMesh.new()
+				dome.radius = 0.118
+				dome.height = 0.118
+				dome.is_hemisphere = true
+				dome.radial_segments = 16
+				dome.rings = 5
+				_part(att, dome, felt, inv * Transform3D(Basis().scaled(Vector3(1.1, 0.96, 1.18)).rotated(Vector3.RIGHT, -0.08), Vector3(0, CROWN_Y - 0.046, -0.01)))
+				_part(att, U.box(Vector3(0.16, 0.01, 0.06)), felt, inv * Transform3D(Basis(Vector3.RIGHT, 0.26), Vector3(0, CROWN_Y - 0.04, 0.122)))
 			"beanie": # a knit beanie, rolled cuff
 				var dome := SphereMesh.new()
 				dome.radius = 0.118

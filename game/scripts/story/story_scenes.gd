@@ -21,6 +21,7 @@ signal finished(skipped: bool)
 
 const Cutscene = preload("res://scripts/cutscene/cutscene.gd")
 const CutsceneIK = preload("res://scripts/cutscene/cutscene_ik.gd")
+const Face = preload("res://scripts/face_anim.gd")
 const NpcLook = preload("res://scripts/world/npc_look.gd")
 const CIV := "res://assets/characters/civilian/civilian_anim.scn"
 ## Thaddeus Hollow: a big man in a brown work coat
@@ -60,6 +61,8 @@ func setup(main_, kind_: String, at := Vector3.ZERO) -> bool:
 	add_child(cs)
 	cs.dof = false
 	cs.handheld = 0.018
+	cs.clear_view = true # staged where the Hunt is: keep walls out of the lens (Group L)
+	cs.clear_exclude = [player.get_rid()]
 	match kind:
 		"cold_open":
 			return _build_cold_open()
@@ -96,7 +99,8 @@ func play() -> void:
 		"aftermath":
 			_start_aftermath()
 		"dusk":
-			pass
+			if _dusk_at != Vector3.INF:
+				_place(_dusk_at, _dusk_yaw)
 	cs.play()
 
 
@@ -150,6 +154,9 @@ func _restore() -> void:
 			player.global_position = _saved.pos
 			_place(_saved.pos, float(_saved.facing))
 			main.time_of_day = float(_saved.tod)
+		"dusk":
+			if _dusk_at != Vector3.INF:
+				_place(_saved.pos, float(_saved.facing))
 		_:
 			pass
 	player.set_physics_process(bool(_saved.get("phys", true)))
@@ -196,60 +203,71 @@ func _build_cold_open() -> bool:
 	var amos_dir := Vector3(k.x - _keeper.global_position.x, 0, k.z - _keeper.global_position.z).normalized()
 	var amos_to := _keeper_from + amos_dir * 0.8
 	# 1  black, the scanner; then wide and low over the headstones toward the lantern
+	# (Group L) the scanner speaks over black; the picture fades up once it's done, not under it
 	cs.fade(0.0, 0.01, 1.0)
-	cs.fade(1.6, 2.2, 0.0)
-	_say(0.7, "story_co_reyes")
+	cs.fade(3.5, 1.6, 0.0)
+	_say(0.3, "story_co_reyes")
 	cs.at(0.0, func(): beat = 1)
-	cs.shot(0.0, 6.5, [g + Vector3(-10.5, 1.1, -9.5), g + Vector3(0.6, 0.5, 0.6), 44.0],
+	cs.shot(0.0, 7.3, [g + Vector3(-10.5, 1.1, -9.5), g + Vector3(0.6, 0.5, 0.6), 44.0],
 		[g + Vector3(-7.2, 0.85, -6.4), g + Vector3(0.8, 0.45, 0.6), 40.0], Tween.TRANS_SINE, Tween.EASE_OUT)
 	# 2  his boots in the mud, the coat hem; a slow push along the ground
-	cs.at(6.5, func(): beat = 2)
-	cs.shot(6.5, 9.8, [k - fwd * 0.5 + side * 2.3 + Vector3(0, 0.55, 0), k + fwd * 0.35 + Vector3(0, 0.3, 0), 40.0],
+	cs.at(7.3, func(): beat = 2)
+	cs.shot(7.3, 10.6, [k - fwd * 0.5 + side * 2.3 + Vector3(0, 0.55, 0), k + fwd * 0.35 + Vector3(0, 0.3, 0), 40.0],
 		[k - fwd * 0.3 + side * 1.9 + Vector3(0, 0.55, 0), k + fwd * 0.45 + Vector3(0, 0.36, 0), 37.0])
 	# 3  close: his hand on the dead man's jaw, his face over it ("...That's me.")
-	cs.at(9.8, func(): beat = 3)
-	# from beyond the body, looking back up at his face over it
-	var nk := neck + fwd * 0.95 + side * 0.4
-	var mid := (k + Vector3(0, 1.0, 0)).lerp(neck, 0.4)
-	cs.shot(9.8, 13.4, [nk + Vector3(0, 0.45, 0), mid, 36.0], [nk - fwd * 0.12 + Vector3(0, 0.5, 0), mid + Vector3(0, 0.08, 0), 31.0])
-	cs.action(9.4, 13.6, _touch)
-	_say(11.7, "story_co_sol_1")
+	cs.at(10.6, func(): beat = 3)
+	# (Group L: the old single shot cropped his head) 3a from beyond the body and wider: his hand on
+	# the dead man's jaw low in frame, his face over it near the top third; 3b the close-up for the
+	# line, low, looking back up at his face, eyes on the upper third
+	var sol_eye := func(): return Face.points_of(player.model_root, "sol").get("eye", k + Vector3(0, 1.0, 0))
+	var nk := neck + fwd * 1.5 + side * 0.75
+	var mid := func(): return (sol_eye.call() as Vector3).lerp(neck, 0.5)
+	cs.shot(10.6, 12.2, [nk + Vector3(0, 0.75, 0), mid, 40.0], [nk - fwd * 0.1 + Vector3(0, 0.78, 0), mid, 38.0])
+	var close := func(): return (sol_eye.call() as Vector3) - Vector3(0, 0.05, 0)
+	cs.shot(12.2, 14.2, [func(): return (sol_eye.call() as Vector3) + fwd * 0.85 + side * 0.32 - Vector3(0, 0.12, 0), close, 31.0],
+		[func(): return (sol_eye.call() as Vector3) + fwd * 0.78 + side * 0.28 - Vector3(0, 0.12, 0), close, 29.0])
+	cs.face_light(12.0, 14.2, sol_eye, [player.model_root], 1.1, 1.4)
+	cs.action(10.2, 14.4, _touch)
+	_say(12.5, "story_co_sol_1")
 	# 4  behind Sol: Amos steps out of the dark with his lantern
-	cs.at(13.4, func(): beat = 4)
-	cs.action(13.0, 15.0, func(a, _dt): _keeper.position = _keeper_from.lerp(amos_to, _smooth(a)))
+	cs.at(14.2, func(): beat = 4)
+	cs.action(13.8, 15.8, func(a, _dt): _keeper.position = _keeper_from.lerp(amos_to, _smooth(a)))
 	var amos_head := func(): return _keeper.global_position + Vector3(0, 1.55, 0)
 	var to_a := Vector3(amos_to.x - k.x, 0, amos_to.z - k.z).normalized()
 	var perp := Vector3(to_a.z, 0, -to_a.x)
-	cs.shot(13.4, 18.6, [k - to_a * 1.05 + perp * 0.6 + Vector3(0, 1.3, 0), amos_head, 30.0],
-		[k - to_a * 0.9 + perp * 0.55 + Vector3(0, 1.3, 0), amos_head, 27.0])
-	_say(13.9, "story_co_amos_1")
-	_say(16.0, "story_co_sol_2")
-	_say(17.4, "story_co_amos_2")
+	# (Group L: tighter on Amos, so his face and his talking read over Sol's shoulder)
+	cs.shot(14.2, 19.4, [k - to_a * 1.05 + perp * 0.6 + Vector3(0, 1.3, 0), amos_head, 19.0],
+		[k - to_a * 0.9 + perp * 0.55 + Vector3(0, 1.3, 0), amos_head, 17.0])
+	cs.face_light(14.6, 19.4, func(): return _keeper.global_position + Vector3(0, 1.58, 0), [_keeper], 1.0, 1.3)
+	_say(14.7, "story_co_amos_1")
+	_say(16.8, "story_co_sol_2")
+	_say(18.2, "story_co_amos_2")
 	# 5  the howls; Amos looks off to the north wall
-	cs.at(18.6, func():
+	cs.at(19.4, func():
 		beat = 5
 		Audio.play("wolf_howl", -2.0, 0.05))
-	cs.at(19.6, func(): Audio.play("wolf_howl", -9.0, 0.15))
-	cs.at(20.1, func(): Audio.play("wolf_howl", -12.0, 0.2))
+	cs.at(20.4, func(): Audio.play("wolf_howl", -9.0, 0.15))
+	cs.at(20.9, func(): Audio.play("wolf_howl", -12.0, 0.2))
 	var amos_face := func(): return _keeper.global_position + Vector3(0, 1.5, 0)
-	cs.shot(18.6, 21.4, [_keeper_from + (amos_to - _keeper_from) + Vector3(0.9, 1.45, 1.4), amos_face, 32.0],
+	cs.shot(19.4, 22.2, [_keeper_from + (amos_to - _keeper_from) + Vector3(0.9, 1.45, 1.4), amos_face, 32.0],
 		[_keeper_from + (amos_to - _keeper_from) + Vector3(0.75, 1.5, 1.2), amos_face, 29.0])
-	_say(19.9, "story_co_amos_3")
+	cs.face_light(19.4, 22.2, amos_face, [_keeper], 1.0, 1.3)
+	_say(20.7, "story_co_amos_3")
 	# 6  Sol stands into the lantern light, low and looking up; then the crane up and away
-	cs.at(21.4, func():
+	cs.at(22.2, func():
 		beat = 6
 		player.crouched = false)
-	cs.shot(21.4, 24.0, [k + fwd * 1.3 + side * 0.9 + Vector3(0, 0.55, 0), k + Vector3(0, 1.45, 0), 42.0],
+	cs.shot(22.2, 24.8, [k + fwd * 1.3 + side * 0.9 + Vector3(0, 0.55, 0), k + Vector3(0, 1.45, 0), 42.0],
 		[k + fwd * 1.5 + side * 1.0 + Vector3(0, 0.6, 0), k + Vector3(0, 1.6, 0), 40.0])
-	_say(22.2, "story_co_sol_3")
-	cs.action(21.2, 23.0, func(a, _dt):
+	_say(23.0, "story_co_sol_3")
+	cs.action(22.0, 23.8, func(a, _dt):
 		if ik != null:
 			ik.head_pitch = lerpf(0.0, -0.12, _smooth(a)))
-	cs.at(24.0, func(): beat = 7)
-	cs.shot(24.0, 28.2, [k + side * 2.5 - fwd * 2.0 + Vector3(0, 2.2, 0), k + Vector3(0, 1.0, 0), 46.0],
+	cs.at(24.8, func(): beat = 7)
+	cs.shot(24.8, 29.0, [k + side * 2.5 - fwd * 2.0 + Vector3(0, 2.2, 0), k + Vector3(0, 1.0, 0), 46.0],
 		[k + side * 9.0 - fwd * 12.0 + Vector3(0, 16.0, 0), k + fwd * 8.0 + Vector3(0, 0.0, 0), 52.0], Tween.TRANS_SINE, Tween.EASE_IN)
-	cs.fade(27.0, 1.2, 1.0)
-	cs.length = 28.2
+	cs.fade(27.8, 1.2, 1.0)
+	cs.length = 29.0
 	return true
 
 
@@ -316,11 +334,14 @@ func _build_aftermath() -> bool:
 	cs.shot(3.4, 6.4, [stop + side * 2.3 + dir * 1.7 + Vector3(0, 0.95, 0), stop + dir * 0.25 + Vector3(0, 0.7, 0), 40.0],
 		[stop + side * 2.0 + dir * 1.5 + Vector3(0, 1.2, 0), stop + dir * 0.2 + Vector3(0, 1.05, 0), 36.0])
 	cs.action(3.6, 9.6, _pick)
-	# 3  close: the label at eye level, his face behind it, out of focus
+	# 3  close, at his eye line (Group L: the old low angle filmed his coat): the ampoule held up
+	# beside his face in the foreground, his eyes on the upper third behind it
 	cs.at(6.4, func(): beat = 3)
-	var amp_at := func(): return _amp.global_position
-	cs.shot(6.4, 11.2, [stop + dir * 0.55 - side * 0.38 + Vector3(0, 1.0, 0), amp_at, 26.0],
-		[stop + dir * 0.48 - side * 0.3 + Vector3(0, 1.02, 0), amp_at, 22.0])
+	var face_at := func(): return Face.points_of(player.model_root, "sol").get("eye", stop + Vector3(0, 1.72, 0))
+	var two_shot := func(): return (face_at.call() as Vector3).lerp(_amp.global_position, 0.4) - Vector3(0, 0.05, 0)
+	cs.shot(6.4, 11.2, [func(): return (face_at.call() as Vector3) + dir * 1.0 + side * 0.26 + Vector3(0, 0.01, 0), two_shot, 30.0],
+		[func(): return (face_at.call() as Vector3) + dir * 0.9 + side * 0.22 + Vector3(0, 0.0, 0), two_shot, 27.0])
+	cs.face_light(6.2, 11.6, face_at, [player.model_root])
 	_say(6.7, "story_af_sol_1")
 	_say(8.1, "story_af_nia_1")
 	_say(9.8, "story_af_sol_2")
@@ -328,6 +349,8 @@ func _build_aftermath() -> bool:
 	return true
 
 
+var _dusk_at := Vector3.INF
+var _dusk_yaw := 0.0
 var _saved_start := Vector3.ZERO
 var _saved_stop := Vector3.ZERO
 var _saved_yaw := 0.0
@@ -349,7 +372,7 @@ func _pick(a: float, _dt: float) -> void:
 	var head := _bone("Head").origin
 	var fwd := Vector3(sin(_saved_yaw), 0, cos(_saved_yaw))
 	var lift := _smooth(clampf((t - 4.9) / 1.3, 0.0, 1.0))
-	var eye := head + fwd * 0.32 + Vector3(0, -0.06, 0)
+	var eye := head + fwd * 0.42 - Vector3(fwd.z, 0, -fwd.x) * 0.1 + Vector3(0, 0.06, 0) # up beside his face, his right hand
 	var target := _amp_rest.lerp(eye, lift) if t >= 4.6 else _amp_rest + Vector3(0, 0.04, 0)
 	if lift > 0.05 and player.crouched:
 		player.crouched = false
@@ -364,12 +387,25 @@ func _pick(a: float, _dt: float) -> void:
 
 
 # ================================================================ ACT I FINAL DUSK
+## Where he stands for the dusk (Group L): on the plaza's south side, the cathedral's west front
+## ahead across the Undercroft well, so the over-the-shoulder shot looks at St. Jerome's and not at
+## whatever wall the Final Night dropped him by. He goes back where he was afterwards.
+const DUSK_SPOT := Vector3(2.4, 0.0, 9.0)
+
+
 func _build_dusk() -> bool:
 	var k: Vector3 = player.global_position
 	var yaw: float = player.facing
+	if main.city != null:
+		k = DUSK_SPOT
+		k.y = main.ground_y(k.x, k.z)
+		yaw = atan2(-k.x, -26.0 - k.z) + 0.35 # turned a little off the cathedral; beat 3 turns him to it
+		_dusk_at = k
+		_dusk_yaw = yaw
 	var fwd := Vector3(sin(yaw), 0, cos(yaw))
 	var side := Vector3(fwd.z, 0, -fwd.x)
-	var head := func(): return player.global_position + Vector3(0, 1.62, 0)
+	# close-ups aim just under the eyes: the eye line lands on the upper third (Group L)
+	var head := func(): return Face.points_of(player.model_root, "sol").get("eye", player.global_position + Vector3(0, 1.72, 0)) - Vector3(0, 0.06, 0)
 	# 1  St. Jerome's west front in the fog, a slow push up the towers; the broadcast starts
 	cs.at(0.0, func(): beat = 1)
 	cs.shot(0.0, 5.2, [Vector3(4.0, 2.2, 12.0), Vector3(0.0, 16.0, -26.0), 50.0],
@@ -381,6 +417,7 @@ func _build_dusk() -> bool:
 	cs.at(5.2, func(): beat = 2)
 	cs.shot(5.2, 9.2, [k + fwd * 0.95 + side * 0.35 + Vector3(0, 1.62, 0), head, 32.0],
 		[k + fwd * 0.8 + side * 0.28 + Vector3(0, 1.64, 0), head, 29.0])
+	cs.face_light(5.2, 9.2, func(): return Face.points_of(player.model_root, "sol").get("eye", head.call()), [player.model_root])
 	_say(5.5, "story_fd_sera_2")
 	_say(7.6, "story_fd_sol_1")
 	cs.action(5.2, 7.5, func(a, _dt):
@@ -397,6 +434,7 @@ func _build_dusk() -> bool:
 	cs.at(13.4, func(): beat = 4)
 	cs.shot(13.4, 16.6, [k + toward * 0.9 - Vector3(toward.z, 0, -toward.x) * 0.3 + Vector3(0, 1.6, 0), head, 30.0],
 		[k + toward * 0.82 - Vector3(toward.z, 0, -toward.x) * 0.26 + Vector3(0, 1.62, 0), head, 28.0])
+	cs.face_light(13.4, 16.6, func(): return Face.points_of(player.model_root, "sol").get("eye", head.call()), [player.model_root])
 	_say(13.6, "story_fd_nia_1")
 	cs.length = 16.6
 	return true
