@@ -1107,8 +1107,75 @@ void fragment() {
 """
 
 
+## Group M (V2, the sparkle): the walls' and pavements' surface material. The same world-space
+## triplanar mapping as a StandardMaterial3D with uv1_world_triplanar (same tangents, same sample
+## planes, so the look up close is unchanged), plus a footprint fade: once a texture tile covers
+## fewer than ~250 screen pixels the normal map flattens toward 25 % and the roughness rises
+## (a roughness floor of 0.32 near, 0.6 at range). Mip-averaged normal maps under a low roughness
+## were the white per-pixel glitter on the sidewalks, cobbles and the cathedral front at a
+## distance; both renderers run it (Compatibility has no screen-space roughness limiter).
+const SURFACE_SHADER := """
+shader_type spatial;
+render_mode blend_mix, cull_back, diffuse_burley, specular_schlick_ggx;
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D rough_tex : hint_roughness_r, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float roughness = 1.0;
+uniform float normal_scale = 1.0;
+uniform float uv_scale = 0.5; // tiles per metre
+uniform float sharpness = 6.0;
+uniform float near_floor = 0.32;
+uniform float far_floor = 0.6;
+varying vec3 tri_pos;
+varying vec3 tri_w;
+void vertex() {
+	TANGENT = vec3(0.0, 0.0, -1.0) * abs(NORMAL.x) + vec3(1.0, 0.0, 0.0) * abs(NORMAL.y) + vec3(1.0, 0.0, 0.0) * abs(NORMAL.z);
+	TANGENT = normalize(TANGENT);
+	BINORMAL = vec3(0.0, 1.0, 0.0) * abs(NORMAL.x) + vec3(0.0, 0.0, -1.0) * abs(NORMAL.y) + vec3(0.0, 1.0, 0.0) * abs(NORMAL.z);
+	BINORMAL = normalize(BINORMAL);
+	tri_w = pow(abs(mat3(MODEL_MATRIX) * NORMAL), vec3(sharpness));
+	tri_w /= dot(tri_w, vec3(1.0));
+	tri_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz * uv_scale * vec3(1.0, -1.0, 1.0);
+	if (!OUTPUT_IS_SRGB) {
+		COLOR.rgb = mix(pow((COLOR.rgb + vec3(0.055)) * (1.0 / 1.055), vec3(2.4)), COLOR.rgb * (1.0 / 12.92), lessThan(COLOR.rgb, vec3(0.04045)));
+	}
+}
+vec4 tri(sampler2D s) {
+	return texture(s, tri_pos.xy) * tri_w.z + texture(s, tri_pos.xz) * tri_w.y + texture(s, tri_pos.zy * vec2(-1.0, 1.0)) * tri_w.x;
+}
+void fragment() {
+	// tiles per pixel: 0.004 = a tile spans 250 px (full detail), 0.02 = 50 px (flattened)
+	float foot = length(fwidth(tri_pos));
+	float fine = 1.0 - smoothstep(0.004, 0.02, foot);
+	ALBEDO = tri(albedo_tex).rgb * COLOR.rgb;
+	ROUGHNESS = max(tri(rough_tex).r * roughness, mix(far_floor, near_floor, fine));
+	METALLIC = 0.0;
+	SPECULAR = 0.5;
+	NORMAL_MAP = tri(normal_tex).rgb;
+	NORMAL_MAP_DEPTH = normal_scale * mix(0.25, 1.0, fine);
+}
+"""
+static var _surface_shader: Shader
+
+
 # ================================================================ materials
-func _surface_mat(texs: Array, tile_m: float, rough_scale := 1.0, triplanar := true) -> StandardMaterial3D:
+func _surface_mat(texs: Array, tile_m: float, rough_scale := 1.0, triplanar := true) -> Material:
+	if triplanar:
+		if _surface_shader == null:
+			_surface_shader = Shader.new()
+			_surface_shader.code = SURFACE_SHADER
+		var sm := ShaderMaterial.new()
+		sm.shader = _surface_shader
+		sm.set_shader_parameter("albedo_tex", texs[0])
+		sm.set_shader_parameter("rough_tex", texs[1])
+		sm.set_shader_parameter("roughness", rough_scale)
+		if texs.size() > 2:
+			sm.set_shader_parameter("normal_tex", texs[2])
+			sm.set_shader_parameter("normal_scale", 0.8)
+		else:
+			sm.set_shader_parameter("normal_scale", 0.0)
+		sm.set_shader_parameter("uv_scale", 1.0 / tile_m)
+		return sm
 	var m := StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo = true
 	m.vertex_color_is_srgb = true
@@ -1152,7 +1219,7 @@ static func lib_textures(name: String) -> Array:
 
 
 ## A surface material from the library, or from the procedural generator if it is missing.
-func _lib_mat(name: String, tile_m: float, fallback: Callable, fallback_tile: float, rough_scale := 1.0) -> StandardMaterial3D:
+func _lib_mat(name: String, tile_m: float, fallback: Callable, fallback_tile: float, rough_scale := 1.0) -> Material:
 	var t := lib_textures(name)
 	if t.is_empty():
 		return _surface_mat(fallback.call(), fallback_tile, rough_scale)
@@ -3252,8 +3319,11 @@ func _steam(p: Vector3) -> void:
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.vertex_color_use_as_albedo = true
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	# Group M: lit (per vertex, cheap), not unshaded: unshaded white steam glowed like a ghost in the
+	# dark on Forward+; lit, it shows where a lamp catches it and sinks into the night elsewhere
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
 	mat.disable_receive_shadows = true
+	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	q.material = mat
 	ps.mesh = q
 	ps.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

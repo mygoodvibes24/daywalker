@@ -747,6 +747,17 @@ func _apply_viewport_aa() -> void:
 	elif cinematic():
 		vp.use_taa = false
 	vp.msaa_3d = msaa
+	vp.texture_mipmap_bias = mip_bias()
+
+
+## Group M (the sparkle): a positive texture LOD bias where nothing else resolves sub-pixel detail.
+## Forward+ adds -0.5 by itself under TAA (sharper textures that the TAA resolves); +0.25 keeps
+## half of that. No AA at all (Very Low / Low) blurs a little more so the wet stone doesn't crawl.
+static func mip_bias() -> float:
+	match aa:
+		0: return 0.35
+		1: return 0.2
+	return 0.25 if cinematic() else 0.0
 
 
 func _apply_shadow_atlas() -> void:

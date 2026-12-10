@@ -20,6 +20,22 @@ cd ../build/web && python3 -m http.server 8060   # then open http://localhost:80
 ```
 The web export uses the single-threaded template, so any static host works (no special headers needed).
 
+### Desktop builds (Steam target)
+`export_presets.cfg` has **Windows Desktop** and **Linux** presets (x86_64, desktop S3TC/BPTC textures, tests / tools / staging left out, like the Web preset). Native builds run the **Forward+** renderer (`project.godot`: `rendering_method="forward_plus"`, with `.web` / `.mobile` overrides to GL Compatibility), so High adds TAA, SSAO / SSR / SSIL, volumetric fog (the lamps light it, the Red Curfew turns it crimson), 4-split soft sun shadows and shadowed lamps. Install the 4.3 Windows / Linux export templates, then:
+```bash
+cd game
+godot --headless --export-release "Windows Desktop" ../build/windows/Daywalker.exe
+godot --headless --export-release "Linux" ../build/linux/Daywalker.x86_64
+```
+Look check on Forward+ without a GPU (Mesa lavapipe, about a frame a second): `xvfb-run godot --rendering-driver vulkan --fixed-fps 30 --resolution 1280x720 -s res://tests/shots_desktop.gd -- --out=DIR`.
+
+**What a Steam release still needs** (nothing of this is in the project yet):
+- A Steamworks partner account, an **app id** and **depots**: one Windows depot, one Linux depot (the Linux build also covers Steam Deck through Proton or natively), a launch option per OS and `steam_appid.txt` only for local testing.
+- **GodotSteam** (the GDExtension build for 4.3, from the Asset Library) plus the Steamworks SDK redistributables (`steam_api64.dll`, `libsteam_api.so`) next to the binaries; a `scripts/platform/steam.gd` autoload that only starts when `OS.has_feature("steam")` (the desktop presets already set that custom feature) and the API initialises, so the web and non-Steam builds are untouched.
+- Then: achievements (first Hunt, each boss, the Final Night), Steam Cloud for the 3 save slots (`user://` files via Auto-Cloud), rich presence (district, night), Steam Input glyphs through `scripts/ui/glyphs.gd`, and the overlay pausing the game.
+- Store side: capsule art, trailer, a content survey (violence / blood), and a Steam Deck compatibility pass (1280x800, the Medium preset, controller-only menus).
+- Code signing for Windows (optional, avoids SmartScreen warnings) and an icon (`application/icon` in the Windows preset is empty).
+
 ### Tests
 ```bash
 cd game

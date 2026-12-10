@@ -33,6 +33,8 @@ renderer/rendering_method.mobile="gl_compatibility"
 renderer/rendering_method.web="gl_compatibility"
 limits/spatial_indexer/threaded_cull_minimum_instances.web=65536
 anti_aliasing/quality/msaa_3d=1
+anti_aliasing/screen_space_roughness_limiter/amount=0.6
+anti_aliasing/screen_space_roughness_limiter/limit=0.35
 textures/vram_compression/import_etc2_astc=true
 
 [navigation]

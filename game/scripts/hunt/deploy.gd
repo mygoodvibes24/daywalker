@@ -54,6 +54,8 @@ func play(p: Dictionary, dressings: Dictionary) -> void:
 	pl.cam_pitch = -0.22
 	cam = Camera3D.new()
 	cam.fov = 62.0
+	if pl.camera != null:
+		cam.far = pl.camera.far # the follow camera's far plane (atmosphere.gd _set_far): nothing past the fog
 	add_child(cam)
 	cam.current = true
 	var pos: Vector3 = p.pos
@@ -115,11 +117,15 @@ func play(p: Dictionary, dressings: Dictionary) -> void:
 			cam_to = pos - face * 3.0 + side * 1.4 + Vector3(0, 2.6, 0)
 		_: # rooftop
 			dur = 3.2
-			pl.global_position = pos - face * 5.0 + side * 6.0 + Vector3(0, 17.0, 0)
+			pl.global_position = pos - face * 5.0 + side * 6.0 + Vector3(0, 14.0, 0)
 			tw.tween_interval(0.7)
 			tw.tween_property(pl, "global_position", pos + Vector3(0, 0.15, 0), 0.75).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 			tw.tween_callback(_slam.bind(1.0))
-			cam_from = pos + face * 16.0 - side * 4.0 + Vector3(0, 24.0, 0)
+			# V9 (critic R4) / Group M: the camera used to start 24 m up and out past the map edge, so
+			# the first image of the Hunt was the backdrop's window-grid boxes and the far HLOD band
+			# under the haze. It starts low behind the drop now, looking in over the street at Sol on
+			# the roofline against the sky (the horizon sits at the frame's foot), and follows him down.
+			cam_from = pos - face * 13.0 + side * 2.0 + Vector3(0, 9.0, 0)
 			cam_to = pos - face * 3.6 + side * 1.4 + Vector3(0, 2.6, 0)
 	cam.global_position = cam_from
 	playing = true

@@ -9,8 +9,8 @@ extends RefCounted
 ## lair) both use it; the light's cull mask keeps it on Sol alone (atmosphere.gd SOL_LIGHT_LAYER).
 
 const FILL_DIST := 2.4
-const LIFT := 0.55
-const SIDE := 0.45
+const LIFT := 0.85 # Group M: higher and further round to the side, a soft key with some modelling,
+const SIDE := 0.85 # not a flat light from the lens (the torch look)
 const CHEST := 1.25
 
 

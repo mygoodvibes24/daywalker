@@ -135,6 +135,8 @@ func _build_environment() -> void:
 	env.glow_hdr_threshold = 0.9
 	env.glow_hdr_scale = 2.0
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+	# Group M: capped so a lamp head or the rose window blooms, not the whole wet street
+	env.glow_hdr_luminance_cap = 8.0 if cinematic else 12.0
 	for i in 7:
 		env.set_glow_level(i, 1.0 if i in [1, 2, 3, 5] else 0.0)
 	# grade: a little contrast, desaturated, cool shadows / warm highlights
@@ -315,6 +317,10 @@ func _dress_sol() -> void:
 	rim.omni_range = 5.0
 	rim.light_specular = 1.0
 	rim.position = Vector3(-1.5, 0.6, -1.3) # ahead of Sol, off to the side: catches the coat edge
+	# Group M (V4): Sol's own lights never light the volumetric fog (on Forward+ they made a glowing
+	# ball in the haze beside him: the torch look) and never cast shadows
+	rim.light_volumetric_fog_energy = 0.0
+	rim.shadow_enabled = false
 	p.pivot.add_child(rim)
 	fill = OmniLight3D.new()
 	fill.name = "SolFill"
@@ -322,6 +328,8 @@ func _dress_sol() -> void:
 	fill.omni_range = 9.0
 	fill.light_specular = 0.3
 	fill.omni_attenuation = 1.0
+	fill.light_volumetric_fog_energy = 0.0
+	fill.shadow_enabled = false
 	p.add_child(fill) # placed each frame by sol_light.gd: a fixed distance on the camera side
 	SolLight.place(fill, p, p.camera)
 	_set_far(p.camera)
@@ -407,13 +415,55 @@ func update_lighting(d: float, night: float, full_moon: bool) -> void:
 			cam = main.player.camera
 		SolLight.place(fill, main.player, cam)
 		var back := SolLight.backlit(-sun.global_transform.basis.z, cam) if sun.is_inside_tree() else 0.0
-		rim.light_energy = 1.2 if crypt else lerpf(2.5, 0.5 + 1.0 * back, d)
-		rim.light_color = Color(1.0, 0.72, 0.45) if crypt else Color(0.62, 0.74, 1.0).lerp(Color(1.0, 0.9, 0.8), d)
+		# Group M (V4): on Forward+ the volumetric haze, SSAO and the lower ambient left him a black
+		# cut-out on the night street, so his own lights carry more there; the rim takes the warm
+		# amber of the nearest street lamp, so the light on him reads as the street's, not a torch's
+		var night_rim := 3.2 if cinematic else 2.5
+		var night_fill := 1.75 if cinematic else 1.25
+		_lamp_t -= get_process_delta_time()
+		if _lamp_t <= 0.0:
+			_lamp_t = 0.25
+			_lamp_warm = _nearest_lamp_warmth(main.player.global_position) * night
+		rim.light_energy = 1.2 if crypt else lerpf(night_rim, 0.5 + 1.0 * back, d)
+		rim.light_color = Color(1.0, 0.72, 0.45) if crypt else Color(0.62, 0.74, 1.0).lerp(Color(1.0, 0.9, 0.8), d).lerp(Color(1.0, 0.7, 0.42), _lamp_warm * 0.75)
 		var day_fill := lerpf(0.45, 1.9, back) # the sun keys him front-lit; backlit, the fill carries his front
-		fill.light_energy = (0.85 if crypt else lerpf(1.1, day_fill, d)) * (0.8 if lq == 0 else 1.0)
+		fill.light_energy = (0.85 if crypt else lerpf(night_fill, day_fill, d)) * (0.8 if lq == 0 else 1.0)
 		fill.light_color = Color(1.0, 0.86, 0.74) if crypt else Color(0.9, 0.85, 0.8)
 		fill.visible = lq > 0 or night > 0.3 or crypt or back > 0.3 # Very Low by day: the rim alone, unless backlit
+	_blood_fog(night)
 	rain.set_light(d)
+
+
+var _lamp_t := 0.0
+var _lamp_warm := 0.0
+
+
+## 0..1: how close Sol stands to a lit street lamp (1 under it, 0 beyond 12 m).
+func _nearest_lamp_warmth(at: Vector3) -> float:
+	var best := 144.0
+	for l in main.lamps:
+		if is_instance_valid(l) and l.visible:
+			best = minf(best, at.distance_squared_to(l.global_position))
+	return clampf(1.0 - sqrt(best) / 12.0, 0.0, 1.0)
+
+
+## Group M: the Red Curfew in the air. Near the blood-fog wall (and outside it) the fog itself turns
+## crimson: on Forward+ the volumetric fog's albedo and glow, on the web the depth fog's colour.
+var blood_k := 0.0
+func _blood_fog(night: float) -> void:
+	var k := 0.0
+	var h = main.get("hunt") if main != null else null
+	var ring = h.get("ring") if h != null else null
+	if ring != null and is_instance_valid(ring) and ring.visible and ring.has_method("outside_by") and main.player != null:
+		k = clampf(1.0 + float(ring.outside_by(main.player.global_position)) / 30.0, 0.0, 1.0)
+	blood_k = move_toward(blood_k, k, get_process_delta_time() * 0.8)
+	if blood_k <= 0.001:
+		return
+	var crimson := Color(0.5, 0.05, 0.06)
+	env.fog_light_color = env.fog_light_color.lerp(crimson, blood_k * 0.55)
+	if cinematic:
+		env.volumetric_fog_albedo = env.volumetric_fog_albedo.lerp(Color(0.95, 0.35, 0.35), blood_k * 0.7)
+		env.volumetric_fog_emission = env.volumetric_fog_emission.lerp(Color(0.09, 0.005, 0.01), blood_k * (0.4 + 0.6 * night))
 
 
 ## Distant lightning in a night storm: a brief double flash on the moonlight.
