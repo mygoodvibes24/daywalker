@@ -13,6 +13,7 @@ Requests from the owner's playtests that aren't built yet, in the order they'll 
   - QA round 4 finishing.
 
 ## Next, in this order
+0. **Sol's sword hand (owner, next after faces).** The hand holding a weapon looks wrong: the fingers don't wrap the grip, the handle seems to pass through the fist, and the wrist and guard placement are off. Fix the finger curl, the wrist angle and the grip point per weapon class (longsword, katana, daggers, greatsword, cleaver, hammer, polearms); verify with tests/shots_gear.gd --set=weapons close-ups.
 1. **Resident Evil Requiem-style action and interaction (owner, high).** Reference: Leon's sections.
    - Searchable world: drawers, cabinets, lockers, desks and wardrobes open with a short animation and hand IK to reveal items. Locked ones need a lockpick (consumed) or a key. Safes and strongboxes take codes found as notes in the world. A few "sealed" cabinets need a later tool.
    - Combat: stagger-then-finish. Kick or shoot a leg to stagger, then a contextual finisher on [E]: a roundhouse, a blade execution, a stomp.
