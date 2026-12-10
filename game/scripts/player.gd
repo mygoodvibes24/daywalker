@@ -710,15 +710,17 @@ func _camera_tick(delta: float, real_dt: float) -> void:
 	# the spring places the lens on its next physics tick; place it now so a fast turn never shows a
 	# frame from inside the wall
 	var lens_z: float = minf(final_len, spring.get_hit_length()) if spring.get_hit_length() > 0.05 else final_len
-	if _lens_q != null and lens_z < final_len - 0.01:
-		# the spring's cast started against a collider (the close over-the-shoulder arm beside furniture):
-		# its short hit can leave the lens inside it. Then the lens goes in toward his head.
+	if _lens_q != null:
+		# the last check on the lens itself: the spring's cast can start against a collider (the close
+		# over-the-shoulder arm beside furniture, a manor corner) and its hit leave the lens inside it.
+		# Then the lens goes in toward his head (he fades out there).
 		var space := get_world_3d().direct_space_state
 		var dirv: Vector3 = spring.global_transform.basis.z.normalized()
 		if not _lens_ok(spring.global_position + dirv * lens_z, space):
 			spring.position.x = 0.0
 			if not _lens_ok(pivot.global_position + dirv * lens_z, space):
-				lens_z = 0.0
+				lens_z = _cam_search(pivot.global_position, dirv, lens_z, space)
+			spring.spring_length = lens_z # the spring's own physics tick places the lens no further out
 	var toe: float = -OTS_TOE * shoulder_side * clampf(spring.position.x / OTS_SHOULDER, 0.0, 1.0) if ots else 0.0
 	camera.transform = Transform3D(Basis(Vector3.UP, toe), Vector3(0.0, 0.0, lens_z))
 	_self_fade()
@@ -834,6 +836,8 @@ func _camera_obstruction() -> void:
 		want = minf(want, _cam_safe_length(o, dirv, want))
 		if want < spring.spring_length:
 			spring.spring_length = want
+		if want < 0.05 and _lens_q != null and not _lens_ok(o, get_world_3d().direct_space_state):
+			spring.position.x = 0.0
 		return
 	var cp: Vector3 = camera.global_position
 	for e in main.enemies_root.get_children():

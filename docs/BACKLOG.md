@@ -6,7 +6,6 @@ Requests from the owner's playtests that aren't built yet, in the order they'll 
 - **PRIORITY 1: RE Requiem-style interaction and combat** (Next 1 below). Agent running.
 - **PRIORITY 2: story campaign** (Next 2 below). Agent running.
 - **Soundscape (owner):** no music in the street or regular fights. Music only in the lair/basement before a Hunt and in boss fights. Otherwise footsteps, blade and kick impacts, enemy attacks, place-dependent ambience, light rain when rain is on, occasional wind. Agent running.
-- **World scale (owner):** match the proportions of Sol, doors, cars, streets, storeys and props to RE Requiem (reference shots in scratchpad camera_ref/). Agent running.
 - Lag fix and over-the-shoulder camera: landed (a browser timing check is still due).
 - **Round 5 fixes** from docs/CRITIC_REPORT_R4.md (R4: 6.5 overall):
   - **N, combat camera:** a closer camera in fights, interior camera limits, kick knockdowns, a real scabbard.
@@ -29,6 +28,7 @@ Requests from the owner's playtests that aren't built yet, in the order they'll 
 
 
 ## Done recently
+- World scale matched to RE Requiem: one constants file (`game/scripts/world_scale.gd`); street doors 2.3 m (were 3.1), street floors 3.9-4.4 m and upper storeys 3.1-3.6 m (were 4.4-5.0 and 3.2-4.0), shopfronts 2.85 m, sedans 1.45 m tall, stair risers 0.175 m, a closer over-the-shoulder arm (1.45 m exploring, 1.3 m fighting; was 2.3 and 1.95). Checks: tests/scale_checks.gd.
 - Vehicles: generated 1970s sedans and pickups park across the city, each with its own paint, grime, wet gloss and the odd light glint (10 credits).
 - Kicks and two-handed sword moves.
 - QA3 fixes (touch off, boss-only hip-hop, smaller download, one footstep per step).

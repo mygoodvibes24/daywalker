@@ -392,7 +392,7 @@ func _interiors(p, tag := "") -> bool:
 	sets.append(["club", [Vector3(166.7, 0.15, -30.0), Vector3(165.2, 0.15, -30.0), Vector3(167.2, 0.15, -32.6), Vector3(186.0, -4.0, -31.0), Vector3(177.0, -4.0, -40.0), Vector3(193.0, -4.0, -16.0), Vector3(188.0, -6.8, -6.0), Vector3(180.5, -6.8, -10.5)]])
 	var manor = main.city.get_node_or_null("BelleRive")
 	if manor != null:
-		sets.append(["manor", [manor.to_global(Vector3(0.5, manor.F0 + 0.1, 1.5)), manor.to_global(Vector3(-3.0, manor.F0 + 0.1, -2.0)),
+		sets.append(["manor", [manor.to_global(Vector3(0.5, manor.F0 + 0.1, 1.5)), manor.to_global(Vector3(-2.3, 2.6, -2.0)), # (on the stair flight, not inside it)
 			manor.to_global(Vector3(-1.0, manor.F1 + 0.1, 1.5)), manor.to_global(Vector3(2.4, manor.F1 + 0.1, -2.0))]])
 	var summary := []
 	var all_clear := true
