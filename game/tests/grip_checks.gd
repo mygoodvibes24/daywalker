@@ -119,6 +119,12 @@ func run(t: SceneTree, m, c: Callable) -> bool:
 			closed = true
 			break
 	ok = _ok("grip: the left hand is open at rest and closes on the two-handed grip in a swing", open_l and closed) and ok
+	# let the swing play out, so the checks after this one start from a still Sol
+	for i in 240:
+		await tree.physics_frame
+		main.clear_slowmo()
+		if p.swing_t <= 0.0 and p.attack_cd <= 0.0 and p.arsenal._events.is_empty() and not ma.left_closed:
+			break
 	main.inventory.weapon = keep_weapon
 	main.inventory.equipment_changed.emit()
 	p.auto_sheathe = keep_sheathe
