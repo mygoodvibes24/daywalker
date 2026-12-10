@@ -7,6 +7,7 @@ extends RefCounted
 const ItemDB = preload("res://scripts/items/item_db.gd")
 const Arsenal = preload("res://scripts/items/arsenal_data.gd")
 const Forge = preload("res://scripts/items/weapon_forge.gd") # the Arsenal's procedural weapons
+const HandGrip = preload("res://scripts/sol_hand_grip.gd") # the grip fitted to Sol's fist
 
 static var _mats := {}
 static var _sword_mats := {}
@@ -115,6 +116,7 @@ static func build_model(inst: Dictionary) -> Node3D:
 			_sword_mats[key] = sword_material(base, tint, glow, hz)
 		m.material_override = _sword_mats[key]
 	node.name = "WeaponVisual"
+	HandGrip.fit_weapon(node) # the grip centred in the fist and slimmed to fit it, the guard above the knuckles
 	return node
 
 
