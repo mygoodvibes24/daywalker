@@ -46,8 +46,8 @@ var _attrs: CameraAttributesPractical
 var _prev_cam: Camera3D
 ## Close-up light (round 5, Group L): see face_light().
 const FACE_LAYER := 1 << 19
-var _key: OmniLight3D
-var _rim: OmniLight3D
+var _key: DirectionalLight3D
+var _rim: DirectionalLight3D
 var _face_lit := false
 var face_lit_k := 0.0 # tests: how much close-up light is on now
 ## Pull the camera in front of any wall between it and its look point (scenes staged where the
@@ -80,7 +80,8 @@ func line(time: float, id: String) -> void:
 
 ## A close-up's face light, from t0 to t1: a soft warm key from the camera's side and a cool rim
 ## from behind the head, on the actors' meshes only (FACE_LAYER), so a face reads in a dark set
-## without lighting the set. No shadows, no emission, a short range: two cheap lights, and only
+## without lighting the set. Two shadowless directional lights culled to FACE_LAYER (no extra
+## omni in the per-object light list, so the scene's light budget is untouched), only
 ## while a close-up is on screen (they ease in and out over 0.35 s). `head` returns the face's
 ## centre (a Callable: it tracks the actor); `actors` are the nodes whose meshes take the light.
 func face_light(t0: float, t1: float, head: Callable, actors: Array, key := 1.3, rim := 1.6) -> void:
@@ -106,20 +107,25 @@ func _face_tick(h: Vector3, key: float, rim: float) -> void:
 	dir.y = 0.0
 	dir = dir.normalized() if dir.length() > 0.01 else Vector3.FORWARD
 	var right := dir.cross(Vector3.UP).normalized()
-	_key.global_position = h - dir * 0.6 + right * 0.42 + Vector3(0, 0.22, 0)
-	_rim.global_position = h + dir * 0.5 - right * 0.32 + Vector3(0, 0.2, 0)
-	_key.light_energy = key
-	_rim.light_energy = rim
+	_aim_light(_key, h, h - dir * 0.6 + right * 0.42 + Vector3(0, 0.22, 0))
+	_aim_light(_rim, h, h + dir * 0.5 - right * 0.32 + Vector3(0, 0.2, 0))
+	_key.light_energy = key * 0.4 # directional: no falloff, so about what the old 1.4 m omnis gave at the face
+	_rim.light_energy = rim * 0.45
 	_key.visible = key > 0.001
 	_rim.visible = rim > 0.001
 
 
-func _face_omni(col: Color) -> OmniLight3D:
-	var l := OmniLight3D.new()
+func _aim_light(l: Node3D, h: Vector3, from: Vector3) -> void:
+	l.global_position = from
+	if from.distance_to(h) > 0.01:
+		l.look_at(h, Vector3.UP if absf((h - from).normalized().y) < 0.98 else Vector3.FORWARD)
+
+
+func _face_omni(col: Color) -> DirectionalLight3D:
+	var l := DirectionalLight3D.new()
 	l.light_color = col
-	l.omni_range = 1.4
-	l.omni_attenuation = 1.1
 	l.shadow_enabled = false
+	l.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 	l.light_specular = 0.35
 	l.light_cull_mask = FACE_LAYER
 	l.visible = false

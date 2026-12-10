@@ -125,6 +125,7 @@ func _initialize() -> void:
 	ok = await load("res://tests/camera_checks.gd").new().run(self, main, _check) and ok # round 5 Group N: the camera, knockdowns, scabbards
 	ok = await load("res://tests/scale_checks.gd").new().run(self, main, _check) and ok # WORLD SCALE: Sol, doors, storeys, streets, cars, props
 	ok = await load("res://tests/desktop_checks.gd").new().run(self, main, _check) and ok # round 5 Group M: desktop presets, renderer per platform, tiers, sparkle, the Descent, Sol's light
+	ok = await load("res://tests/face_checks.gd").new().run(self, main, _check) and ok # round 5 Group L: blinks, the voice-driven jaw, Sol's neck seam
 	ok = await _locomotion_checks(main) and ok
 	ok = await _menu_checks(main) and ok
 	ok = await load("res://tests/lair_checks.gd").new().run(self, _check) and ok # the walkable lair + the wardrobe

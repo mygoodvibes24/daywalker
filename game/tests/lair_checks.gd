@@ -272,6 +272,43 @@ func _cutscene_checks(lair, p, HD, worst: Dictionary) -> bool:
 	var ended: bool = cs.done and not cs.skipped and lair.left and cs.fade_alpha() > 0.95 and lair.load_requested
 	_kill_tweens()
 	ok = _ok("the cutscene ends in black and hands over to the Hunt (seed %d, drop-in next)" % HD.next_seed, ended and HD.requested and HD.next_seed == lair.hunt_seed) and ok
+	# close-up framing (round 5 Group L), on a fresh run (the beats only go forward): play beat 3's
+	# close-up through in real time (Sol's stand and lean follow real time, so a jump in cs.t would
+	# leave his head where the shot never sees it)
+	var Face = load("res://scripts/face_anim.gd")
+	lair.cutscene.queue_free()
+	lair.cutscene = null
+	lair.leaving = false
+	lair.left = false
+	p.global_position = Rooms.STATIONS.table.pos + Vector3(0, 0.1, 0)
+	await _frames(2)
+	lair.use_station("table")
+	await _frames(2)
+	lair.begin_hunt()
+	cs = lair.cutscene.cs
+	await _frames(20)
+	for tt in [6.9, 8.0]:
+		cs.t = tt
+		await _frames(3)
+	cs.t = 9.6
+	var frame_ok := true
+	var samples := 0
+	var guard := 0
+	while cs.t < 13.5 and guard < 3000:
+		await tree.process_frame
+		guard += 1
+		if guard % 6 != 0 or cs.t < 10.15:
+			continue
+		var fp: Dictionary = Face.points_of(p.model_root, "sol")
+		var fr: Dictionary = cs.face_frame(fp.eye, fp.top, fp.chin)
+		var good: bool = fr.get("in", false) and float(fr.eye.y) > 0.18 and float(fr.eye.y) < 0.47
+		samples += 1
+		if not good and frame_ok:
+			print("    framing at %.2f: %s" % [cs.t, str(fr)])
+		frame_ok = frame_ok and good
+	frame_ok = frame_ok and samples >= 5
+	ok = _ok("close-up framing: through the beat-3 close-up Sol's head (crown to chin) stays in frame and his eyes sit on the upper third (%d samples)" % samples, frame_ok) and ok
+	_kill_tweens()
 	# Skip: not before 0.5 s, then Esc / Enter / Space / pad A / Start
 	lair.cutscene.queue_free()
 	lair.leaving = false

@@ -48,6 +48,9 @@ const ACTIVE_RANGE := 14.0 # m from the camera; beyond it the face code is off
 
 ## Tests: every face alive, and the shared shaders.
 static var faces: Array = []
+## Blink timing has its own generator: a face must never draw from the global RNG, or it shifts
+## seeded gameplay (enemy AI, Hunt seeds) whenever a face is on screen.
+static var _rng := RandomNumberGenerator.new()
 static var _shaders := {}
 
 ## Injected into a spatial shader (see skin_shader() and world/npc_look.gd).
@@ -209,7 +212,7 @@ static func attach(model: Node, rig_: String, speaker_: String = "") -> Node:
 
 func _ready() -> void:
 	faces.append(self)
-	_next = randf_range(0.6, BLINK_GAP.y)
+	_next = _rng.randf_range(0.6, BLINK_GAP.y)
 	if String(data.get("bone", "")) != "":
 		skel = mi.get_parent() as Skeleton3D
 		if skel != null:
@@ -446,12 +449,12 @@ func _tick_blink(delta: float) -> void:
 	else:
 		blink = 0.0
 		_bt = -1.0
-		if not _double and randf() < DOUBLE_CHANCE:
+		if not _double and _rng.randf() < DOUBLE_CHANCE:
 			_double = true
-			_next = randf_range(0.12, 0.22) # a quick second blink
+			_next = _rng.randf_range(0.12, 0.22) # a quick second blink
 		else:
 			_double = false
-			_next = randf_range(BLINK_GAP.x, BLINK_GAP.y)
+			_next = _rng.randf_range(BLINK_GAP.x, BLINK_GAP.y)
 
 
 func _tick_jaw(delta: float) -> void:

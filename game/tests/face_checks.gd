@@ -87,7 +87,8 @@ func run(t: SceneTree, m, c: Callable) -> bool:
 		peak > Face.JAW_MAX * 0.3 and peak <= Face.JAW_MAX * 1.1 and mouth_peak > 0.4) and ok
 	ok = _ok("faces: nobody else's line moves Sol's mouth (Nia's mouth reads 0 while he speaks)", d.mouth("nia") == 0.0) and ok
 	d.stop_all()
-	for i in 40:
+	var t_end := Time.get_ticks_msec() + 700 # real time: the jaw's spring runs on delta, and headless frames are short
+	while Time.get_ticks_msec() < t_end:
 		await tree.process_frame
 	ok = _ok("faces: the jaw closes after the line (%.4f rad)" % float(f.jaw), float(f.jaw) < 0.002) and ok
 	# --- a subtitle-only line: a syllable rhythm from the text
