@@ -63,5 +63,5 @@ func run(t: SceneTree, m, chk: Callable) -> bool:
 		touch != null and not touch.enabled and not touch.pad.visible) and ok
 	# QA3 #13: the key-hint strip names the Weapon Art
 	var hud = main.hud
-	ok = _ok("QA3 #13: the key hints mention V for the Weapon Art", String(hud.KEYS_HELP).contains("V ")) and ok
+	ok = _ok("QA3 #13: the key hints mention V for the Weapon Art", String(hud.KEYS_HELP).contains("[V]")) and ok
 	return ok

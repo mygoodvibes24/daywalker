@@ -28,6 +28,11 @@ static func run(main_) -> Node:
 	var t0 := Time.get_ticks_msec()
 	var n := warm_resources(main_)
 	last_report = {"resources": n, "resource_ms": Time.get_ticks_msec() - t0}
+	# PERF (lag round): the open city's real-light budget (scripts/light_governor.gd)
+	if main_ is Node and main_.get_node_or_null("LightGovernor") == null:
+		var g = load("res://scripts/light_governor.gd").new()
+		g.main = main_
+		main_.add_child(g)
 	if DisplayServer.get_name() == "headless":
 		return null
 	var w = load("res://scripts/prewarm.gd").new()
@@ -61,6 +66,12 @@ static func warm_resources(main_) -> int:
 	var audio = tree.root.get_node_or_null("Audio") if tree != null else null
 	if audio != null and audio.has_method("crypt_stream"):
 		audio.crypt_stream() # build the crypt's synthesised bed now, not as Sol walks in
+	# PERF (lag round): Belle Rive's synthesised creaks, drips and wind were built the frame Sol came
+	# within 40 m of the house: an 85-100 ms hitch natively (a few hundred on the web) on the way in
+	var manor = main_.find_child("BelleRive", true, false) if main_ is Node else null
+	if manor != null and manor.has_method("_init_audio"):
+		manor._init_audio()
+		n += 1
 	if audio != null and audio.has_method("stream") and audio.get("SFX") is Dictionary:
 		for name in audio.SFX:
 			for path in audio.SFX[name]:
@@ -143,6 +154,16 @@ func _build() -> void:
 					var m := mi.get_active_material(s)
 					if m != null:
 						mats[m] = true
+		elif g is CPUParticles3D:
+			# PERF (lag round): the VFX kit's and the rooms' particles (sparks, blood, haze, embers)
+			var cp := g as CPUParticles3D
+			if cp.material_override != null:
+				mats[cp.material_override] = true
+			elif cp.mesh != null:
+				for s in cp.mesh.get_surface_count():
+					var m := cp.mesh.surface_get_material(s)
+					if m != null:
+						mats[m] = true
 		elif g is MultiMeshInstance3D:
 			var mmi := g as MultiMeshInstance3D
 			if mmi.multimesh != null and mmi.multimesh.mesh != null:
@@ -192,6 +213,16 @@ func _build() -> void:
 		items.append(bar)
 	e.free()
 	items.append(fx)
+	# PERF (lag round): on GL Compatibility a material lit by an omni or a spot light draws with its
+	# own additive-pass shader variants, compiled the first time; the interiors' lights (Sanguine's
+	# moving heads, Belle Rive's moon) and the hit flashes would compile them on the way in, so one
+	# of each lights the grid now
+	# CRASH (owner, Dec 10): on the web this compiled ~500 materials' light-pass variants in one burst
+	# right as the Hunt starts (after the Begin the Hunt cutscene), the moment the owner's test
+	# crashed; real GPUs (phones above all) can lose the WebGL context on a burst like that. Native
+	# only now; the web compiles those variants as the rooms come into view, as before the lag round.
+	if not OS.has_feature("web"):
+		_warm_light_passes()
 	# lay them out on a small grid right in front of the camera (all inside the frustum); the
 	# holder follows the camera every frame (_process)
 	var n := items.size()
@@ -223,3 +254,17 @@ func _process(_d: float) -> void:
 		_card.queue_free()
 		print("prewarm: %s" % str(last_report))
 		queue_free()
+
+
+func _warm_light_passes() -> void:
+	var omni := OmniLight3D.new()
+	omni.omni_range = 6.0
+	omni.light_energy = 0.4
+	omni.position = Vector3(0, 0, -1.0)
+	_holder.add_child(omni)
+	var spot := SpotLight3D.new()
+	spot.spot_range = 6.0
+	spot.spot_angle = 60.0
+	spot.light_energy = 0.4
+	spot.position = Vector3(0, 0, -0.5)
+	_holder.add_child(spot)

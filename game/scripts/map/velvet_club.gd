@@ -15,9 +15,10 @@ extends "res://scripts/map/under_kit.gd"
 ##                   candles, haze; where the Court feeds (three and a Courtier), with two caches
 ##
 ## The club's loop (124 BPM, four to the floor) is synthesised here in code (no new asset, no
-## credits) and plays from the DJ booth on the Music bus; Audio.club keeps the street's music and
-## rain off while Sol is inside. When fighting starts the disguised vampires on the floor show
-## themselves, the crowd runs for the door and the music cuts.
+## credits) and plays from the DJ booth as a world sound (the SFX bus, positional: not score, the
+## owner's no-music-in-the-street rule): full on the floor, a muffled thump through the walls from
+## the lobby and the street. Audio.club keeps the street's ambience and rain out while Sol is inside.
+## When fighting starts the disguised vampires on the floor show themselves, the crowd runs for the door and the music cuts.
 
 const Crowd = preload("res://scripts/map/club_crowd.gd")
 
@@ -56,7 +57,6 @@ var music: AudioStreamPlayer3D
 var fight := false # fighting has started in the club (the crowd fled)
 var den_entered := false
 var reveal_count := 0
-var _gen := {} # chunked synthesis state
 var _rain_hid := false
 var _rain_was := true
 
@@ -471,24 +471,49 @@ func _dj_and_lights() -> void:
 	for k in 2:
 		var hp := Vector3(181.5 + k * 8.0, CEIL - 0.25, -31.0 + (k * 2 - 1) * 2.0)
 		G("dark").box(hp + Vector3(0, 0.1, 0), Vector3(0.4, 0.2, 0.4), Color.WHITE, 0)
+		# PERF (lag round): the head (a pivot) carries the light and the beam cone, so the light can be
+		# switched off by the light budget while the beam keeps sweeping
+		var head := Node3D.new()
+		head.name = "SpotHead%d" % k
+		head.position = hp
+		root_deep.add_child(head)
 		var sp := SpotLight3D.new()
-		sp.position = hp
 		sp.light_color = Color(1.0, 0.1, 0.55) if k == 0 else Color(0.2, 0.45, 1.0)
 		sp.light_energy = 7.0
 		sp.spot_range = 9.0
 		sp.spot_angle = 16.0
 		sp.spot_attenuation = 0.8
 		sp.shadow_enabled = false
-		root_deep.add_child(sp)
+		head.add_child(sp)
 		var cone := MeshInstance3D.new()
 		cone.mesh = _cone_mesh(3.6, 1.05)
 		var cm := (mats["beam"] as StandardMaterial3D).duplicate() as StandardMaterial3D
 		cm.albedo_color = Color(sp.light_color.r, sp.light_color.g, sp.light_color.b, 0.22)
 		cone.material_override = cm
 		cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		sp.add_child(cone)
-		spots.append([sp, cone, k * 2.1])
+		head.add_child(cone)
+		spots.append([sp, cone, k * 2.1, head])
 		budget_meshes += 1
+
+
+## PERF (lag round): the light budget here: the two moving heads weigh most on the floor (their
+## beams and the colour they throw are the room), the strobe goes by itself (tick_room).
+func pick_lights() -> int:
+	var cam: Camera3D = main.player.camera if main != null and main.player != null else null
+	if cam == null:
+		return 0
+	var entries: Array = []
+	for L in lights:
+		if L[0] != strobe:
+			entries.append([L[0], L[1], 1.0])
+	if not fight:
+		for s in spots:
+			entries.append([s[0], 2.0, 1.2])
+	return LightBudget.pick(entries, cam.global_position, maxi(LightBudget.cap() - (1 if strobe.visible else 0), 1))
+
+
+func light_count() -> int:
+	return LightBudget.count_on(lights) + LightBudget.count_on(spots.map(func(s): return s[0]))
 
 
 ## A cone along -Z (a spot's forward), alpha fading from the lens to the floor.
@@ -722,7 +747,7 @@ func _people() -> void:
 	crowd.spawn(n, DANCE.grow(-0.6), FLOOR, DJ, 3, rng)
 	crowd.web_tier = web
 	if web:
-		crowd.set_limit(WEB_DANCERS)
+		crowd.set_limit(web_dancers())
 	crowd.add_figure(Vector3(196.0, FLOOR + 0.6, DJ.z), -PI * 0.5, "dj", rng)
 	crowd.add_figure(Vector3(196.6, DEN_Y + 0.08, -9.5), PI * 0.5, "slump", rng)
 	crowd.add_figure(Vector3(183.0, DEN_Y + 0.45, -0.9), PI, "slump", rng)
@@ -731,6 +756,14 @@ func _people() -> void:
 
 
 const WEB_DANCERS := 14
+## PERF (lag round): skinned dancers on the web per tier (Very Low, Low, Medium, High); each is a
+## skinned mesh with its own skeleton pass and bone updates
+const WEB_DANCERS_TIER := [7, 10, WEB_DANCERS, 18]
+
+
+static func web_dancers() -> int:
+	var t := int(Settings.tier)
+	return WEB_DANCERS if t > 3 else int(WEB_DANCERS_TIER[clampi(t, 0, 3)])
 
 
 # ================================================================ the music
@@ -744,7 +777,7 @@ func _music_player() -> void:
 	music = AudioStreamPlayer3D.new()
 	music.name = "ClubMusic"
 	music.position = DJ + Vector3(0, 1.5, 0)
-	music.bus = "Music"
+	music.bus = "SFX" # diegetic: the speakers in the room, not a score
 	music.unit_size = 9.0
 	music.max_distance = 55.0
 	music.volume_db = -3.0
@@ -757,6 +790,8 @@ static func loop_len() -> int:
 
 
 const BPM_ := 124.0
+const MUSIC_IN_DB := -3.0 # on the dance floor
+const MUSIC_OUT_DB := -13.0 # through the walls: the lobby, the stair top, the street at the door
 
 
 ## Synthesise [from, to) samples into buf.
@@ -795,33 +830,51 @@ static func synth(buf: PackedFloat32Array, from: int, to: int) -> void:
 		buf[i] = clampf(s * 0.8, -1.0, 1.0)
 
 
-func _music_tick() -> void:
+## PERF (lag round): the loop is synthesised in the background from the start of the night, in
+## small slices inside a time budget per frame (it used to be 12000 samples a frame once Sol came
+## near: 26-42 ms frames natively, ~100 ms on the web, for the first seconds in the club), and each
+## slice is encoded to 16 bits as it's made (the old one-frame encode of the whole loop was a hitch
+## of its own).
+const MUSIC_BUDGET_US := 900
+const MUSIC_SLICE := 512
+
+var _mbuf := PackedFloat32Array() # members, not Dictionary values: a packed array taken out of a
+var _mbytes := PackedByteArray() # Dictionary and written to is copied whole (copy on write)
+var _mi := -1
+
+func _music_tick(budget_us := MUSIC_BUDGET_US) -> void:
 	if music.stream != null:
 		return
-	if _gen.is_empty():
-		var b := PackedFloat32Array()
-		b.resize(loop_len())
-		_gen = {"buf": b, "i": 0}
 	var n: int = loop_len()
-	var to := mini(int(_gen.i) + 12000, n)
-	synth(_gen.buf, int(_gen.i), to)
-	_gen.i = to
-	if to >= n:
-		var bytes := PackedByteArray()
-		bytes.resize(n * 2)
-		var buf: PackedFloat32Array = _gen.buf
-		for i in n:
-			bytes.encode_s16(i * 2, int(buf[i] * 30000.0))
+	if _mi < 0:
+		_mbuf.resize(n)
+		_mbytes.resize(n * 2)
+		_mi = 0
+	var t0 := Time.get_ticks_usec()
+	while _mi < n and Time.get_ticks_usec() - t0 < budget_us:
+		var from := _mi
+		_mi = mini(from + MUSIC_SLICE, n)
+		synth(_mbuf, from, _mi)
+		for i in range(from, _mi):
+			_mbytes.encode_s16(i * 2, int(_mbuf[i] * 30000.0))
+	if _mi >= n:
 		var w := AudioStreamWAV.new()
 		w.format = AudioStreamWAV.FORMAT_16_BITS
 		w.mix_rate = RATE
 		w.stereo = false
-		w.data = bytes
+		w.data = _mbytes
 		w.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		w.loop_begin = 0
 		w.loop_end = n
 		music.stream = w
-		_gen.clear()
+		_mbuf = PackedFloat32Array()
+		_mbytes = PackedByteArray()
+
+
+## Finish the loop now (tests).
+func finish_music() -> void:
+	if music != null:
+		_music_tick(1 << 40)
 
 
 # ================================================================ runtime
@@ -852,15 +905,21 @@ func in_hall(p: Vector3) -> bool:
 func tick_room(delta: float, pp: Vector3) -> void:
 	super.tick_room(delta, pp)
 	if music != null:
-		_music_tick()
 		var want: bool = not fight and music.stream != null
+		# on the floor it is loud and bright; from the lobby stair and the street it is the bass
+		# through the walls (quieter, the highs gone)
+		var on_floor: bool = inside and pp.y < -1.6
+		music.attenuation_filter_cutoff_hz = move_toward(music.attenuation_filter_cutoff_hz, 6000.0 if on_floor else 700.0, delta * 12000.0)
 		if want and not music.playing:
+			music.volume_db = MUSIC_IN_DB if on_floor else MUSIC_OUT_DB
 			music.play()
-		elif not want and music.playing:
+		elif want:
+			music.volume_db = move_toward(music.volume_db, MUSIC_IN_DB if on_floor else MUSIC_OUT_DB, delta * 12.0)
+		elif music.playing:
 			music.volume_db = move_toward(music.volume_db, -60.0, delta * 40.0)
 			if music.volume_db <= -59.0:
 				music.stop()
-				music.volume_db = -3.0
+				music.volume_db = MUSIC_IN_DB
 	var calm: bool = Settings.reduce_flashing
 	led_mat.set_shader_parameter("calm", 1.0 if calm else 0.0)
 	screen_mat.set_shader_parameter("calm", 1.0 if calm else 0.0)
@@ -869,10 +928,10 @@ func tick_room(delta: float, pp: Vector3) -> void:
 	# the moving heads sweep, the strobe fires in bursts on the beat (a slow soft pulse instead under
 	# reduce_flashing), all of it stops once the fight is on (the house lights: a dim red)
 	for s in spots:
-		var sp: SpotLight3D = s[0]
+		var head: Node3D = s[3]
 		var ph: float = s[2]
-		sp.rotation = Vector3(-PI * 0.5 + sin(_t * 0.7 + ph) * 0.55, sin(_t * 0.45 + ph * 1.7) * 0.8, 0.0)
-		sp.visible = not fight
+		head.rotation = Vector3(-PI * 0.5 + sin(_t * 0.7 + ph) * 0.55, sin(_t * 0.45 + ph * 1.7) * 0.8, 0.0)
+		head.visible = not fight
 	var beat := _t * BPM_ / 60.0
 	var e := 0.0
 	if not fight:
@@ -883,11 +942,16 @@ func tick_room(delta: float, pp: Vector3) -> void:
 			var burst := fmod(beat, 16.0) >= 12.0 # the last bar of four
 			e = (5.0 if fmod(beat * 4.0, 1.0) < 0.25 else 0.0) if burst else 0.0
 	strobe.light_energy = e
+	# PERF (lag round): the strobe is a real light only while it fires (an unlit light still costs a
+	# pass over everything in its 14 m), and only from Medium up; the strobe bar flashes regardless
+	strobe.visible = e > 0.02 and LightBudget.cap() >= 3
 	strobe_mat.albedo_color = Color(1, 1, 1) * (0.3 + e * 1.2)
 
 
 func _process(delta: float) -> void:
 	super._process(delta)
+	if music != null and music.stream == null:
+		_music_tick()
 	if main == null or main.player == null:
 		return
 	var p = main.player

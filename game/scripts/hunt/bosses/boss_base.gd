@@ -123,6 +123,7 @@ var fighting := false
 # --- round 5: the staged entrance and the aura beats
 const BossEntrance = preload("res://scripts/hunt/bosses/boss_entrance.gd")
 const AURA_ENRAGE_S := 3.0 # the aura flares for this long on the enrage beat, then goes
+signal entrance_done # the entrance is over (played, skipped or not staged): Sol answers now (hunt_story)
 var in_entrance := false # boss_entrance.gd is staging this boss: no brain, no damage, no music yet
 var in_air := false # the entrance holds it in the air (a leap): no gravity
 var entrance_line := "" # the voiced line of the entrance (data/dialogue.json)
@@ -446,6 +447,7 @@ func begin_entrance(style := "") -> void:
 	var e = BossEntrance.run(self, main, style, entrance_id(), entrance_line, boss_name, title)
 	if e == null:
 		in_entrance = false
+		entrance_done.emit.call_deferred()
 		if intro_t <= 0.0 and not is_field_boss:
 			intro_t = 1.2 # no cutscene: the short arrival (the aura flares while it lasts)
 			_arrive_pop()
@@ -454,6 +456,7 @@ func begin_entrance(style := "") -> void:
 ## The entrance is over (played out or skipped): the fight is on, and its music starts now.
 func end_entrance() -> void:
 	in_entrance = false
+	entrance_done.emit()
 	in_air = false
 	anim_lock_t = 0.0
 	loco = ""
@@ -850,10 +853,27 @@ func parry_reach() -> float:
 	return float(atk.get("range", 3.0)) + body_radius * 0.5 + 1.4
 
 
+## RE-style stagger-then-finish (player.gd _finisher_target): a boss in his big reel (parried, or
+## kicked reeling) is open to one finisher per reel, which carves a heavy chunk out of him.
+var finish_used := false
+
+
+func finish_open() -> bool:
+	return not dead and not finish_used and state == "recover" and String(atk.get("type", "")) in ["parried", "kick_reel", "guard_broken"] # a kicked-open guard (the Knight) too
+
+
+## The finisher is on its way: he stays in the reel until it lands.
+func hold_reel(t: float) -> void:
+	if state == "recover":
+		state_t = maxf(state_t, t)
+		anim_lock_t = maxf(anim_lock_t, t)
+
+
 ## The parry landed: the attack is broken (no chain follows) and the boss reels, open to punishment.
 func on_parried(_t: float = 0.0) -> void:
 	if dead:
 		return
+	finish_used = false
 	atk = {"type": "parried", "recover": PARRY_PUNISH * (0.7 if enraged else 1.0), "cd": 0.9}
 	act = {}
 	hit_done = true
@@ -883,6 +903,7 @@ func heavy_stagger(dir: Vector3) -> void:
 	if now < _heavy_cd_until:
 		return
 	_heavy_cd_until = now + int(HEAVY_REEL_CD * 1000.0)
+	finish_used = false
 	atk = {"type": "kick_reel", "recover": HEAVY_REEL * (0.7 if enraged else 1.0), "cd": 0.8}
 	act = {}
 	hit_done = true

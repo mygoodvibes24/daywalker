@@ -236,7 +236,7 @@ func run(t: SceneTree, m, chk: Callable) -> bool:
 		Vfx.blunt = true
 		k.take_hit(40.0, Vector3.FORWARD)
 		Vfx.blunt = false
-		ok = _ok("riposte stance: a kick breaks the guard (hp %.0f -> %.0f, %s)" % [khp, k.hp, k.state], k.guard_breaks == 1 and k.hp < khp and k.state == "recover") and ok
+		ok = _ok("riposte stance: a kick breaks the guard and opens him to a finisher (hp %.0f -> %.0f, %s)" % [khp, k.hp, k.state], k.guard_breaks == 1 and k.hp < khp and k.state == "recover" and k.finish_open()) and ok
 		ok = _ok("every boss has a delayed swing in its move set", _has_delay("res://scripts/hunt/bosses/velvet_fang.gd") and _has_delay("res://scripts/hunt/bosses/hollow_alpha.gd") and _has_delay("res://scripts/hunt/bosses/blood_knight.gd") and _has_delay("res://scripts/hunt/bosses/abomination.gd") and _has_delay("res://scripts/hunt/bosses/field_boss.gd")) and ok
 		k.queue_free()
 	await _frames(3)

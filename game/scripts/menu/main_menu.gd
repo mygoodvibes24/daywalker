@@ -29,6 +29,7 @@ var target_scene := GAME_SCENE # what the fade-out loads: the lair (Start) or a 
 var ui: CanvasLayer
 var menu_box: Control # the title + buttons column
 var buttons: Array[Button] = []
+var touch_button: Button # "Touch controls (phone): Off" (Settings.touch_controls)
 var options: Control
 var controls: Control
 var hub: Control # the old hub panel (tests): loadout, record, "Begin the Hunt"
@@ -52,6 +53,8 @@ func _ready() -> void:
 	get_tree().paused = false
 	Engine.time_scale = 1.0
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if resume_hunt_after_reload():
+		return
 	SaveSlots.test_mode = test_flags()
 	SaveSlots.ensure_migrated() # the single save from before slots becomes slot 1
 	_build_ui()
@@ -72,6 +75,30 @@ func _ready() -> void:
 
 
 static var _autohunt_done := false
+
+
+## Web: the lair's Begin the Hunt reloads the page so the Hunt starts with a fresh memory
+## (lair_hub.gd _load_game; the iPhone crash). The new page lands here first: straight into
+## main.tscn with the slot and seed the lair stored, before the menu builds anything.
+func resume_hunt_after_reload() -> bool:
+	if not OS.has_feature("web"):
+		return false
+	var info := str(JavaScriptBridge.eval("sessionStorage.getItem('dw_hunt') || ''", true))
+	if info == "" or info == "null":
+		return false
+	JavaScriptBridge.eval("sessionStorage.removeItem('dw_hunt')")
+	var parts := info.split("|")
+	if parts.size() < 3 or parts[0] == "":
+		return false
+	_autohunt_done = true # the URL's test flags already had their turn on the page before
+	SaveSlots.test_mode = parts[2] == "1"
+	SaveSlots.activate(parts[0])
+	HuntDirector.requested = true
+	HuntDirector.next_seed = int(parts[1])
+	MainScript.started_once = true
+	print("Daywalker: HUNT_AFTER_RELOAD ", parts[0])
+	get_tree().change_scene_to_file.call_deferred(GAME_SCENE)
+	return true
 
 
 static func _flag_wanted(flag: String) -> bool:
@@ -165,6 +192,13 @@ func _build_ui() -> void:
 	continue_button = buttons[0]
 	load_button = buttons[1]
 	new_button = buttons[2]
+	# owner: phone touch controls on / off (off by default; mouse, keyboard and pad always work)
+	touch_button = MS.item(_touch_label(), 20)
+	touch_button.name = "TouchToggle"
+	touch_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	touch_button.pressed.connect(toggle_touch)
+	menu_box.add_child(touch_button)
+	Settings.changed.connect(_on_touch_setting)
 	# the latest save under Continue, in small type
 	cont_note = S.label("", 15, MS.BONE_DIM, 3)
 	cont_note.offset_left = 0
@@ -448,3 +482,18 @@ func _enter(scene: PackedScene) -> void:
 		push_error("main menu: could not load " + target_scene)
 		return
 	get_tree().change_scene_to_packed(scene)
+
+
+func _on_touch_setting() -> void:
+	if touch_button != null:
+		touch_button.text = _touch_label()
+
+
+func _touch_label() -> String:
+	return "Touch controls (phone):  %s" % ("On" if Settings.touch_controls else "Off")
+
+
+## Flips the persisted touch setting (Settings saves it; ?touch still forces the layer on).
+func toggle_touch() -> void:
+	Settings.set_value("touch_controls", not Settings.touch_controls)
+	touch_button.text = _touch_label()

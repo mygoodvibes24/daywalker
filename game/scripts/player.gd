@@ -7,6 +7,7 @@ const SOL_MODULAR := "res://assets/characters/sol/sol_modular.scn"
 const SolModularAnim = preload("res://scripts/sol_modular_anim.gd")
 const SolMoves = preload("res://scripts/sol_moves.gd") # the sword moves as data (clips, timing, damage)
 const WeaponVisual = preload("res://scripts/items/weapon_visual.gd")
+const ItemDBR = preload("res://scripts/items/item_db.gd") # RE-style: the borrowed weapon's look
 const HFx = preload("res://scripts/hunt/hunt_fx.gd") # settings hooks (shake, sprint toggle)
 const Vfx = preload("res://scripts/vfx_kit.gd") # the VFX kit: clash, hurt, punch
 const SolSheath = preload("res://scripts/sol_sheath.gd") # the sword on his back: draw / sheathe
@@ -40,8 +41,11 @@ const CAM_LENS := 0.16 # the lens's own clearance from any collider (near plane 
 ## The arm is OTS_ARM x Settings.camera_distance exploring, OTS_FIGHT in a fight, longer for a boss,
 ## and pulls out a little for the big moves (cam_pull_out: kicks, Arts) so they read. The shoulder
 ## swaps with G / mouse button 4 (shoulder_swap). Classic (mode 1) is the round-5 chase camera.
-const OTS_ARM := 2.3
-const OTS_FIGHT := 1.95
+## WORLD SCALE: the arm lengths live in scripts/world_scale.gd with the rest of the human-scale
+## numbers (the reference frames Leon head to thigh, his back a third of the frame wide).
+const WS = preload("res://scripts/world_scale.gd")
+const OTS_ARM: float = WS.OTS_ARM
+const OTS_FIGHT: float = WS.OTS_FIGHT
 const OTS_SHOULDER := 0.6
 const OTS_TOE := 0.15 # radians the lens turns away from the shoulder side (Sol to the left third)
 const OTS_PIVOT := 1.62 # head height (the classic pivot rides at CAM_STAND, above his head)
@@ -121,6 +125,29 @@ var ghost_rigid: Array = [] # per ghost: pooled MeshInstance3Ds for the rigid pa
 var ghost_skinned: Array = [] # per ghost: [[ghost MeshInstance3D, live MeshInstance3D], ...] (body, coat)
 var ghost_tweens: Array = []
 var ghost_next := 0
+# ---- RE-STYLE INTERACTION (owner backlog #1) ----
+# Stagger-then-finish: a staggered enemy (heavy hit, kick, parry, guard break), one knocked flat, or a
+# boss in his big reel shows "[E] Finish"; a tap plays a contextual finisher (finisher_move: the blade
+# execution, the spinning heel, the two-handed chop, the stomp on a downed body), holding E feeds
+# instead (the bite). Attack on a staggered target finishes too. One unified path: _finisher().
+const BITE_HOLD := 0.3 # seconds E is held for the bite instead of the finisher
+const BOSS_FINISH := 0.09 # share of a boss's max blood one finisher takes in his big reel
+var finisher_move := "finisher" # the row (sol_moves.gd) the current finisher plays
+var finishers := 0 # finishers performed (variety; smoke test)
+var finish_ready := false # a finisher target is in reach
+var _e_hold := 0.0
+# Melee sharpness: the blade dulls a little with every blade hit (never breaks), costing damage and
+# parry window; a whetstone (world/searchable.gd) or Nia's bench in the lair hones it. Carried between
+# Hunts in hunt_meta.gd "edge".
+const EDGE_PER_HIT := 0.011
+const EDGE_DMG_MIN := 0.72 # damage share at a fully dull edge
+const EDGE_PARRY_MIN := 0.55 # parry window share at a fully dull edge
+var edge := 1.0
+# A picked-up enemy weapon (cleaver, pipe, machete): heavy swings until it breaks; his own blade waits
+# in its scabbard. borrowed = {} when he has none.
+var borrowed := {}
+var borrowed_swings := 0
+var borrowed_breaks := 0
 var bite_ready := false # a staggered enemy is in bite reach (the bite owns E / Y then)
 var weapon_visual: Node3D # set_weapon_visual()
 var weapon_item := {} # the equipped blade (picks the combo chain)
@@ -495,16 +522,20 @@ func _physics_process(delta: float) -> void:
 		draw_sword()
 		_parry()
 	var bite_target = _nearest_enemy(BITE_RANGE, 1)
-	bite_ready = bite_target != null
-	if Input.is_action_just_pressed("bite") and bite_t <= 0.0 and bite_target != null and frenzy_t <= 0.0:
-		_bite(bite_target)
+	var fin = _finisher_target(true)
+	finish_ready = fin != null
+	bite_ready = bite_target != null or fin != null # E belongs to the finish / the bite then
+	_finish_input(fin, bite_target, delta)
 	var near_lair: bool = global_position.distance_to(main.lair_pos) < 3.5
 	if Input.is_action_just_pressed("drink") and near_lair:
 		main.drink_from_lair()
 
 	prompt_text = ""
-	if bite_target != null:
-		prompt_text = ("[Y]" if main.hud.using_pad else "[E]") + "  BITE"
+	var ek := "[Y]" if main.hud.using_pad else "[E]"
+	if fin != null:
+		prompt_text = ek + "  Finish" + ("     hold  Bite" if bite_target != null and frenzy_t <= 0.0 else "")
+	elif bite_target != null:
+		prompt_text = ek + "  Bite"
 	elif near_lair:
 		if main.lair_stock > 0:
 			prompt_text = ("[LB]" if main.hud.using_pad else "[F]") + "  DRINK BAGGED BLOOD  (%d left)" % main.lair_stock
@@ -679,6 +710,17 @@ func _camera_tick(delta: float, real_dt: float) -> void:
 	# the spring places the lens on its next physics tick; place it now so a fast turn never shows a
 	# frame from inside the wall
 	var lens_z: float = minf(final_len, spring.get_hit_length()) if spring.get_hit_length() > 0.05 else final_len
+	if _lens_q != null:
+		# the last check on the lens itself: the spring's cast can start against a collider (the close
+		# over-the-shoulder arm beside furniture, a manor corner) and its hit leave the lens inside it.
+		# Then the lens goes in toward his head (he fades out there).
+		var space := get_world_3d().direct_space_state
+		var dirv: Vector3 = spring.global_transform.basis.z.normalized()
+		if not _lens_ok(spring.global_position + dirv * lens_z, space):
+			spring.position.x = 0.0
+			if not _lens_ok(pivot.global_position + dirv * lens_z, space):
+				lens_z = _cam_search(pivot.global_position, dirv, lens_z, space)
+			spring.spring_length = lens_z # the spring's own physics tick places the lens no further out
 	var toe: float = -OTS_TOE * shoulder_side * clampf(spring.position.x / OTS_SHOULDER, 0.0, 1.0) if ots else 0.0
 	camera.transform = Transform3D(Basis(Vector3.UP, toe), Vector3(0.0, 0.0, lens_z))
 	_self_fade()
@@ -746,7 +788,7 @@ func _shoulder_clear() -> void:
 	if _shoulder_q == null:
 		_shoulder_q = PhysicsShapeQueryParameters3D.new()
 		var sh := SphereShape3D.new()
-		sh.radius = 0.24
+		sh.radius = CAM_RADIUS # the spring's own sphere: it must never start the cast already touching a wall
 		_shoulder_q.shape = sh
 		_shoulder_q.collision_mask = 1 | 512
 		_shoulder_q.exclude = [get_rid()]
@@ -785,11 +827,18 @@ var cam_hidden := {} # enemy -> true while its visual is hidden from the lens
 
 
 func _camera_obstruction() -> void:
-	if main == null or main.enemies_root == null:
-		return
 	var o: Vector3 = spring.global_position
 	var dirv: Vector3 = spring.global_transform.basis.z.normalized()
 	var want: float = spring.spring_length
+	if main == null or main.get("enemies_root") == null:
+		# the lair (no enemies, no city): the hard lens guarantee still holds (WORLD SCALE: the
+		# closer over-the-shoulder arm puts the lens beside the lair's furniture)
+		want = minf(want, _cam_safe_length(o, dirv, want))
+		if want < spring.spring_length:
+			spring.spring_length = want
+		if want < 0.05 and _lens_q != null and not _lens_ok(o, get_world_3d().direct_space_state):
+			spring.position.x = 0.0
+		return
 	var cp: Vector3 = camera.global_position
 	for e in main.enemies_root.get_children():
 		if not (e is Node3D) or e.get("dead") == true:
@@ -811,6 +860,10 @@ func _camera_obstruction() -> void:
 	want = minf(want, _cam_safe_length(o, dirv, want))
 	if want < spring.spring_length:
 		spring.spring_length = want
+	# the last resort: pressed so tight that even the shoulder point is in the wall (a manor corner,
+	# smoke test 1 in 64 samples), the lens comes in to the middle of his head (he fades out there)
+	if want < 0.05 and _lens_q != null and not _lens_ok(o, get_world_3d().direct_space_state):
+		spring.position.x = 0.0
 	# give back the ones the lens has left
 	cp = o + dirv * minf(spring.spring_length, spring.get_hit_length())
 	for e in cam_hidden.keys():
@@ -1001,6 +1054,70 @@ func _timers(delta: float) -> void:
 		_die()
 
 
+## The edge's share of the blade's damage (1 sharp .. EDGE_DMG_MIN dull); a borrowed weapon doesn't dull.
+func edge_mult() -> float:
+	return 1.0 if not borrowed.is_empty() else lerpf(EDGE_DMG_MIN, 1.0, edge)
+
+
+## A blade blow landed: the edge wears a little (never below 0, never breaks).
+func dull(amount := EDGE_PER_HIT) -> void:
+	if not borrowed.is_empty():
+		return
+	edge = maxf(edge - amount, 0.0)
+	_store_edge()
+
+
+func sharpen() -> void:
+	edge = 1.0
+	_store_edge()
+
+
+func _store_edge() -> void:
+	if main != null and main.get("hunt") != null:
+		load("res://scripts/hunt/hunt_meta.gd").ensure()["edge"] = edge
+
+
+## Pick up an enemy's dropped weapon: {id (item_db look), name, swings, dmg}. His own blade goes to its
+## scabbard; the borrowed one swings heavy until it breaks.
+func take_borrowed(w: Dictionary) -> void:
+	if not borrowed.is_empty():
+		_break_borrowed(false)
+	borrowed = w.duplicate()
+	borrowed_swings = int(w.get("swings", 6))
+	set_weapon_visual(ItemDBR.make(String(w.id)))
+	if sheath != null and main != null and main.get("inventory") != null:
+		sheath.use_item(main.inventory.weapon) # his own sword's scabbard stays on his back
+	if not attacked.is_connected(_on_borrowed_swing):
+		attacked.connect(_on_borrowed_swing)
+	draw_sword()
+
+
+func _on_borrowed_swing(_combo: int, _fwd: Vector3) -> void:
+	if borrowed.is_empty():
+		return
+	borrowed_swings -= 1
+	if borrowed_swings <= 0:
+		var b := borrowed
+		get_tree().create_timer(0.45, false).timeout.connect(func():
+			if is_same(borrowed, b):
+				_break_borrowed(true))
+
+
+## The borrowed weapon gives out (or is swapped): splinters, his own blade back in hand.
+func _break_borrowed(snap: bool) -> void:
+	if borrowed.is_empty():
+		return
+	borrowed = {}
+	borrowed_swings = 0
+	if snap:
+		borrowed_breaks += 1
+		var at := global_position + _forward() * 0.7 + Vector3(0, 1.1, 0)
+		HFx.puff(main, at, Color(0.22, 0.2, 0.18), 6, 0.04, 1.6) # splinters
+		Audio.play_at("kick_impact", at, -4.0, 0.2) # AUDIO HOOK: it snaps
+	if main != null and main.get("inventory") != null:
+		set_weapon_visual(main.inventory.weapon)
+
+
 func damage_mult() -> float:
 	var m := 1.0
 	if rage_t > 0.0:
@@ -1026,9 +1143,15 @@ func stat(key: String) -> float:
 
 ## The equipped blade's numbers: {dmg, spd, reach}. Sol's own silver blade is 14 / 1.0 / 0.
 func weapon_stats() -> Dictionary:
+	if not borrowed.is_empty():
+		var bw: Dictionary = ItemDBR.weapon_stats(ItemDBR.make(String(borrowed.id))).duplicate()
+		bw.dmg = float(borrowed.get("dmg", bw.get("dmg", 20.0)))
+		return bw
 	if main == null or main.get("progression") == null:
-		return {"dmg": 14.0, "spd": 1.0, "reach": 0.0}
-	return main.progression.weapon_stats()
+		return {"dmg": 14.0 * edge_mult(), "spd": 1.0, "reach": 0.0}
+	var w: Dictionary = main.progression.weapon_stats().duplicate()
+	w.dmg = float(w.get("dmg", 14.0)) * edge_mult() # RE-style: a dull edge cuts less
+	return w
 
 
 ## Extra damage against a kind of enemy (silver vs the Pack, sun-steel vs the Court).
@@ -1151,7 +1274,7 @@ func _attack() -> void:
 	var w := weapon_stats()
 	attack_cd /= maxf(w.spd, 0.3)
 	attacked.emit(combo, fwd)
-	Audio.play("sword_swing", -2.0 if combo < 3 else 1.0, 0.1) # AUDIO HOOK
+	Audio.swing(-2.0 if combo < 3 else 1.0) # AUDIO HOOK
 	# the damage waits for the clip's strike frame (~0.1 s), like the special moves
 	var delay := (float(step.hit) - float(step.from)) / (float(step.speed) * maxf(w.spd, 0.3))
 	if mod_anim != null:
@@ -1182,7 +1305,7 @@ func _combo_strike(name: String, n: int, target) -> void:
 			e.take_hit(hd, to.normalized() if d > 0.01 else fwd)
 			hit_enemy.emit(e, hd)
 			_on_blow_landed()
-			Audio.play_at("sword_hit", e.global_position, 0.0 if n < 3 else 3.0) # AUDIO HOOK
+			Audio.blade_hit(e.global_position, 0.0 if n < 3 else 3.0) # AUDIO HOOK
 			hit = true
 	if hit:
 		shake = maxf(shake, float(m.shake))
@@ -1624,35 +1747,96 @@ func _special(name: String) -> void:
 	pending = {"t": delay, "move": name, "target": target}
 	attacked.emit(3 if heavy else 1, _forward())
 	special_move.emit(name)
-	Audio.play("sword_swing", 1.0 if heavy else -1.0, 0.1) # AUDIO HOOK
+	Audio.swing(1.0 if heavy else -1.0) # AUDIO HOOK
 
 
-## A staggered enemy close in front, nearer than any enemy still fighting: the execution target.
-func _finisher_target():
-	var st = _nearest_enemy(3.0, 1)
-	if st == null:
+## The finisher target: a staggered enemy close in front or a boss in his big reel (boss_base.gd
+## finish_open); with downed, also one knocked flat. Nearer than any enemy still fighting.
+func _finisher_target(downed := false):
+	var best = null
+	var bd := 99.0
+	for e in main.enemies_root.get_children():
+		if e.dead:
+			continue
+		var ok: bool = e.staggered or (e.has_method("finish_open") and e.finish_open()) \
+			or (downed and e.get("downed") == true and String(e.get("down_phase")) == "down")
+		if not ok:
+			continue
+		var to: Vector3 = e.global_position - global_position
+		to.y = 0.0
+		var br = e.get("body_radius")
+		var d := to.length() - (float(br) if br != null else 0.0)
+		if d < 3.0 and d < bd:
+			bd = d
+			best = e
+	if best == null:
 		return null
-	var to: Vector3 = st.global_position - global_position
-	to.y = 0.0
-	var d := to.length()
-	var fighter = _nearest_enemy(d, -1)
-	if fighter != null:
-		return null
-	return st
+	for f in main.enemies_root.get_children():
+		if f == best or f.dead or f.staggered or f.get("downed") == true or f.has_method("finish_open"):
+			continue
+		if f.global_position.distance_to(global_position) < bd:
+			return null # someone still fighting is closer
+	return best
 
 
-## Sword Judgment: Sol closes in and executes a staggered enemy (the kill and its drops come from the
-## enemy's own death path on the strike frame). Rooted, untouchable, camera pulled in.
+## Tap E: the finisher; hold E: the bite (when the target can be bitten). With no finisher in reach a
+## tap still bites a staggered enemy, as before.
+func _finish_input(fin, bite_target, delta: float) -> void:
+	if fin == null and bite_target == null:
+		_e_hold = 0.0
+		return
+	if Input.is_action_just_pressed("bite"):
+		_e_hold = 0.0001
+	if _e_hold <= 0.0:
+		return
+	if Input.is_action_pressed("bite"):
+		_e_hold += delta
+		if _e_hold >= BITE_HOLD:
+			_e_hold = 0.0
+			if bite_target != null and bite_t <= 0.0 and frenzy_t <= 0.0 and finisher_t <= 0.0:
+				_bite(bite_target)
+			elif fin != null and finisher_t <= 0.0:
+				draw_sword()
+				_finisher(fin) # nothing to bite (a boss, a body on the ground): the hold finishes
+		return
+	_e_hold = 0.0
+	if fin != null and bite_t <= 0.0 and finisher_t <= 0.0:
+		draw_sword()
+		_finisher(fin)
+	elif bite_target != null and bite_t <= 0.0 and frenzy_t <= 0.0:
+		_bite(bite_target)
+
+
+## Which finisher fits: the stomp on a body on the ground, the two-handed chop for the great weapons
+## and a borrowed one, the spinning heel now and then (and on a boss's reel), else the blade execution.
+func _pick_finisher(e) -> String:
+	if e.get("downed") == true and not e.staggered:
+		return "fin_stomp"
+	if not borrowed.is_empty() or (mod_anim != null and mod_anim.two_hand):
+		return "fin_chop"
+	if e.has_method("finish_open"):
+		return "fin_heel" if finishers % 2 == 1 else "finisher"
+	return "fin_heel" if finishers % 3 == 2 else "finisher"
+
+
+## The finisher (Sword Judgment and its siblings): Sol closes in and ends a staggered / downed enemy
+## (the kill and its drops come from the enemy's own death path on the strike frame), or carves a
+## chunk out of a reeling boss. Rooted, untouchable, a camera punch on the blow.
 func _finisher(e) -> void:
-	var m := SolMoves.move("finisher")
+	finisher_move = _pick_finisher(e)
+	if not SolMoves.has_move(finisher_move):
+		finisher_move = "finisher"
+	var m := SolMoves.move(finisher_move)
 	move_name = "finisher"
+	finishers += 1
 	combo = 0
 	combo_t = 0.0
 	var to: Vector3 = e.global_position - global_position
 	to.y = 0.0
 	facing = atan2(to.x, to.z)
 	visual.rotation.y = facing
-	e.stagger_t = maxf(e.stagger_t, float(m.lock) + 0.5) # he stays down for it
+	if e.staggered:
+		e.stagger_t = maxf(e.stagger_t, float(m.lock) + 0.5) # he stays down for it
 	finisher_t = float(m.lock)
 	swing_t = float(m.lock)
 	invuln_t = maxf(invuln_t, float(m.lock))
@@ -1660,15 +1844,20 @@ func _finisher(e) -> void:
 	var delay := (float(m.hit) - float(m.from)) / float(m.speed)
 	if mod_anim != null:
 		delay = mod_anim.play_move(m, 1.0)
-	_lunge(maxf(to.length() - 1.2, 0.0), maxf(delay * 0.7, 0.1))
+	var br = e.get("body_radius")
+	var stand := 1.2 + (float(br) if br != null else 0.0)
+	_lunge(maxf(to.length() - stand, 0.0), maxf(delay * 0.7, 0.1))
 	_flush_pending()
 	pending = {"t": delay, "move": "finisher", "target": e}
-	# the victim plays his half: faces Sol, reels on the first cut, dies on the strike frame
-	if e.has_method("execution_victim"):
-		e.execution_victim(self, delay)
+	if e.has_method("finish_open"):
+		e.hold_reel(delay + 0.5) # the boss stays open for it
+	elif e.get("downed") == true and not e.staggered:
+		e.down_t = maxf(float(e.down_t), delay + 0.4) # he stays flat for the stomp
+	elif e.has_method("execution_victim"):
+		e.execution_victim(self, delay) # faces Sol, reels on the first cut, dies on the strike frame
 	attacked.emit(1, _forward())
 	special_move.emit("finisher")
-	Audio.play("sword_swing", 0.0, 0.1) # AUDIO HOOK
+	Audio.swing(0.0) # AUDIO HOOK
 
 
 ## The strike frame of a delayed move: damage, hit-stop, shake (the same rules as the combo).
@@ -1679,11 +1868,24 @@ func _strike(name: String, target) -> void:
 	if name == "finisher":
 		if target == null or not is_instance_valid(target) or target.dead:
 			return
+		m = SolMoves.move(finisher_move)
 		var fd: float = w.dmg * 2.0 * (1.0 + stat("finisher")) * damage_mult() * _vs_mult(target)
-		target.take_hit(fd, fwd) # staggered: this is the kill (death, drops and Tithe as usual)
-		if target.has_method("execution_death"):
-			target.execution_death(fwd) # thrown back along Sol's cut, with a blood burst
-		Audio.play_at("sword_hit", target.global_position, 4.0) # AUDIO HOOK
+		if target.has_method("finish_open"):
+			# a boss: a heavy chunk, only in his big reel (once per reel)
+			fd = maxf(float(target.max_hp) * BOSS_FINISH, fd * 2.0)
+			target.take_hit(fd, fwd)
+			target.finish_used = true
+		else:
+			if not target.staggered:
+				fd = maxf(fd, float(target.hp) + 1.0) # on the ground: the stomp ends him
+			target.take_hit(fd, fwd) # staggered: this is the kill (death, drops and Tithe as usual)
+			if target.has_method("execution_death") and target.dead and finisher_move != "fin_stomp":
+				target.execution_death(fwd) # thrown back along Sol's cut, with a blood burst
+		if m.get("kick", false): # AUDIO HOOK
+			Audio.kick_hit(target.global_position, 4.0)
+		else:
+			Audio.blade_hit(target.global_position, 4.0)
+		cam_punch_in(1.0) # the camera punches in on the blow
 		hit_enemy.emit(target, fd)
 		_on_blow_landed()
 		add_hunger(float(FRENZY_FEED.finisher)) # an execution feeds the beast
@@ -1712,7 +1914,7 @@ func _strike(name: String, target) -> void:
 			hit_enemy.emit(e, hd)
 			_on_blow_landed()
 			hit = true
-			Audio.play_at("sword_hit", e.global_position, 3.0 if heavy else 0.0) # AUDIO HOOK
+			Audio.blade_hit(e.global_position, 3.0 if heavy else 0.0) # AUDIO HOOK
 			if (name == "charged" or m.get("knock", false)) and not e.dead:
 				_stagger_enemy(e, 2.5) # the heavy hit knocks them reeling
 	if hit:
@@ -1728,7 +1930,7 @@ func _parry() -> void:
 	var two: bool = mod_anim != null and mod_anim.two_hand and SolMoves.has_move("parry_2h")
 	var m := SolMoves.move("parry_2h" if two else "parry")
 	move_name = "parry"
-	parry_t = PARRY_WINDOW
+	parry_t = PARRY_WINDOW * (lerpf(EDGE_PARRY_MIN, 1.0, edge) if borrowed.is_empty() else 0.8) # a dull edge catches less
 	parry_cd = float(m.cd)
 	swing_t = float(m.lock)
 	if mod_anim != null:
@@ -1750,7 +1952,7 @@ func _parry_success(e) -> void:
 	Vfx.clash(main, global_position + cdir * minf(to.length() * 0.5, 0.9) + Vector3(0, 1.3, 0), cdir) # VFX: sparks, streak, light pop, ring
 	add_hunger(float(FRENZY_FEED.parry)) # a clean parry feeds the beast
 	parried.emit(e)
-	Audio.play_at("sword_hit", e.global_position, 2.0, 0.15) # AUDIO HOOK
+	Audio.blade_hit(e.global_position, 2.0) # AUDIO HOOK
 
 
 ## Put an enemy into its stagger (the state the bite and the execution need), from outside enemy.gd.
@@ -1906,6 +2108,7 @@ func _stamina_tick(delta: float) -> void:
 
 ## A blow landed: Frenzy feeds on it.
 func _on_blow_landed() -> void:
+	dull()
 	if frenzy_t > 0.0:
 		heal(FRENZY_LEECH)
 
@@ -1938,6 +2141,7 @@ func take_damage(amount: float, _src) -> void:
 	if _src != null and is_instance_valid(_src) and _src is Node3D:
 		hdir = global_position - (_src as Node3D).global_position
 	Vfx.player_hit(main, amount, hdir) # VFX: edge vignette, shake by damage, blood burst
+	Audio.on_player_hurt(amount) # AUDIO HOOK: the blow lands
 	Dialogue.on_player_hurt(hp / max_hp) # AUDIO HOOK
 	since_hurt = 0.0
 	invuln_t = 0.4

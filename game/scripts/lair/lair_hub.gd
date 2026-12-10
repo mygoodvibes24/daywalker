@@ -27,6 +27,7 @@ const Meta = preload("res://scripts/hunt/hunt_meta.gd")
 const Cfg = preload("res://scripts/hunt/hunt_config.gd")
 const SaveSlots = preload("res://scripts/save_slots.gd")
 const HuntCutscene = preload("res://scripts/cutscene/hunt_cutscene.gd")
+const LairStory = preload("res://scripts/story/lair_story.gd")
 const GAME_SCENE := "res://scenes/main.tscn"
 const SolLight = preload("res://scripts/sol_light.gd")
 const SOL_LIGHT_LAYER := 1 << 19 # atmosphere.gd's: lights on this layer touch Sol alone
@@ -74,6 +75,7 @@ var _cam_tw: Tween
 var _turn := 0
 var _load_threaded := false
 var stations_used := {} # tests: station -> times opened
+var story # story/lair_story.gd
 var _pad_a_was := false
 
 
@@ -146,8 +148,8 @@ func _ready() -> void:
 	pause_menu = PauseMenu.new()
 	pause_menu.main = self
 	add_child(pause_menu)
-	Audio.attach_world(self) # AUDIO HOOK: footsteps, the dash
-	Audio.set_music("menu")
+	Audio.attach_world(self, "lair") # AUDIO HOOK: footsteps, the dash, the basement's room tone
+	Audio.play_cue("menu") # owner: music in the lair before a Hunt (and at boss fights), nowhere else
 	hud.set_marks(int(Meta.ensure().sunmarks), Cfg.META_NAME)
 	var tw := create_tween()
 	tw.tween_property(hud.fade, "color:a", 0.0, 1.2).set_trans(Tween.TRANS_SINE)
@@ -157,7 +159,19 @@ func _ready() -> void:
 		SaveSlots.autosave() # home from a Hunt: autosave
 	else:
 		SaveSlots.touch()
+	# STORY: the lair reacts to the campaign (story/lair_story.gd): the evidence on the bench and,
+	# home from a won act, a short scene with Nia
+	story = LairStory.new()
+	story.name = "LairStory"
+	add_child(story)
+	story.setup(self)
+	story.maybe_play()
 	print("Daywalker: LAIR_READY")
+	# Tests: ?lair&beginhunt walks the real path (the cutscene, the fade, main.tscn's load), the one
+	# players take; ?autohunt skips the lair and so never covered it.
+	if load("res://scripts/menu/main_menu.gd")._flag_wanted("beginhunt"):
+		HuntCutscene.force = 1
+		get_tree().create_timer(3.0).timeout.connect(begin_hunt)
 
 
 # ---------------------------------------------------------------- the loadout on Sol
@@ -379,7 +393,7 @@ var left := false # tests: the fade to the Hunt has begun
 
 func _leave() -> void:
 	left = true
-	Audio.set_music("", 1.0)
+	Audio.stop(1.0)
 	var tw := create_tween()
 	tw.tween_property(hud.fade, "color:a", 1.0, 0.8 * (1.0 - hud.fade.color.a)).set_trans(Tween.TRANS_SINE)
 	tw.tween_callback(_load_game)
@@ -399,6 +413,17 @@ func _load_game() -> void:
 		return
 	_load_threaded = false
 	await get_tree().process_frame
+	if OS.has_feature("web"):
+		# CRASH (owner, Dec 10, iPhone Safari reset the page after Begin the Hunt): a browser's
+		# WebAssembly memory only grows, so the lair, its cutscene and the city all counted against
+		# the tab at once, over what iOS allows a tab. On the web the Hunt starts on a fresh page
+		# instead: the slot and seed go in sessionStorage, the page reloads, and main_menu.gd's
+		# resume_hunt_after_reload() goes straight into main.tscn with nothing of the lair in memory.
+		var info := "%s|%d|%d" % [SaveSlots.active(), hunt_seed, 1 if SaveSlots.test_mode else 0]
+		JavaScriptBridge.eval("sessionStorage.setItem('dw_hunt', '%s')" % info.c_escape())
+		# half a second for the saves above to reach the browser's storage (IndexedDB) first
+		get_tree().create_timer(0.5).timeout.connect(func(): JavaScriptBridge.eval("location.reload()"))
+		return
 	get_tree().change_scene_to_packed(load(GAME_SCENE) as PackedScene)
 
 

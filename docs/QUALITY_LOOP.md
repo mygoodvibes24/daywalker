@@ -3,7 +3,9 @@
 The owner's bar, per area:
 - **Realism and atmosphere** (visuals, characters, presentation): **Until Dawn**.
 - **Animation and action movement** (character animation, combat): the **Blade film**: aggressive, fluid, two-handed sword work, kicks and martial-arts flair.
-- **Gameplay and features** (loop, systems, UI): **Elden Ring Nightreign**.
+- **Action, viewpoint and interaction** (camera, moment-to-moment combat, exploring rooms): **Resident Evil Requiem's Leon sections**. That means the close over-the-shoulder camera, parry with the melee weapon, stagger-then-finish, contextual finishers, grabbing an enemy's dropped weapon, and searching drawers, cabinets, lockers and safes.
+- **Gameplay structure and features** (the Hunt loop, the lair hub, loadout, crates, Blood Rite): our own, originally Nightreign-inspired. The owner wants to keep the loadout system.
+- **Story:** a strong, staged, cinematic RE-style campaign storyline (original, not borrowed).
 
 Target platform: **Steam** (desktop, mouse/keyboard/gamepad). The web build stays as the test build; on-screen touch controls are off by default (`?touch` brings them back). Every change to the game goes through this loop until the critic scores every category 10/10, or until a category hits a documented hard ceiling.
 

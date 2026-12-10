@@ -13,6 +13,7 @@ const FACADE := 6.0 # building line, measured from the street centre
 const LOT := GRID * 0.5 - FACADE # half-size of a block's building lot (4 m)
 const WALK_TOP := 0.1 # sidewalks are visual only (no collider), so they stay this low
 const Layout = preload("res://scripts/map/map_layout.gd")
+const WS = preload("res://scripts/world_scale.gd") # WORLD SCALE: door, storey, car and prop sizes
 const Docks = preload("res://scripts/map/docks.gd")
 const Velvet = preload("res://scripts/map/velvet.gd")
 const Wilds = preload("res://scripts/map/wilds.gd")
@@ -47,6 +48,7 @@ var halo_mat: ShaderMaterial
 var uplight_mat: ShaderMaterial
 var halo_xfs: Array = [] # lantern halos (one MultiMesh of camera-facing quads)
 var halo_mm: MultiMesh
+var door_spots: Array = [] # {pos, n, w, h} of every street door (tests/scale_checks.gd, shots_scale.gd)
 var alleys: Array = [] # [Vector3 centre, Vector3 along] of every back alley, for whoever wants them
 ## Layout data for other systems (points of interest, spawners...). Read after build().
 ## blocks: [{"centre": Vector2, "district": String, "lots": Array[Rect2], "heights": Array[float]}]
@@ -1937,8 +1939,8 @@ func _building_spec(dist: String, far: float) -> Dictionary:
 			s["wcol"] = STUCCO[rng.randi() % STUCCO.size()] * Color(0.82, 0.8, 0.78) if s["wall"] == "stucco" else BRICK[rng.randi() % 4]
 			s["tcol"] = Color(0.9, 0.88, 0.82)
 			s["floors"] = [2, 2, 3, 3, 3, 1][rng.randi() % 6]
-			s["gh"] = 4.4
-			s["fh"] = 3.7
+			s["gh"] = WS.GROUND_STOREY_QUARTER
+			s["fh"] = WS.STOREY_QUARTER
 			s["shutter"] = SHUTTER[rng.randi() % SHUTTER.size()]
 		"velvet":
 			s["wall"] = ["stone", "stucco", "brick"][rng.randi() % 3]
@@ -1947,22 +1949,22 @@ func _building_spec(dist: String, far: float) -> Dictionary:
 				s["wcol"] = Color(0.32, 0.3, 0.34).lerp(Color(0.7, 0.66, 0.62), rng.randf())
 			s["tcol"] = Color(0.7, 0.68, 0.64)
 			s["floors"] = rng.randi_range(4, 8) + int(far * rng.randf_range(0.0, 7.0))
-			s["gh"] = 4.6
-			s["fh"] = 3.4
+			s["gh"] = WS.GROUND_STOREY
+			s["fh"] = WS.STOREY_VELVET
 		"docks":
 			s["wall"] = "brick"
 			s["wcol"] = BRICK[rng.randi() % BRICK.size()] * Color(0.9, 0.85, 0.85)
 			s["tcol"] = Color(0.5, 0.5, 0.48)
 			s["floors"] = rng.randi_range(1, 4)
-			s["gh"] = 5.0
-			s["fh"] = 4.0
+			s["gh"] = WS.GROUND_STOREY_DOCKS
+			s["fh"] = WS.STOREY_DOCKS
 		_:
 			s["wall"] = "brick" if rng.randf() < 0.75 else "stucco"
 			s["wcol"] = BRICK[rng.randi() % BRICK.size()] if s["wall"] == "brick" else Color(0.62, 0.6, 0.56).lerp(Color(0.82, 0.78, 0.7), rng.randf())
 			s["tcol"] = Color(0.78, 0.75, 0.68)
 			s["floors"] = rng.randi_range(3, 7) + int(far * rng.randf_range(0.0, 5.0))
-			s["gh"] = 4.4
-			s["fh"] = 3.2
+			s["gh"] = WS.GROUND_STOREY
+			s["fh"] = WS.STOREY
 	return s
 
 
@@ -2146,7 +2148,7 @@ func _ground_floor(spec: Dictionary, f: Facade, gh: float, wall: Batch, wcol: Co
 	var stone := _b("stone")
 	var n_bays := maxi(1, int(f.w / (3.2 if style != "quarter" else 2.4)))
 	var bw := f.w / n_bays
-	var top := 3.1 if style != "quarter" else 3.5
+	var top := WS.SHOP_TOP if style != "quarter" else WS.SHOP_TOP_QUARTER
 	var holes: Array = []
 	for k in n_bays:
 		holes.append([k * bw + 0.35, (k + 1) * bw - 0.35])
@@ -2206,7 +2208,7 @@ func _quarter_facade(spec: Dictionary, f: Facade, H: float, par: float) -> void:
 	# --- street level: shops, doors and boarded bays
 	var n_bays := maxi(1, int(f.w / 2.5))
 	var bw := f.w / n_bays
-	var top := 3.3
+	var top := WS.SHOP_TOP_QUARTER
 	var holes: Array = []
 	for k in n_bays:
 		holes.append([k * bw + 0.3, (k + 1) * bw - 0.3])
@@ -2240,11 +2242,19 @@ func _quarter_facade(spec: Dictionary, f: Facade, H: float, par: float) -> void:
 			_light_pool(spill, 1.7)
 			_wall_glow(f.p((u0 + u1) * 0.5, -1.6, 0.05), f.n, (u1 - u0) + 2.2, 4.4)
 		elif r < 0.78:
+			# a pair of French doors (WS.DOOR_H; the door texture carries its own glass light), in the shop bay
 			var duv := shop_uv(6)
-			_opening(f, u0 + 0.2, 0.0, u1 - 0.2, top - 0.2, 0.22, trim, dark, shop, duv, false)
-			fq(wall, f, u0, 0.0, u0 + 0.2, top, 0.0, wcol * Color(0.85, 0.85, 0.85))
-			fq(wall, f, u1 - 0.2, 0.0, u1, top, 0.0, wcol * Color(0.85, 0.85, 0.85))
-			fq(wall, f, u0 + 0.2, top - 0.2, u1 - 0.2, top, 0.0, wcol * Color(0.85, 0.85, 0.85))
+			var dw := minf(u1 - u0 - 0.2, WS.DOOR_W_DOUBLE)
+			var da := (u0 + u1 - dw) * 0.5
+			var db := da + dw
+			var dt := WS.DOOR_H
+			var wc := wcol * Color(0.85, 0.85, 0.85)
+			_opening(f, da, 0.0, db, dt, 0.22, trim, dark, shop, duv, false)
+			fq(wall, f, u0, 0.0, da, top, 0.0, wc)
+			fq(wall, f, db, 0.0, u1, top, 0.0, wc)
+			fq(wall, f, da, dt, db, top, 0.0, wc)
+			fq(stone, f, da - 0.1, dt, db + 0.1, dt + 0.14, 0.03, tcol) # a stone lintel over the doors
+			door_spots.append({"pos": f.p((da + db) * 0.5, 0.0, 0.0), "n": f.n, "w": dw, "h": WS.DOOR_H})
 		else:
 			var suv := shop_uv(7)
 			_opening(f, u0, 0.0, u1, top, 0.12, trim, dark, shop, suv, false)
@@ -2403,8 +2413,9 @@ func _alley_wall(spec: Dictionary, f: Facade, H: float, par: float) -> void:
 		return
 	# steel door with a caged bulb over it
 	var du := clampf(f.w * 0.3, 0.7, f.w - 0.7)
-	fq(_b("trim"), f, du - 0.5, 0.0, du + 0.5, 2.2, 0.02, rust)
-	fq(_b("trim"), f, du - 0.6, 2.2, du + 0.6, 2.3, 0.03, Color(0.1, 0.09, 0.08))
+	fq(_b("trim"), f, du - WS.DOOR_W * 0.5, 0.0, du + WS.DOOR_W * 0.5, WS.DOOR_H, 0.02, rust)
+	fq(_b("trim"), f, du - WS.DOOR_W * 0.5 - 0.1, WS.DOOR_H, du + WS.DOOR_W * 0.5 + 0.1, WS.DOOR_H + 0.1, 0.03, Color(0.1, 0.09, 0.08))
+	door_spots.append({"pos": f.p(du, 0.0, 0.0), "n": f.n, "w": WS.DOOR_W, "h": WS.DOOR_H})
 	var bulb := f.p(du, 2.65, 0.32)
 	box(_b("lamp"), bulb, Vector3(0.14, 0.2, 0.14), Color.WHITE)
 	for s in 4:
@@ -3311,11 +3322,11 @@ const CAR_COLS := [Color(0.42, 0.08, 0.06), Color(0.1, 0.13, 0.2), Color(0.72, 0
 	Color(0.3, 0.36, 0.18), Color(0.38, 0.27, 0.16), Color(0.62, 0.48, 0.2), Color(0.32, 0.45, 0.55),
 	Color(0.28, 0.08, 0.1), Color(0.2, 0.36, 0.34), Color(0.55, 0.52, 0.46), Color(0.5, 0.22, 0.1)]
 const CAR_MODELS := {
-	"sedan": {"mesh": "res://assets/props/vehicles/sedan70.res", "tex": "sedan70", "paint_lum": 0.55, "half_length": 2.7,
+	"sedan": {"mesh": "res://assets/props/vehicles/sedan70.res", "tex": "sedan70", "paint_lum": 0.55, "half_length": 2.7, "scale": WS.SEDAN_SCALE,
 		"lamp_low": 0.52, "lamp_high": 0.85, "share": 0.62, "repaint": Vector2(0.75, 1.0),
 		# collider boxes: [size, centre]
 		"boxes": [[Vector3(2.0, 0.72, 5.3), Vector3(0, 0.62, 0)], [Vector3(1.75, 0.6, 2.1), Vector3(0, 1.22, -0.25)]]},
-	"pickup": {"mesh": "res://assets/props/vehicles/pickup70.res", "tex": "pickup70", "paint_lum": 0.42, "half_length": 2.6,
+	"pickup": {"mesh": "res://assets/props/vehicles/pickup70.res", "tex": "pickup70", "paint_lum": 0.42, "half_length": 2.6, "scale": WS.PICKUP_SCALE,
 		"lamp_low": 0.7, "lamp_high": 1.05, "share": 0.38, "repaint": Vector2(0.0, 0.8),
 		"boxes": [[Vector3(1.92, 1.05, 5.1), Vector3(0, 0.8, 0)], [Vector3(1.8, 0.45, 1.2), Vector3(0, 1.53, 0.5)]]},
 }
@@ -3336,7 +3347,8 @@ func _car(p: Vector3, yaw: float) -> void:
 	var xf := Transform3D(Basis(Vector3.UP, yaw + cr.randf_range(-0.035, 0.035)), p)
 	var fade := cr.randf_range(0.8, 1.05) # sun-faded or freshly waxed
 	paint = Color(paint.r * fade, paint.g * fade, paint.b * fade, cr.randf_range(cfg.repaint.x, cfg.repaint.y))
-	_add_prop(kind, xf, paint)
+	var sc: float = cfg.get("scale", 1.0) # WORLD SCALE: the model's height brought to a real car's
+	_add_prop(kind, Transform3D(xf.basis.scaled(Vector3.ONE * sc), p), paint)
 	# grime, lights (about one car in nine shows a taillight or headlight glint), wetness
 	var lights := 0.0
 	var lr := cr.randf()
@@ -3350,9 +3362,9 @@ func _car(p: Vector3, yaw: float) -> void:
 	for bx: Array in cfg.boxes:
 		var cs := CollisionShape3D.new()
 		var sh := BoxShape3D.new()
-		sh.size = bx[0]
+		sh.size = bx[0] * sc
 		cs.shape = sh
-		cs.transform = xf.translated_local(bx[1])
+		cs.transform = xf.translated_local(bx[1] * sc)
 		car_bodies.add_child(cs)
 
 

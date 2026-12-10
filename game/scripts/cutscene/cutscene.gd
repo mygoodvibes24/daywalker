@@ -14,11 +14,15 @@ extends Node
 ##   cs.play()
 ##
 ## A shot's position / look point may be a Callable (returns a Vector3) to track a moving actor.
-## Skip: Esc, Enter, Space, pad A or Start once `skip_after` seconds have passed. On a skip the
+## Skip: Esc, Enter, Space, pad A, pad B or Start once `skip_after` seconds have passed. On a skip the
 ## remaining actions and events do not run; `finished(true)` lets the owner jump to the end state.
 ## Time runs on real seconds (unaffected by Engine.time_scale) and keeps going while paused.
 
 signal finished(skipped: bool)
+
+## Screenshot runs: cap one frame's step (s) so a slow software renderer doesn't jump past beats
+## (0: real time).
+static var max_step := 0.0
 
 var length := 0.0
 var t := 0.0
@@ -155,6 +159,8 @@ func _process(delta: float) -> void:
 	if not playing:
 		return
 	var dt := delta / maxf(Engine.time_scale, 0.01)
+	if max_step > 0.0:
+		dt = minf(dt, max_step)
 	t += dt
 	_apply(dt)
 	if t >= length:
@@ -232,7 +238,7 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		hit = event.keycode in [KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]
 	elif event is InputEventJoypadButton and event.pressed:
-		hit = event.button_index in [JOY_BUTTON_A, JOY_BUTTON_START]
+		hit = event.button_index in [JOY_BUTTON_A, JOY_BUTTON_B, JOY_BUTTON_START]
 	if not hit:
 		return
 	get_viewport().set_input_as_handled() # nothing under the cutscene sees the press

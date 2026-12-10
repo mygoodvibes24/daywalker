@@ -167,7 +167,7 @@ func _ots(p, spot: Vector3) -> bool:
 	var fight: float = p.spring.spring_length
 	var ex: float = p.camera.unproject_position(e.global_position + Vector3(0, 1.2, 0)).x / vp.x
 	ok = _ok("over-the-shoulder: the arm is close (calm %.2f m, fight %.2f m), the lens at head height (%.2f m), Sol in the left third (x %.2f) and the enemy ahead right of him (x %.2f)" % [calm, fight, lens_up, sx, ex],
-		calm >= 1.8 and calm <= 2.6 and fight >= 1.6 and fight < calm and lens_up > 1.3 and lens_up < 2.3 and sx < 0.34 and ex > sx + 0.1) and ok
+		calm >= 1.2 and calm <= 1.8 and fight >= 1.05 and fight < calm and lens_up > 1.3 and lens_up < 2.3 and sx < 0.34 and ex > sx + 0.1) and ok
 	p.cam_pull_out(1.0, 0.3)
 	await _frames(40)
 	var pulled: float = p.spring.spring_length
@@ -392,7 +392,7 @@ func _interiors(p, tag := "") -> bool:
 	sets.append(["club", [Vector3(166.7, 0.15, -30.0), Vector3(165.2, 0.15, -30.0), Vector3(167.2, 0.15, -32.6), Vector3(186.0, -4.0, -31.0), Vector3(177.0, -4.0, -40.0), Vector3(193.0, -4.0, -16.0), Vector3(188.0, -6.8, -6.0), Vector3(180.5, -6.8, -10.5)]])
 	var manor = main.city.get_node_or_null("BelleRive")
 	if manor != null:
-		sets.append(["manor", [manor.to_global(Vector3(0.5, manor.F0 + 0.1, 1.5)), manor.to_global(Vector3(-3.0, manor.F0 + 0.1, -2.0)),
+		sets.append(["manor", [manor.to_global(Vector3(0.5, manor.F0 + 0.1, 1.5)), manor.to_global(Vector3(-2.3, 2.6, -2.0)), # (on the stair flight, not inside it)
 			manor.to_global(Vector3(-1.0, manor.F1 + 0.1, 1.5)), manor.to_global(Vector3(2.4, manor.F1 + 0.1, -2.0))]])
 	var summary := []
 	var all_clear := true

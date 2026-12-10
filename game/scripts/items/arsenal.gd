@@ -432,7 +432,7 @@ func kick_pressed() -> bool:
 func _kick_impact(e, dir: Vector3, m: Dictionary, winding: bool) -> void:
 	kick_hits += 1
 	var big: bool = m.has("stagger_all") or float(m.get("push", 0.0)) >= 16.0
-	Audio.play_at("kick_impact", e.global_position, 2.0 if big else 0.0, 0.1) # AUDIO HOOK
+	Audio.kick_hit(e.global_position, 2.0 if big else 0.0) # AUDIO HOOK
 	_spray(e.global_position + Vector3(0, 1.0, 0), dir + Vector3(0, 0.3, 0), Color(0.3, 0.27, 0.25), 12 if big else 8)
 	main.rumble(0.7, 1.0 if big else 0.8, 0.16)
 	var flat := Vector3(dir.x, 0.0, dir.z)
@@ -452,6 +452,7 @@ func _kick_impact(e, dir: Vector3, m: Dictionary, winding: bool) -> void:
 		if winding:
 			guard_breaks += 1
 			Audio.play_at("parry_clang", e.global_position, -6.0, 0.1) # AUDIO HOOK
+			Audio.block(e.global_position, -2.0) # AUDIO HOOK: the guard knocked aside
 			main.set_slowmo(0.04, 0.2)
 		return
 	elif not winding and e.has_method("knock_down") and not e.staggered and not boss:
@@ -469,6 +470,7 @@ func _kick_impact(e, dir: Vector3, m: Dictionary, winding: bool) -> void:
 			guard_breaks += 1
 			_show_title("GUARD BREAK")
 			Audio.play_at("parry_clang", e.global_position, -6.0, 0.1) # AUDIO HOOK
+			Audio.block(e.global_position, -2.0) # AUDIO HOOK: the guard knocked aside
 			player.shake = maxf(player.shake, 0.55)
 			main.set_slowmo(0.04, 0.2) # the freeze that sells it
 
@@ -577,7 +579,7 @@ func perform(name: String, target = null, fx := "") -> void:
 	p.special_move.emit(name)
 	_schedule(m, rate, fx, target, false)
 	if not m.get("kick", false): # a kick whooshes in kick_pressed
-		Audio.play("sword_swing", 1.5 if finisher or fx != "" else -1.0, 0.12) # AUDIO HOOK
+		Audio.swing(1.5 if finisher or fx != "" else -1.0) # AUDIO HOOK
 	if fx in ["slam", "flurry", "rush"]:
 		Audio.play("lunge_whoosh", -2.0, 0.1) # AUDIO HOOK
 	if _chain != null:
@@ -749,7 +751,9 @@ func _deal(e, dmg: float, dir: Vector3, m: Dictionary = {}) -> void:
 	if kick:
 		_kick_impact(e, dir, m, winding) # a boot, not a blade: thud, knockback, guard break
 		return
-	Audio.play_at("sword_hit", e.global_position, 2.0 if m.has("crit") else 0.0) # AUDIO HOOK
+	if player.has_method("dull"):
+		player.dull() # RE-style: the blade wears a little with every blade hit
+	Audio.blade_hit(e.global_position, 2.0 if m.has("crit") else 0.0) # AUDIO HOOK
 
 
 ## A ground shockwave of `radius` around the strike point: everything the blade itself did not just hit.
@@ -1005,6 +1009,7 @@ func _add_poise(e, amount: float) -> void:
 			player.dash_charges = minf(player.dash_charges + 1.0, player.MAX_DASH)
 		HFx.shockwave(main, e.global_position, 1.2, Color(1.0, 0.85, 0.4), 0.3)
 		Audio.play_at("parry_clang", e.global_position, -2.0, 0.1) # AUDIO HOOK
+		Audio.block(e.global_position, 0.0) # AUDIO HOOK
 		_show_title("STAGGER")
 	else:
 		e.set_meta("poise", v)
@@ -1315,10 +1320,10 @@ func _draw_hud() -> void:
 	if chain_t > 0.0:
 		c.draw_arc(centre, r + 6.0, 0.0, TAU, 32, Color(1.0, 0.05, 0.1, 0.9), 2.0, true)
 	var font := ThemeDB.fallback_font
-	var key: String = "D↑" if (main != null and main.hud != null and main.hud.using_pad) else "V"
 	if touch:
-		key = "ART"
-	c.draw_string(font, centre + Vector2(-r, 6.0), key, HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 15, Color(1, 1, 1, 0.9 if ready else 0.5))
+		c.draw_string(font, centre + Vector2(-r, 6.0), "ART", HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 15, Color(1, 1, 1, 0.9 if ready else 0.5))
+	else: # round 5: the button's glyph (ui/glyphs.gd): V, or D-pad up on a pad
+		preload("res://scripts/ui/glyphs.gd").draw_glyph(c, font, centre, "D-up" if (main != null and main.hud != null and main.hud.using_pad) else "V", 22.0, "", 0.95 if ready else 0.5)
 	c.draw_string(font, centre + Vector2(-110.0, r + 18.0), String(a.name).to_upper(), HORIZONTAL_ALIGNMENT_CENTER, 220.0, 12, Color(col.r, col.g, col.b, 0.85))
 	if chain_t > 0.0:
 		c.draw_string(font, centre + Vector2(-110.0, -r - 12.0), "BLOOD CHAIN", HORIZONTAL_ALIGNMENT_CENTER, 220.0, 12, Color(1.0, 0.2, 0.2, 0.95))

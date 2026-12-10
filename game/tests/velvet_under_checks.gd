@@ -201,18 +201,21 @@ func _club(p) -> bool:
 	await _frames(2)
 	var bd := _budget(p)
 	ok = _ok("frame budget on the dance floor (web tier, %d dancers): %d draws / %dk tris (<= %d / %dk)" % [crowd.visible_count(), bd.draws, bd.tris / 1000, EST_DRAWS, EST_TRIS / 1000], bd.draws <= EST_DRAWS and bd.tris <= EST_TRIS) and ok
-	# the club's loop: synthesised over a few frames, four to the floor on the Music bus
+	# the club's loop: synthesised over a few frames, four to the floor from the speakers (a world sound on
+	# the SFX bus, not score: the owner's no-music-in-the-street rule)
 	for i in 30:
 		if C.music.stream != null:
 			break
 		await tree.process_frame
+	if C.music.stream == null and C.has_method("finish_music"):
+		C.finish_music() # PERF: it's made in the background in small slices (a headless run outpaces it)
 	var w: AudioStreamWAV = C.music.stream
 	var peak := 0
 	if w != null:
 		for i in range(0, mini(w.data.size(), 44100) - 1, 2):
 			peak = maxi(peak, absi(w.data.decode_s16(i)))
-	ok = _ok("the club plays its own loop (%.1f s, looping %s, bus %s, peak %d) and the street music is off (Audio.club %s)" % [(w.data.size() / 2.0 / w.mix_rate) if w != null else 0.0, w != null and w.loop_mode == AudioStreamWAV.LOOP_FORWARD, C.music.bus, peak, tree.root.get_node("Audio").club],
-		w != null and w.loop_mode == AudioStreamWAV.LOOP_FORWARD and C.music.bus == "Music" and peak > 8000 and tree.root.get_node("Audio").club) and ok
+	ok = _ok("the club plays its own loop (%.1f s, looping %s, bus %s, peak %d) as a world sound and the street ambience is out (Audio.club %s)" % [(w.data.size() / 2.0 / w.mix_rate) if w != null else 0.0, w != null and w.loop_mode == AudioStreamWAV.LOOP_FORWARD, C.music.bus, peak, tree.root.get_node("Audio").club],
+		w != null and w.loop_mode == AudioStreamWAV.LOOP_FORWARD and C.music.bus == "SFX" and C.music is AudioStreamPlayer3D and peak > 8000 and tree.root.get_node("Audio").club) and ok
 	# reduce_flashing: no strobe bursts, only a soft pulse
 	var Settings_ = load("res://scripts/settings.gd")
 	var rf: bool = Settings_.reduce_flashing

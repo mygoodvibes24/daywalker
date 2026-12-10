@@ -137,6 +137,7 @@ func _ready() -> void:
 	blade_glow.omni_range = 4.0
 	blade_glow.shadow_enabled = false
 	blade_glow.position = Vector3(0, 1.3, 0.5)
+	blade_glow.visible = false
 	visual.add_child(blade_glow)
 	visual.rotation.y = facing
 	hp = max_hp
@@ -527,6 +528,8 @@ func _start(name: String) -> void:
 	var peak := 2.6 if name == "charged" else 1.2
 	tw.tween_property(blade_glow, "light_energy", peak, windup * 0.7)
 	tw.tween_property(blade_glow, "light_energy", 0.0, 0.25)
+	blade_glow.visible = true # PERF (lag round): only while it glows (at energy 0 it still costs a pass per lit object)
+	tw.tween_callback(func(): blade_glow.visible = false)
 	if name == "charged":
 		_sfx("boss_blink", global_position, -2.0)
 

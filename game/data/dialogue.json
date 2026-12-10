@@ -901,6 +901,376 @@
    "duration": 6.44,
    "priority": 2,
    "cooldown": 0
+  },
+  {
+   "id": "story_co_reyes",
+   "speaker": "reyes",
+   "category": "story",
+   "text": "All units. Second body tonight. St. Roch.",
+   "audio": "",
+   "duration": 3.21,
+   "priority": 3,
+   "cooldown": 0
+  },
+  {
+   "id": "story_co_sol_1",
+   "speaker": "sol",
+   "category": "story",
+   "text": "...That's me.",
+   "audio": "",
+   "duration": 1.8,
+   "priority": 3,
+   "cooldown": 0
+  },
+  {
+   "id": "story_co_amos_1",
+   "speaker": "keeper",
+   "category": "story",
+   "text": "Mind the hole, son. I ain't digging two.",
+   "audio": "",
+   "duration": 3.54,
+   "priority": 3,
+   "cooldown": 0
+  },
+  {
+   "id": "story_co_sol_2",
+   "speaker": "sol",
+   "category": "story",
+   "text": "You see who did this?",
+   "audio": "",
+   "duration": 2.55,
+   "priority": 3,
+   "cooldown": 0
+  },
+  {
+   "id": "story_co_amos_2",
+   "speaker": "keeper",
+   "category": "story",
+   "text": "Saw a long coat. Same as yours.",
+   "audio": "",
+   "duration": 3.21,
+   "priority": 3,
+   "cooldown": 0
+  },
+  {
+   "id": "story_co_amos_3",
+   "speaker": "keeper",
+   "category": "story",
+   "text": "That'll be his family.",
+   "audio": "",
+   "duration": 2.22,
+   "priority": 3,
+   "cooldown": 0
+  },
+  {
+   "id": "story_co_sol_3",
+   "speaker": "sol",
+   "category": "story",
+   "text": "Then I'd better not be here.",
+   "audio": "",
+   "duration": 2.88,
+   "priority": 3,
+   "cooldown": 0
+  },
+  {
+   "id": "story_lead_1a",
+   "speaker": "nia",
+   "category": "story",
+   "text": "Morning. You smell like a crime scene.",
+   "audio": "",
+   "duration": 3.21,
+   "priority": 2,
+   "cooldown": 0
+  },
+  {
+   "id": "story_lead_1b",
+   "speaker": "nia",
+   "category": "story",
+   "text": "St. Roch's watchman keeps tapes. Go be charming.",
+   "audio": "",
+   "duration": 3.54,
+   "priority": 2,
+   "cooldown": 0
+  },
+  {
+   "id": "story_lead_2a",
+   "speaker": "nia",
+   "category": "story",
+   "text": "That ampoule's from General's old cold store. Somebody kept you on ice.",
+   "audio": "",
+   "duration": 4.86,
+   "priority": 2,
+   "cooldown": 0
+  },
+  {
+   "id": "story_lead_2b",
+   "speaker": "nia",
+   "category": "story",
+   "text": "Marcus threw the duke's last party. Sanguine. Ask him nicely, then the other way.",
+   "audio": "",
+   "duration": 5.52,
+   "priority": 2,
+   "cooldown": 0
+  },
+  {
+   "id": "story_lead_3a",
+   "speaker": "nia",
+   "category": "story",
+   "text": "Something's moving under the cathedral. Under us, Sol.",
+   "audio": "",
+   "duration": 3.54,
+   "priority": 2,
+   "cooldown": 0
+  },
+  {
+   "id": "story_lead_3b",
+   "speaker": "nia",
+   "category": "story",
+   "text": "Whatever she's built, it's waiting at the Undercroft.",
+   "audio": "",
+   "duration": 3.54,
+   "priority": 2,
+   "cooldown": 0
+  },
+  {
+   "id": "story_lead_4a",
+   "speaker": "nia",
+   "category": "story",
+   "text": "Lucien wants a parley. His champion's waiting in the dead train.",
+   "audio": "",
+   "duration": 4.53,
+   "priority": 2,
+   "cooldown": 0
+  },
+  {
+   "id": "story_lead_4b",
+   "speaker": "nia",
+   "category": "story",
+   "text": "The Vesper Line. Go armed. Go polite.",
+   "audio": "",
+   "duration": 3.21,
+   "priority": 2,
+   "cooldown": 0
+  },
+  {
+   "id": "story_lead_5a",
+   "speaker": "nia",
+   "category": "story",
+   "text": "Belle Rive. The master bedroom's locked. The Mistress has the key.",
+   "audio": "",
+   "duration": 4.53,
+   "priority": 2,
+   "cooldown": 0
+  },
+  {
+   "id": "story_lead_5b",
+   "speaker": "nia",
+   "category": "story",
+   "text": "Whatever's in there, I'm right here.",
+   "audio": "",
+   "duration": 2.88,
+   "priority": 2,
+   "cooldown": 0
+  },
+  {
+   "id": "story_lead_6a",
+   "speaker": "nia",
+   "category": "story",
+   "text": "I'm not asking you to forgive me.",
+   "audio": "",
+   "duration": 3.21,
+   "priority": 2,
+   "cooldown": 0
+  },
+  {
+   "id": "story_lead_6b",
+   "speaker": "nia",
+   "category": "story",
+   "text": "I'm asking you to look at Lionel's tapes from 1989.",
+   "audio": "",
+   "duration": 4.2,
+   "priority": 2,
+   "cooldown": 0
+  },
+  {
+   "id": "story_retort_alpha",
+   "speaker": "sol",
+   "category": "story",
+   "text": "I didn't kill your father.",
+   "audio": "",
+   "duration": 2.55,
+   "priority": 2,
+   "cooldown": 0
+  },
+  {
+   "id": "story_retort_marcus",
+   "speaker": "sol",
+   "category": "story",
+   "text": "You sold the duke's address.",
+   "audio": "",
+   "duration": 2.55,
+   "priority": 2,
+   "cooldown": 0
+  },
+  {
+   "id": "story_retort_knight",
+   "speaker": "sol",
+   "category": "story",
+   "text": "Tell Lucien I'm busy.",
+   "audio": "",
+   "duration": 2.22,
+   "priority": 2,
+   "cooldown": 0
+  },
+  {
+   "id": "story_retort_abomination",
+   "speaker": "sol",
+   "category": "story",
+   "text": "What did she make you out of?",
+   "audio": "",
+   "duration": 3.21,
+   "priority": 2,
+   "cooldown": 0
+  },
+  {
+   "id": "story_abom_reveal",
+   "speaker": "sol",
+   "category": "story",
+   "text": "She didn't kill them for the war. She killed them for parts.",
+   "audio": "",
+   "duration": 4.86,
+   "priority": 3,
+   "cooldown": 0
+  },
+  {
+   "id": "story_af_sol_1",
+   "speaker": "sol",
+   "category": "story",
+   "text": "Where'd you get this?",
+   "audio": "",
+   "duration": 2.22,
+   "priority": 3,
+   "cooldown": 0
+  },
+  {
+   "id": "story_af_nia_1",
+   "speaker": "nia",
+   "category": "story",
+   "text": "Sol. Is that... your blood?",
+   "audio": "",
+   "duration": 2.55,
+   "priority": 3,
+   "cooldown": 0
+  },
+  {
+   "id": "story_af_sol_2",
+   "speaker": "sol",
+   "category": "story",
+   "text": "Older than me, near enough.",
+   "audio": "",
+   "duration": 2.55,
+   "priority": 3,
+   "cooldown": 0
+  },
+  {
+   "id": "story_fd_lucien",
+   "speaker": "lucien",
+   "category": "story",
+   "text": "Citizens of Port Vesper. The Red Cur—",
+   "audio": "",
+   "duration": 3.21,
+   "priority": 3,
+   "cooldown": 0
+  },
+  {
+   "id": "story_fd_sera_1",
+   "speaker": "seraphine",
+   "category": "story",
+   "text": "Hush now, Lucien.",
+   "audio": "",
+   "duration": 1.89,
+   "priority": 3,
+   "cooldown": 0
+  },
+  {
+   "id": "story_fd_sera_2",
+   "speaker": "seraphine",
+   "category": "story",
+   "text": "Elijah. You've grown.",
+   "audio": "",
+   "duration": 1.89,
+   "priority": 3,
+   "cooldown": 0
+  },
+  {
+   "id": "story_fd_sol_1",
+   "speaker": "sol",
+   "category": "story",
+   "text": "Who is this?",
+   "audio": "",
+   "duration": 1.89,
+   "priority": 3,
+   "cooldown": 0
+  },
+  {
+   "id": "story_fd_sera_3",
+   "speaker": "seraphine",
+   "category": "story",
+   "text": "Come to the cathedral. I'll show you what you're made of.",
+   "audio": "",
+   "duration": 4.53,
+   "priority": 3,
+   "cooldown": 0
+  },
+  {
+   "id": "story_fd_nia_1",
+   "speaker": "nia",
+   "category": "story",
+   "text": "Sol... nobody calls you Elijah but me.",
+   "audio": "",
+   "duration": 3.21,
+   "priority": 3,
+   "cooldown": 0
+  },
+  {
+   "id": "story_home_nia_1",
+   "speaker": "nia",
+   "category": "story",
+   "text": "Lot seven. General's cold store. Signed out by a Dr. Lacombe.",
+   "audio": "",
+   "duration": 4.53,
+   "priority": 3,
+   "cooldown": 0
+  },
+  {
+   "id": "story_home_sol_1",
+   "speaker": "sol",
+   "category": "story",
+   "text": "Name on the crypt wall.",
+   "audio": "",
+   "duration": 2.55,
+   "priority": 3,
+   "cooldown": 0
+  },
+  {
+   "id": "story_home_nia_2",
+   "speaker": "nia",
+   "category": "story",
+   "text": "So's yours, nearly.",
+   "audio": "",
+   "duration": 1.89,
+   "priority": 3,
+   "cooldown": 0
+  },
+  {
+   "id": "story_home_nia_3",
+   "speaker": "nia",
+   "category": "story",
+   "text": "Get some sleep, Elijah.",
+   "audio": "",
+   "duration": 2.22,
+   "priority": 3,
+   "cooldown": 0
   }
  ]
 }
