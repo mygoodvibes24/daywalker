@@ -53,6 +53,8 @@ func _ready() -> void:
 	get_tree().paused = false
 	Engine.time_scale = 1.0
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if resume_hunt_after_reload():
+		return
 	SaveSlots.test_mode = test_flags()
 	SaveSlots.ensure_migrated() # the single save from before slots becomes slot 1
 	_build_ui()
@@ -73,6 +75,30 @@ func _ready() -> void:
 
 
 static var _autohunt_done := false
+
+
+## Web: the lair's Begin the Hunt reloads the page so the Hunt starts with a fresh memory
+## (lair_hub.gd _load_game; the iPhone crash). The new page lands here first: straight into
+## main.tscn with the slot and seed the lair stored, before the menu builds anything.
+func resume_hunt_after_reload() -> bool:
+	if not OS.has_feature("web"):
+		return false
+	var info := str(JavaScriptBridge.eval("sessionStorage.getItem('dw_hunt') || ''", true))
+	if info == "" or info == "null":
+		return false
+	JavaScriptBridge.eval("sessionStorage.removeItem('dw_hunt')")
+	var parts := info.split("|")
+	if parts.size() < 3 or parts[0] == "":
+		return false
+	_autohunt_done = true # the URL's test flags already had their turn on the page before
+	SaveSlots.test_mode = parts[2] == "1"
+	SaveSlots.activate(parts[0])
+	HuntDirector.requested = true
+	HuntDirector.next_seed = int(parts[1])
+	MainScript.started_once = true
+	print("Daywalker: HUNT_AFTER_RELOAD ", parts[0])
+	get_tree().change_scene_to_file.call_deferred(GAME_SCENE)
+	return true
 
 
 static func _flag_wanted(flag: String) -> bool:
