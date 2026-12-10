@@ -191,6 +191,7 @@ func _build_model() -> void:
 		m.emission = Color(0.16, 0.15, 0.17)
 		m.emission_energy_multiplier = 1.0
 		head.material_override = m
+	load("res://scripts/face_anim.gd").attach(model, "sol", "crowe") # his own face: blinks, the jaw on his lines
 	# no glasses: the eyes are the point
 	var glasses := model.find_child("Glasses", true, false) as Node3D
 	if glasses != null:

@@ -513,8 +513,10 @@ func _stage_burst() -> void:
 	if _moon_behind:
 		_extras.append(_build_moon(cam0, perch + Vector3(0, 1.4, 0)))
 	var her_d := cam0.distance_to(perch)
-	var fov0 := clampf(rad_to_deg(2.0 * atan(7.0 / her_d)), 10.0, 30.0) # she fills about a quarter of the frame
-	cs.shot(0.0, 3.6, [cam0, perch + Vector3(0, 1.3, 0), fov0 * 1.3], [cam0 + Vector3(0, 0.1, 0), perch + Vector3(0, 1.3, 0), fov0])
+	# a long lens on her (Group L: at 2 * atan(7 / d) she was a speck): the picture is ~5.5 m tall
+	# at her distance, so her 1.9 m figure fills close to half of it, pushing in from ~3/8
+	var fov0 := clampf(rad_to_deg(2.0 * atan(2.7 / her_d)), 4.0, 30.0)
+	cs.shot(0.0, 3.6, [cam0, perch + Vector3(0, 1.15, 0), fov0 * 1.3], [cam0 + Vector3(0, 0.1, 0), perch + Vector3(0, 1.2, 0), fov0])
 	cs.line(0.4, line_id)
 	# 3.6-5.2: the wall behind the arena boils; something hits it from outside
 	var camw := end_pos + f * 7.0 + s * 2.0 + Vector3(0, 1.5, 0)
@@ -599,7 +601,7 @@ func _build_moon(cam: Vector3, her: Vector3) -> Node3D:
 	q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var d := cam.distance_to(her)
 	main.add_child(q)
-	var size := (d + 40.0) * 0.3 * 2.0 * tan(deg_to_rad(clampf(rad_to_deg(2.0 * atan(7.0 / maxf(d, 1.0))), 10.0, 30.0)) * 0.5) * 1.2 # about a third of the frame at the shot's closing FOV
+	var size := (d + 40.0) * 2.0 * tan(deg_to_rad(clampf(rad_to_deg(2.0 * atan(2.7 / maxf(d, 1.0))), 4.0, 30.0)) * 0.5) * 0.5 # half the frame at the shot's closing FOV (the long lens above)
 	q.global_position = her + dir * 40.0 + Vector3(0, size * 0.12, 0)
 	q.scale = Vector3.ONE * size
 	return q

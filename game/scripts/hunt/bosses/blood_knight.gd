@@ -27,6 +27,7 @@ func _build() -> void:
 	speed = 6.0
 	keep_dist = 2.8
 	light_rest = 0.2 # his pink light was the magenta floor disc (critic R4 V3)
+	voice = "cassius"
 	var r := add_rig("vampire", 1.55, null, Color(1.0, 0.1, 0.45))
 	add_plate_spikes(r)
 	var plate := U.mat(Color(0.05, 0.05, 0.07), 0.35, 0.8)
