@@ -5,6 +5,7 @@ const SMOKE_SAVE := "user://smoke_save.json"
 const W_DATA = preload("res://scripts/items/wardrobe_data.gd")
 
 func _initialize() -> void:
+	load("res://scripts/story/campaign.gd").memory_only = true # STORY: test Hunts never move a slot's campaign
 	# never touch the player's real save; start from a fresh one
 	load("res://scripts/progression.gd").save_path = SMOKE_SAVE
 	# ...nor its save slots: every menu the test opens reads a sandbox (tests/slot_checks.gd has its own)
@@ -126,6 +127,7 @@ func _initialize() -> void:
 	ok = await load("res://tests/lair_checks.gd").new().run(self, _check) and ok # the walkable lair + the wardrobe
 	ok = await load("res://tests/slot_checks.gd").new().run(self, _check) and ok # save slots + Continue / Load Game / New Game
 	ok = await _hunt_checks() and ok
+	ok = await load("res://tests/story_checks.gd").new().run(self, _check) and ok # STORY: notes, the campaign, the cold open, Act I beats
 	ok = _download_checks() and ok
 	if FileAccess.file_exists(SMOKE_SAVE):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SMOKE_SAVE))

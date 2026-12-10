@@ -27,6 +27,7 @@ const Meta = preload("res://scripts/hunt/hunt_meta.gd")
 const Cfg = preload("res://scripts/hunt/hunt_config.gd")
 const SaveSlots = preload("res://scripts/save_slots.gd")
 const HuntCutscene = preload("res://scripts/cutscene/hunt_cutscene.gd")
+const LairStory = preload("res://scripts/story/lair_story.gd")
 const GAME_SCENE := "res://scenes/main.tscn"
 const SolLight = preload("res://scripts/sol_light.gd")
 const SOL_LIGHT_LAYER := 1 << 19 # atmosphere.gd's: lights on this layer touch Sol alone
@@ -74,6 +75,7 @@ var _cam_tw: Tween
 var _turn := 0
 var _load_threaded := false
 var stations_used := {} # tests: station -> times opened
+var story # story/lair_story.gd
 var _pad_a_was := false
 
 
@@ -157,6 +159,13 @@ func _ready() -> void:
 		SaveSlots.autosave() # home from a Hunt: autosave
 	else:
 		SaveSlots.touch()
+	# STORY: the lair reacts to the campaign (story/lair_story.gd): the evidence on the bench and,
+	# home from a won act, a short scene with Nia
+	story = LairStory.new()
+	story.name = "LairStory"
+	add_child(story)
+	story.setup(self)
+	story.maybe_play()
 	print("Daywalker: LAIR_READY")
 	# Tests: ?lair&beginhunt walks the real path (the cutscene, the fade, main.tscn's load), the one
 	# players take; ?autohunt skips the lair and so never covered it.

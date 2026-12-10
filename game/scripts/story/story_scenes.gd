@@ -54,6 +54,7 @@ func setup(main_, kind_: String, at := Vector3.ZERO) -> bool:
 	player = main.player
 	if player == null:
 		return false
+	process_priority = 100 # after player.gd (see _process)
 	cs = Cutscene.new()
 	cs.name = "StoryCutscene"
 	add_child(cs)
@@ -159,9 +160,10 @@ func _restore() -> void:
 # ================================================================ COLD OPEN
 ## Thaddeus by the grave, Sol crouched over him; Amos comes up behind with his lantern.
 var _grave := Vector3.ZERO
+var neck := Vector3.ZERO # the dead man's neck (the close shot and the hand)
 const BODY_OFF := Vector3(0.0, 0.0, 2.6) # from the grave's centre: past its foot
 const BODY_YAW := 1.57
-const KNEEL_OFF := Vector3(0.9, 0.0, 3.35)
+const KNEEL_OFF := Vector3(0.42, 0.0, 0.5) # from the dead man's neck
 var _kneel := Vector3.ZERO
 var _kneel_yaw := 0.0
 
@@ -180,10 +182,11 @@ func _build_cold_open() -> bool:
 	_grave = cm.get("dig", _keeper.global_position + Vector3(1.5, 0.0, 2.1))
 	var body_at := _grave + BODY_OFF
 	body_at.y = main.ground_y(body_at.x, body_at.z)
-	_kneel = _grave + KNEEL_OFF
-	_kneel.y = main.ground_y(_kneel.x, _kneel.z)
 	_body = _corpse(body_at, BODY_YAW)
-	var neck := _bone_of(_body, ["neck", "Neck", "Head", "head"])
+	neck = _bone_of(_body, ["neck", "Neck", "Head", "head"])
+	# he kneels at the dead man's head, on the side away from the grave
+	_kneel = Vector3(neck.x, 0, neck.z) + KNEEL_OFF
+	_kneel.y = main.ground_y(_kneel.x, _kneel.z)
 	var to_body := Vector3(neck.x - _kneel.x, 0, neck.z - _kneel.z).normalized()
 	_kneel_yaw = atan2(to_body.x, to_body.z)
 	var g := _grave + Vector3(0, main.ground_y(_grave.x, _grave.z), 0)
@@ -201,20 +204,24 @@ func _build_cold_open() -> bool:
 		[g + Vector3(-7.2, 0.85, -6.4), g + Vector3(0.8, 0.45, 0.6), 40.0], Tween.TRANS_SINE, Tween.EASE_OUT)
 	# 2  his boots in the mud, the coat hem; a slow push along the ground
 	cs.at(6.5, func(): beat = 2)
-	cs.shot(6.5, 9.8, [k - fwd * 0.2 + side * 1.6 + Vector3(0, 0.28, 0), k + fwd * 0.25 + Vector3(0, 0.3, 0), 40.0],
-		[k - fwd * 0.05 + side * 1.15 + Vector3(0, 0.32, 0), k + fwd * 0.35 + Vector3(0, 0.38, 0), 36.0])
+	cs.shot(6.5, 9.8, [k - fwd * 0.5 + side * 2.3 + Vector3(0, 0.55, 0), k + fwd * 0.35 + Vector3(0, 0.3, 0), 40.0],
+		[k - fwd * 0.3 + side * 1.9 + Vector3(0, 0.55, 0), k + fwd * 0.45 + Vector3(0, 0.36, 0), 37.0])
 	# 3  close: his hand on the dead man's jaw, his face over it ("...That's me.")
 	cs.at(9.8, func(): beat = 3)
-	cs.shot(9.8, 13.4, [k + fwd * 1.15 - side * 0.75 + Vector3(0, 0.75, 0), k + fwd * 0.55 + Vector3(0, 0.55, 0), 34.0],
-		[k + fwd * 1.05 - side * 0.6 + Vector3(0, 0.82, 0), k + fwd * 0.4 + Vector3(0, 0.75, 0), 30.0])
+	# from beyond the body, looking back up at his face over it
+	var nk := neck + fwd * 0.95 + side * 0.4
+	var mid := (k + Vector3(0, 1.0, 0)).lerp(neck, 0.4)
+	cs.shot(9.8, 13.4, [nk + Vector3(0, 0.45, 0), mid, 36.0], [nk - fwd * 0.12 + Vector3(0, 0.5, 0), mid + Vector3(0, 0.08, 0), 31.0])
 	cs.action(9.4, 13.6, _touch)
 	_say(11.7, "story_co_sol_1")
 	# 4  behind Sol: Amos steps out of the dark with his lantern
 	cs.at(13.4, func(): beat = 4)
 	cs.action(13.0, 15.0, func(a, _dt): _keeper.position = _keeper_from.lerp(amos_to, _smooth(a)))
 	var amos_head := func(): return _keeper.global_position + Vector3(0, 1.55, 0)
-	cs.shot(13.4, 18.6, [k - fwd * 1.3 + side * 0.55 + Vector3(0, 1.05, 0), amos_head, 40.0],
-		[k - fwd * 1.1 + side * 0.45 + Vector3(0, 1.0, 0), amos_head, 36.0])
+	var to_a := Vector3(amos_to.x - k.x, 0, amos_to.z - k.z).normalized()
+	var perp := Vector3(to_a.z, 0, -to_a.x)
+	cs.shot(13.4, 18.6, [k - to_a * 1.05 + perp * 0.6 + Vector3(0, 1.3, 0), amos_head, 30.0],
+		[k - to_a * 0.9 + perp * 0.55 + Vector3(0, 1.3, 0), amos_head, 27.0])
 	_say(13.9, "story_co_amos_1")
 	_say(16.0, "story_co_sol_2")
 	_say(17.4, "story_co_amos_2")
@@ -482,10 +489,23 @@ func _ampoule() -> Node3D:
 
 
 func _place(p: Vector3, yaw: float) -> void:
-	player.global_position = p
+	if not player.is_inside_tree():
+		return
+	# stand him on whatever collider is under the mark (the ground mesh can sit off the height map)
+	var q := PhysicsRayQueryParameters3D.create(p + Vector3(0, 1.2, 0), p - Vector3(0, 2.0, 0), 1)
+	q.exclude = [player.get_rid()]
+	var hit: Dictionary = player.get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():
+		p.y = float(hit.position.y)
+	player.global_position = p + Vector3(0, 0.03, 0)
 	player.facing = yaw
 	if player.visual != null:
 		player.visual.rotation.y = yaw
+	# his physics step is off: settle him on the floor so the clips read "grounded", not the fall pose
+	var v: Vector3 = player.velocity
+	player.velocity = Vector3(0, -4.0, 0)
+	player.move_and_slide()
+	player.velocity = Vector3(v.x, 0.0, v.z)
 
 
 func _bone(n: String) -> Transform3D:
@@ -519,6 +539,18 @@ static func _ramp(t: float, in0: float, in1: float, out0: float, out1: float) ->
 static func _smooth(x: float) -> float:
 	x = clampf(x, 0.0, 1.0)
 	return x * x * (3.0 - 2.0 * x)
+
+
+## His physics step is off, so the CharacterBody's floor flag goes stale and the clips would blend
+## in the fall pose: hold the air blend at zero after player.gd has set it (late process priority).
+func _process(_delta: float) -> void:
+	if cs == null or not cs.playing or player == null:
+		return
+	var ma = player.get("mod_anim")
+	if ma != null and ma.tree != null:
+		ma.air = 0.0
+		ma.was_air = true
+		ma.tree.set("parameters/air/blend_amount", 0.0)
 
 
 func _exit_tree() -> void:

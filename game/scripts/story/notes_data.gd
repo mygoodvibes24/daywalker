@@ -21,6 +21,13 @@ extends RefCounted
 ##   NotesData.hint_for(safe_id) -> Dictionary       the note that gives its code away ({} if none)
 ##   NotesData.locations() -> Array                  the location ids below
 ##
+## The furniture (world/searchable.gd + search_spots.gd) uses two more:
+##   NotesData.for_building(building_id, act) -> Array[String]   campaign note ids to hide in that
+##       building's drawers this act (search_spots BUILDINGS ids; "street_N" gets the N-th street note)
+##   NotesData.code_for_building(building_id, act, digits) -> String   the campaign's code for that
+##       building's safe this act ("" = keep the Hunt's random code)
+## Searchable puts a campaign note in a container as "note:@<id>" and reads it with note_text().
+##
 ## A note: {id, title, body, act, night, location, kind, safe?}. `body` is plain text with "\n"
 ## line breaks, written to be read in a few seconds. `kind` is a hint for the reader's look:
 ## "note" | "letter" | "log" | "card" | "photo" | "clipping" | "label". `safe` (optional) is the
@@ -36,21 +43,21 @@ const LOCATIONS := ["cemetery", "office", "club", "den", "subway", "manor", "clo
 
 ## Safe id -> {code, location, night (first night it matters), hint_note, label}.
 const SAFES := {
-	"office_key_cabinet": {"code": "1158", "location": "office", "night": 1, "hint_note": "lionel_log", "label": "Key cabinet"},
-	"sanguine_office_safe": {"code": "4071", "location": "club", "night": 2, "hint_note": "bar_napkin", "label": "Marcus Crane's safe"},
+	"office_key_cabinet": {"code": "158", "location": "office", "night": 1, "hint_note": "lionel_log", "label": "The watch strongbox", "building": "office"},
+	"sanguine_office_safe": {"code": "4071", "location": "club", "night": 2, "hint_note": "bar_napkin", "label": "Marcus Crane's safe", "building": "club"},
 	"den_cage_lock": {"code": "0226", "location": "den", "night": 2, "hint_note": "coat_check", "label": "Cage padlock"},
-	"subway_token_booth": {"code": "0385", "location": "subway", "night": 4, "hint_note": "booth_log", "label": "Token booth strongbox"},
+	"subway_token_booth": {"code": "385", "location": "subway", "night": 4, "hint_note": "booth_log", "label": "Token booth strongbox", "building": "subway"},
 	"manor_music_box": {"code": "0314", "location": "manor", "night": 5, "hint_note": "birth_record", "label": "The nursery music box"},
-	"manor_master_strongbox": {"code": "1031", "location": "manor", "night": 5, "hint_note": "rive_household", "label": "Strongbox under the bed"},
-	"clocktower_strongbox": {"code": "1210", "location": "clocktower", "night": 8, "hint_note": "ringer_card", "label": "The bell-loft strongbox"},
-	"undercroft_reliquary": {"code": "7379", "location": "undercroft", "night": 3, "hint_note": "lacombe_log", "label": "The reliquary"},
+	"manor_master_strongbox": {"code": "1031", "location": "manor", "night": 5, "hint_note": "rive_household", "label": "The study safe", "building": "manor"},
+	"clocktower_strongbox": {"code": "1210", "location": "clocktower", "night": 8, "hint_note": "ringer_card", "label": "The bell-loft strongbox", "building": "tower"},
+	"undercroft_reliquary": {"code": "7379", "location": "undercroft", "night": 3, "hint_note": "lacombe_log", "label": "The reliquary", "building": "depths"},
 	"lair_nia_lockbox": {"code": "0915", "location": "lair", "night": 5, "hint_note": "nia_memo", "label": "Nia's lockbox"},
 }
 
 const NOTES := [
 	# ------------------------------------------------ ACT I — THE BROKEN ACCORD (nights 1-3)
 	{"id": "lionel_log", "title": "Night Watch Log, St. Roch", "kind": "log", "act": 1, "night": 1, "location": "office", "safe": "office_key_cabinet",
-		"body": "11:58  Cam 4. Vasseur vault open again.\n12:10  Walked over. Shut. Locked. Chained.\n11:58  Open.\nSame minute every night. I've started writing it\non the key cabinet so I stop doubting myself.\n— L. Batiste"},
+		"body": "1:58  Cam 4. Vasseur vault open again.\n2:10  Walked over. Shut. Locked. Chained.\n1:58  Open.\nSame minute every night. I set the strongbox\nto it so I stop doubting myself.\n— L. Batiste"},
 	{"id": "vasseur_card", "title": "Vault Card: VASSEUR", "kind": "card", "act": 1, "night": 1, "location": "cemetery",
 		"body": "VASSEUR, family of. Perpetual care.\nLast interment: Armand, Duke. (No date. No body\ndelivered. Paid in full, in cash, by a lady.)"},
 	{"id": "hollow_notice", "title": "Funeral Notice", "kind": "clipping", "act": 1, "night": 1, "location": "streets",
@@ -77,7 +84,7 @@ const NOTES := [
 	{"id": "court_memo", "title": "Court Memorandum, 1952", "kind": "letter", "act": 2, "night": 4, "location": "subway",
 		"body": "The Accord is renewed at the price agreed.\nHer Grace goes to the Lantern at dawn.\nShe is not to be told who signed.\n— L.D."},
 	{"id": "booth_log", "title": "Token Booth Logbook", "kind": "log", "act": 2, "night": 4, "location": "subway", "safe": "subway_token_booth",
-		"body": "Last shift before they sealed the spur.\nFloat: 0385 tokens. Counted twice.\nSomething walked out of the south tunnel\nin a grey dress. Didn't take a token."},
+		"body": "Last shift before they sealed the spur.\nFloat: 385 tokens. Set the box to it.\nSomething walked out of the south tunnel\nin a grey dress. Didn't take a token."},
 	{"id": "spur_map", "title": "Hand-Drawn Map", "kind": "note", "act": 2, "night": 4, "location": "subway",
 		"body": "VESPER LINE  —  sealed 1890s spur  —>  ST. JEROME\n(under the plaza well)\nGate at the far end opens from the bell.\nThe Vigil wired everything to the bell."},
 	{"id": "birth_record", "title": "Birth Record, Port Vesper General", "kind": "card", "act": 2, "night": 5, "location": "manor", "safe": "manor_music_box",
@@ -104,6 +111,39 @@ const NOTES := [
 	{"id": "last_page", "title": "The Lantern's Last Page", "kind": "log", "act": 3, "night": 9, "location": "undercroft",
 		"body": "Subject: S. Duvall. Draw 1,404.\nShe asked my name today. I told her.\nShe said she'd remember it.\n— H.L., 1979"},
 ]
+
+
+## search_spots.gd building id -> the location ids its drawers hold.
+const BUILDING_LOCATIONS := {"manor": ["manor"], "office": ["office", "cemetery"], "tower": ["clocktower"],
+	"subway": ["subway"], "club": ["club", "den"], "depths": ["undercroft"]}
+
+
+static func act_of_night(night: int) -> int:
+	return clampi((night - 1) / 3 + 1, 1, 3)
+
+
+static func for_building(building_id: String, act: int) -> Array:
+	var out := []
+	if building_id.begins_with("street_"):
+		var street := []
+		for n in NOTES:
+			if n.location == "streets" and act_of_night(int(n.night)) == act:
+				street.append(n.id)
+		var k := int(building_id.substr(7))
+		return [street[k]] if k < street.size() else []
+	var locs: Array = BUILDING_LOCATIONS.get(building_id, [])
+	for n in NOTES:
+		if n.location in locs and act_of_night(int(n.night)) == act:
+			out.append(n.id)
+	return out
+
+
+static func code_for_building(building_id: String, act: int, digits: int) -> String:
+	for id in SAFES:
+		var sf: Dictionary = SAFES[id]
+		if String(sf.get("building", "")) == building_id and act_of_night(int(sf.night)) == act and String(sf.code).length() == digits:
+			return String(sf.code)
+	return ""
 
 
 static func all_notes() -> Array:

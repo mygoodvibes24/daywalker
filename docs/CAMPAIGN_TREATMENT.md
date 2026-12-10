@@ -106,7 +106,7 @@ Boss pool reminder: the Hollow Alpha, Marcus Crane and Cassius Vane are drawn pe
 - **Dawn comms (Nia):** "Morning. You smell like a crime scene." / "St. Roch's watchman keeps tapes. Go be charming."
 - **Boss intro (any pool boss; calls the boss-entrance agent's staging):** a short Sol retort after the boss's own line. Alpha: *SOL:* "I didn't kill your father." *BOONE (howls).* Marcus: *SOL:* "You sold the duke's address." Cassius: *SOL:* "Tell Lucien I'm busy."
 - **Dawn aftermath (Night 1 boss down) — *in engine*:** in the ash and the rain, Sol finds a glass ampoule rolling from the boss's coat — no, from its *hand*. Close on it: a hospital label, typed, yellowed: **"MARROW, INFANT. PVG 1979. LOT 7."** *SOL:* "Where'd you get this?" (to a corpse; nobody answers.) *NIA (comms):* "Sol. Is that... your blood?" *SOL:* "Older than me, near enough."
-- **Notes that seed the mystery:** Lionel's logbook (the vault opens every night at 11:58); the Vasseur family's vault card; a Pack funeral notice for Thaddeus Hollow; a torn Court invitation to the duke's last party at Sanguine.
+- **Notes that seed the mystery:** Lionel's logbook (the vault opens every night at 1:58); the Vasseur family's vault card; a Pack funeral notice for Thaddeus Hollow; a torn Court invitation to the duke's last party at Sanguine.
 - **Lair change (if the Hunt is lost here and replayed):** the vial isn't there yet; the map board has two red pins: St. Roch and the Velvet Mile.
 
 ### NIGHT 2 — "Margin" (Hunt 1, Night 2)
@@ -214,16 +214,18 @@ Boss pool reminder: the Hollow Alpha, Marcus Crane and Cassius Vane are drawn pe
 | Lair homecoming after Act I (Nia, the ampoule) | **Built** (`lair_story.gd`) if time allowed — see the report |
 | Acts II–III scenes, Seraphine's fight, the ending choice | Treatment only |
 
-## 10. Notes and safes (data for the interaction agent)
+## 10. Notes and safes (hooked into the searchable furniture)
+
+The furniture (`world/searchable.gd`, `world/search_spots.gd`) hides the act's campaign notes in each building's drawers (`NotesData.for_building`) and reads them through the same note reader (`ui/note_ui.gd`) as its own notes. In the act whose note gives a building's safe its code, that campaign code replaces the Hunt's random one (`NotesData.code_for_building`), and the building's own code note shows the same digits; in other acts the safes keep their random per-Hunt codes.
 
 `scripts/story/notes_data.gd` holds 26 notes (title, body, act, campaign night, location) and the safe codes. Safe ids and where their codes are hinted:
 
 | Safe id | Where | Code hint (note) |
 |---|---|---|
-| `office_key_cabinet` | St. Roch night-watch office | Lionel's logbook: the time the vault opens (11:58 → 1158) |
+| `office_key_cabinet` | St. Roch night-watch office (the watch strongbox) | Lionel's logbook: the minute the vault opens (1:58 → 158) |
 | `sanguine_office_safe` | Sanguine, Marcus's office | the bar napkin ("M. says don't") |
 | `den_cage_lock` | Sanguine's blood den | the coat-check ledger, ticket stub |
-| `subway_token_booth` | Vesper Line ticket hall | the booth logbook's last float count |
+| `subway_token_booth` | Vesper Line ticket hall | the booth logbook's last float count (385) |
 | `manor_music_box` | Belle Rive nursery | the birth record: ward 3, bed 14 → 0314 |
 | `manor_master_strongbox` | Belle Rive master bedroom | Rive's household book: the date Her Grace came home (1989-10-31 → 1031) |
 | `clocktower_strongbox` | Vesper Clock Tower, top room | the bell-ringer's card: the hour and the month the hands stopped (twelve, October) → 1210 |
