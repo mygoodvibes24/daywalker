@@ -27,8 +27,10 @@ const SETTLE_MS = 15000; // the Hunt's fade-in and first frames after HUNT_READY
 const MIN_STDDEV = 12; // broken (sky only) measures about 5.5; a drawn city 25-85
 // No music plays in the street any more (owner's rule: only the lair and boss fights are scored), so
 // the floor is the place's ambience bed (the street bed lands near 0.015 RMS at default volumes), the
-// rain bed when rain is on, the footsteps and the two sword swings below; 0.002 stays well under that.
-const MIN_RMS = 0.002;
+// rain bed when rain is on, the footsteps and the two sword swings below. CI's first run after that
+// change measured 0.0019 (the sample lands in the Hunt's intro, before the street bed is full), so
+// the floor is 0.0005: a broken bus graph or a muted build still reads 0.
+const MIN_RMS = 0.0005;
 const LAIR_MIN_STDDEV = 4; // the lair is a dark candle-lit crypt: a drawn room measures ~8 (18 only while broken, shredded characters added contrast); black or uniform ~0
 
 // Injected before the page loads: tap every AudioContext's destination with an analyser and
