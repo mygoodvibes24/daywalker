@@ -11,6 +11,7 @@ extends RefCounted
 ##        hat_col: Color, glasses: bool, scarf: Color (alpha 0 = none)}
 
 const U = preload("res://scripts/util.gd")
+const Face = preload("res://scripts/face_anim.gd")
 
 ## The civilian rig at rest (skeleton space, metres; measured from civilian_anim.scn).
 const CROWN_Y := 1.76 # where a hat band sits
@@ -169,7 +170,7 @@ static func _part(parent: Node3D, mesh: Mesh, mat: Material, xf: Transform3D) ->
 static func shader() -> Shader:
 	if _shader == null:
 		_shader = Shader.new()
-		_shader.code = """
+		_shader.code = ("""
 shader_type spatial;
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap;
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap;
@@ -180,13 +181,20 @@ uniform vec4 denim : source_color = vec4(0.13, 0.19, 0.32, 1.0);
 uniform vec4 skin_mul : source_color = vec4(1.0);
 uniform vec4 hair : source_color = vec4(0.1, 0.06, 0.04, 1.0);
 varying float ly;
-void vertex() { ly = VERTEX.y; }
+%s
+void vertex() {
+	ly = VERTEX.y;
+%s
+}
 vec3 hsv(vec3 c) {
 	vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
 	vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));
 	vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r));
 	float d = q.x - min(q.w, q.y);
 	return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + 1e-10)), d / (q.x + 1e-10), q.x);
+}
+vec3 face_tex(vec2 uv) {
+	return texture(albedo_tex, uv).rgb * skin_mul.rgb;
 }
 float band(float x, float a, float b, float soft) {
 	return smoothstep(a - soft, a + soft, x) * (1.0 - smoothstep(b - soft, b + soft, x));
@@ -209,12 +217,14 @@ void fragment() {
 	col = mix(col, jacket.rgb * clamp(lum / 0.5, 0.35, 1.7), jack);
 	col = mix(col, a * skin_mul.rgb, skin);
 	col = mix(col, hair.rgb * clamp(lum / 0.12, 0.4, 2.2), dark * 0.85);
+	float face_flat = 0.0;
+%s
 	ALBEDO = col;
-	ROUGHNESS = o.g;
-	METALLIC = o.b;
+	ROUGHNESS = mix(o.g, 0.7, face_flat);
+	METALLIC = o.b * (1.0 - face_flat);
 	AO = o.r;
-	NORMAL_MAP = texture(normal_tex, UV).rgb;
+	NORMAL_MAP = mix(texture(normal_tex, UV).rgb, vec3(0.5, 0.5, 1.0), face_flat);
 	NORMAL_MAP_DEPTH = normal_depth;
 }
-"""
+""") % [Face.UNIFORMS, Face.VERTEX, Face.FRAGMENT]
 	return _shader

@@ -34,6 +34,7 @@ func _ready() -> void:
 			# QA4 #8: an olive work coat, brown cords, grey hair, a flat cap, glasses and a scarf
 			# (npc_look.gd), so he never reads as Lionel or one of the Pack's civilians
 			NpcLook.apply(model, NpcLook.look_for("amos"))
+			load("res://scripts/face_anim.gd").attach(model, "civilian", "keeper")
 		anim = model.get_node_or_null("AnimationPlayer") as AnimationPlayer
 		if anim != null and anim.has_animation("idle"):
 			anim.play("idle")
