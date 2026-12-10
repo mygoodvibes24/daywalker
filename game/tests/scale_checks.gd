@@ -82,18 +82,23 @@ func run(t: SceneTree, m, chk: Callable) -> bool:
 		for xf: Transform3D in city.props.get(kind, []).slice(0, 4):
 			car_ok = car_ok and absf(xf.basis.get_scale().y - sc) < 0.01
 	ok = _ok("world scale: parked cars at real size (%s, sedan/Sol %.2f)" % [car_txt, 1.54 * WS.SEDAN_SCALE / sol_h], car_ok) and ok
-	# --- street props: lamps, hydrants, bins, dumpsters at real heights
+	# --- street props: lamps, hydrants, news boxes, dumpsters at real heights (the generated GLBs
+	# are normalised by props.gd SPECS; the lamp and the alley dumpster are procedural)
 	var prop_h := {}
+	for nm in ["hydrant", "news_box", "dumpster"]:
+		var lp: Dictionary = load("res://scripts/props.gd")._load_prop(nm)
+		if not lp.is_empty():
+			prop_h[nm] = snappedf((lp.size as Vector3).y, 0.01)
 	for mmi in city.find_children("*", "MultiMeshInstance3D", true, false):
 		var mm: MultiMesh = mmi.multimesh
 		if mm == null or mm.mesh == null or mm.instance_count == 0:
 			continue
 		var nm := String(mmi.name)
-		for key in ["Props_lamp", "Glb_hydrant", "Glb_dumpster", "Glb_newsbox", "Props_alley_dumpster"]:
+		for key in ["Props_lamp", "Props_alley_dumpster"]:
 			if nm.begins_with(key) and not prop_h.has(key):
 				var ab: AABB = mm.get_instance_transform(0) * mm.mesh.get_aabb()
 				prop_h[key] = snappedf(ab.size.y, 0.01)
-	var rng := {"Props_lamp": [3.5, 6.0], "Glb_hydrant": [0.5, 1.0], "Glb_dumpster": [0.9, 1.7], "Glb_newsbox": [0.8, 1.4], "Props_alley_dumpster": [0.9, 1.7]}
+	var rng := {"Props_lamp": [3.5, 6.0], "hydrant": [0.5, 1.0], "dumpster": [0.9, 1.7], "news_box": [0.8, 1.4], "Props_alley_dumpster": [0.9, 1.7]}
 	var props_ok := prop_h.size() >= 2
 	for k in prop_h:
 		props_ok = props_ok and prop_h[k] >= rng[k][0] and prop_h[k] <= rng[k][1]

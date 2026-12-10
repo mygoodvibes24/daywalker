@@ -710,6 +710,15 @@ func _camera_tick(delta: float, real_dt: float) -> void:
 	# the spring places the lens on its next physics tick; place it now so a fast turn never shows a
 	# frame from inside the wall
 	var lens_z: float = minf(final_len, spring.get_hit_length()) if spring.get_hit_length() > 0.05 else final_len
+	if _lens_q != null and lens_z < final_len - 0.01:
+		# the spring's cast started against a collider (the close over-the-shoulder arm beside furniture):
+		# its short hit can leave the lens inside it. Then the lens goes in toward his head.
+		var space := get_world_3d().direct_space_state
+		var dirv: Vector3 = spring.global_transform.basis.z.normalized()
+		if not _lens_ok(spring.global_position + dirv * lens_z, space):
+			spring.position.x = 0.0
+			if not _lens_ok(pivot.global_position + dirv * lens_z, space):
+				lens_z = 0.0
 	var toe: float = -OTS_TOE * shoulder_side * clampf(spring.position.x / OTS_SHOULDER, 0.0, 1.0) if ots else 0.0
 	camera.transform = Transform3D(Basis(Vector3.UP, toe), Vector3(0.0, 0.0, lens_z))
 	_self_fade()
@@ -777,7 +786,7 @@ func _shoulder_clear() -> void:
 	if _shoulder_q == null:
 		_shoulder_q = PhysicsShapeQueryParameters3D.new()
 		var sh := SphereShape3D.new()
-		sh.radius = 0.24
+		sh.radius = CAM_RADIUS # the spring's own sphere: it must never start the cast already touching a wall
 		_shoulder_q.shape = sh
 		_shoulder_q.collision_mask = 1 | 512
 		_shoulder_q.exclude = [get_rid()]
@@ -816,11 +825,16 @@ var cam_hidden := {} # enemy -> true while its visual is hidden from the lens
 
 
 func _camera_obstruction() -> void:
-	if main == null or main.enemies_root == null:
-		return
 	var o: Vector3 = spring.global_position
 	var dirv: Vector3 = spring.global_transform.basis.z.normalized()
 	var want: float = spring.spring_length
+	if main == null or main.get("enemies_root") == null:
+		# the lair (no enemies, no city): the hard lens guarantee still holds (WORLD SCALE: the
+		# closer over-the-shoulder arm puts the lens beside the lair's furniture)
+		want = minf(want, _cam_safe_length(o, dirv, want))
+		if want < spring.spring_length:
+			spring.spring_length = want
+		return
 	var cp: Vector3 = camera.global_position
 	for e in main.enemies_root.get_children():
 		if not (e is Node3D) or e.get("dead") == true:
