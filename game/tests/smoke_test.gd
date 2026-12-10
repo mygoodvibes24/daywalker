@@ -114,6 +114,7 @@ func _initialize() -> void:
 	ok = await _undercroft_checks(main) and ok
 	ok = await load("res://tests/velvet_under_checks.gd").new().run(self, main, _check) and ok # the Vesper Line subway and the Sanguine club
 	ok = await load("res://tests/manor_checks.gd").new().run(self, main, _check) and ok # Belle Rive (map/manor.gd)
+	ok = await load("res://tests/search_checks.gd").new().run(self, main, _check) and ok # RE-style: searchable furniture, notes, finisher, borrowed weapons, the edge
 	ok = await _audio_checks(main) and ok
 	ok = await _asset_r3_checks(main) and ok
 	ok = await _perf_checks(main) and ok

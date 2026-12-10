@@ -307,6 +307,11 @@ func _bench() -> void:
 	_detail_label()
 	var list := _list()
 	var d := Meta.ensure()
+	# RE-style sharpness (player.gd edge): the bench's whetstone puts the edge back on the blade
+	if float(d.get("edge", 1.0)) < 0.995:
+		d["edge"] = 1.0
+		Meta.save_meta()
+		list.add_child(S.label("Nia runs your blade over the bench stone.  The edge is keen again.", 15, S.TEXT_DIM))
 	list.add_child(_head("WORN INTO THE HUNT  (3 charms)"))
 	var worn := Meta.loadout_charms()
 	for i in worn.size():

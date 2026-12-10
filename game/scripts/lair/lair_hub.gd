@@ -158,6 +158,11 @@ func _ready() -> void:
 	else:
 		SaveSlots.touch()
 	print("Daywalker: LAIR_READY")
+	# Tests: ?lair&beginhunt walks the real path (the cutscene, the fade, main.tscn's load), the one
+	# players take; ?autohunt skips the lair and so never covered it.
+	if load("res://scripts/menu/main_menu.gd")._flag_wanted("beginhunt"):
+		HuntCutscene.force = 1
+		get_tree().create_timer(3.0).timeout.connect(begin_hunt)
 
 
 # ---------------------------------------------------------------- the loadout on Sol
@@ -399,6 +404,17 @@ func _load_game() -> void:
 		return
 	_load_threaded = false
 	await get_tree().process_frame
+	if OS.has_feature("web"):
+		# CRASH (owner, Dec 10, phone): load(main.tscn) while the lair, its cutscene and their
+		# textures were all still alive put both scenes in the browser's memory at once, the peak
+		# that took the phone's tab down right after the Begin the Hunt cutscene. On the web the lair
+		# goes first (a black frame), then the city loads into the room it freed.
+		RenderingServer.set_default_clear_color(Color.BLACK)
+		var tree := get_tree()
+		# the timer's callback is the SceneTree's own method: this node is gone by then
+		tree.create_timer(0.15).timeout.connect(tree.change_scene_to_file.bind(GAME_SCENE))
+		tree.unload_current_scene()
+		return
 	get_tree().change_scene_to_packed(load(GAME_SCENE) as PackedScene)
 
 

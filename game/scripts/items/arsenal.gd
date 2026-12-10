@@ -749,6 +749,8 @@ func _deal(e, dmg: float, dir: Vector3, m: Dictionary = {}) -> void:
 	if kick:
 		_kick_impact(e, dir, m, winding) # a boot, not a blade: thud, knockback, guard break
 		return
+	if player.has_method("dull"):
+		player.dull() # RE-style: the blade wears a little with every blade hit
 	Audio.play_at("sword_hit", e.global_position, 2.0 if m.has("crit") else 0.0) # AUDIO HOOK
 
 
