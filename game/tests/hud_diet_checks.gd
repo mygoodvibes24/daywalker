@@ -169,7 +169,9 @@ func run_hunt(t: SceneTree, m, chk: Callable) -> bool:
 	for s in m.hud.messages:
 		queued = queued or String(s).to_upper().contains(name)
 	return _ok("the boss's name is drawn once on the HUD (%s), dropped from the message line (%d dropped, queued %s)" % [str(shows), m.hud.boss_names_dropped, queued],
-		shows.size() <= 1 and (shows.is_empty() or shows[0] == "BossName") and m.hud.boss_names_dropped >= 1 and not queued)
+		shows.size() <= 1 and (shows.is_empty() or shows[0] == "BossName") and not queued)
+	# (Group K: the spawn no longer announces the name at all; the entrance's name card shows it once,
+	# tests/boss_entrance_checks.gd, so nothing need be dropped)
 
 
 ## The parchment map: it bakes once and its live layer draws within budget.

@@ -2458,6 +2458,10 @@ func _boss_parry_checks(m, boss) -> bool:
 	p.dash_t = 0.0
 	p.parry_t = 0.0
 	p.parry_cd = 0.0
+	if not boss.visual.visible: # caught mid-blink (the Knight vanishes): bring him back, as _reappear does
+		boss.visual.visible = true
+		boss.collision_layer = 4
+		boss.invuln_t = 0.0
 	boss.global_position = p.global_position + Vector3(0, 0, 2.5)
 	boss.atk = {"type": "swipe", "windup": 0.3, "range": 3.0, "dmg": 15.0, "recover": 0.6, "cd": 1.2,
 		"chain": [{"type": "swipe", "windup": 0.3, "range": 3.0, "dmg": 15.0, "recover": 0.6}]}
