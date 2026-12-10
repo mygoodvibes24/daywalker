@@ -158,6 +158,11 @@ func _ready() -> void:
 	else:
 		SaveSlots.touch()
 	print("Daywalker: LAIR_READY")
+	# Tests: ?lair&beginhunt walks the real path (the cutscene, the fade, main.tscn's load), the one
+	# players take; ?autohunt skips the lair and so never covered it.
+	if load("res://scripts/menu/main_menu.gd")._flag_wanted("beginhunt"):
+		HuntCutscene.force = 1
+		get_tree().create_timer(3.0).timeout.connect(begin_hunt)
 
 
 # ---------------------------------------------------------------- the loadout on Sol
