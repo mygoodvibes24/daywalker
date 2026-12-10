@@ -1340,6 +1340,7 @@ func take_hit(amount: float, dir: Vector3) -> void:
 		return
 	hp -= amount
 	_hit_feedback(amount, dir)
+	Audio.on_enemy_hurt(self) # AUDIO HOOK: a grunt or a snarl under the blow
 	windup_t = 0.0
 	engaged_t = 5.0
 	if special != "":

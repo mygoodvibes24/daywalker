@@ -148,8 +148,8 @@ func _ready() -> void:
 	pause_menu = PauseMenu.new()
 	pause_menu.main = self
 	add_child(pause_menu)
-	Audio.attach_world(self) # AUDIO HOOK: footsteps, the dash
-	Audio.set_music("menu")
+	Audio.attach_world(self, "lair") # AUDIO HOOK: footsteps, the dash, the basement's room tone
+	Audio.play_cue("menu") # owner: music in the lair before a Hunt (and at boss fights), nowhere else
 	hud.set_marks(int(Meta.ensure().sunmarks), Cfg.META_NAME)
 	var tw := create_tween()
 	tw.tween_property(hud.fade, "color:a", 0.0, 1.2).set_trans(Tween.TRANS_SINE)
@@ -393,7 +393,7 @@ var left := false # tests: the fade to the Hunt has begun
 
 func _leave() -> void:
 	left = true
-	Audio.set_music("", 1.0)
+	Audio.stop(1.0)
 	var tw := create_tween()
 	tw.tween_property(hud.fade, "color:a", 1.0, 0.8 * (1.0 - hud.fade.color.a)).set_trans(Tween.TRANS_SINE)
 	tw.tween_callback(_load_game)

@@ -91,6 +91,11 @@ func run(t: SceneTree, c: Callable) -> bool:
 	ok = _ok("the lair builds: Sol (peaceful) on the floor, Nia, the stations, colliders (batched %d meshes -> %d)" % [lair.rooms.batched_from, lair.rooms.batched_to],
 		p != null and p.peaceful and p.is_on_floor() and lair.set_.nia != null and lair.rooms.colliders.get_child_count() > 20 and lair.rooms.batched_to > 0) and ok
 	ok = _ok("the sword stays on his back in the lair", p.sword_on_back()) and ok
+	# the owner's music rule: the lair (the basement, before a Hunt) is one of the two places with music
+	var au = tree.root.get_node("Audio")
+	var mus: AudioStreamPlayer = au._music[au._music_cur]
+	ok = _ok("music plays in the lair hub (context %s, cue %s, place %s)" % [au.context, au.cue, au.place],
+		au.context == "menu" and au.cue == "menu" and mus.playing and mus.bus == &"Music" and mus.stream != null and mus.stream.resource_path.ends_with("menu_lair.ogg") and au.place == "lair") and ok
 	# walking
 	var start: Vector3 = p.global_position
 	Input.action_press("move_forward")

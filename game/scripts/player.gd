@@ -856,6 +856,10 @@ func _camera_obstruction() -> void:
 	want = minf(want, _cam_safe_length(o, dirv, want))
 	if want < spring.spring_length:
 		spring.spring_length = want
+	# the last resort: pressed so tight that even the shoulder point is in the wall (a manor corner,
+	# smoke test 1 in 64 samples), the lens comes in to the middle of his head (he fades out there)
+	if want < 0.05 and _lens_q != null and not _lens_ok(o, get_world_3d().direct_space_state):
+		spring.position.x = 0.0
 	# give back the ones the lens has left
 	cp = o + dirv * minf(spring.spring_length, spring.get_hit_length())
 	for e in cam_hidden.keys():
@@ -1266,7 +1270,7 @@ func _attack() -> void:
 	var w := weapon_stats()
 	attack_cd /= maxf(w.spd, 0.3)
 	attacked.emit(combo, fwd)
-	Audio.play("sword_swing", -2.0 if combo < 3 else 1.0, 0.1) # AUDIO HOOK
+	Audio.swing(-2.0 if combo < 3 else 1.0) # AUDIO HOOK
 	# the damage waits for the clip's strike frame (~0.1 s), like the special moves
 	var delay := (float(step.hit) - float(step.from)) / (float(step.speed) * maxf(w.spd, 0.3))
 	if mod_anim != null:
@@ -1297,7 +1301,7 @@ func _combo_strike(name: String, n: int, target) -> void:
 			e.take_hit(hd, to.normalized() if d > 0.01 else fwd)
 			hit_enemy.emit(e, hd)
 			_on_blow_landed()
-			Audio.play_at("sword_hit", e.global_position, 0.0 if n < 3 else 3.0) # AUDIO HOOK
+			Audio.blade_hit(e.global_position, 0.0 if n < 3 else 3.0) # AUDIO HOOK
 			hit = true
 	if hit:
 		shake = maxf(shake, float(m.shake))
@@ -1739,7 +1743,7 @@ func _special(name: String) -> void:
 	pending = {"t": delay, "move": name, "target": target}
 	attacked.emit(3 if heavy else 1, _forward())
 	special_move.emit(name)
-	Audio.play("sword_swing", 1.0 if heavy else -1.0, 0.1) # AUDIO HOOK
+	Audio.swing(1.0 if heavy else -1.0) # AUDIO HOOK
 
 
 ## The finisher target: a staggered enemy close in front or a boss in his big reel (boss_base.gd
@@ -1849,7 +1853,7 @@ func _finisher(e) -> void:
 		e.execution_victim(self, delay) # faces Sol, reels on the first cut, dies on the strike frame
 	attacked.emit(1, _forward())
 	special_move.emit("finisher")
-	Audio.play("sword_swing", 0.0, 0.1) # AUDIO HOOK
+	Audio.swing(0.0) # AUDIO HOOK
 
 
 ## The strike frame of a delayed move: damage, hit-stop, shake (the same rules as the combo).
@@ -1873,7 +1877,10 @@ func _strike(name: String, target) -> void:
 			target.take_hit(fd, fwd) # staggered: this is the kill (death, drops and Tithe as usual)
 			if target.has_method("execution_death") and target.dead and finisher_move != "fin_stomp":
 				target.execution_death(fwd) # thrown back along Sol's cut, with a blood burst
-		Audio.play_at("kick_impact" if m.get("kick", false) else "sword_hit", target.global_position, 4.0) # AUDIO HOOK
+		if m.get("kick", false): # AUDIO HOOK
+			Audio.kick_hit(target.global_position, 4.0)
+		else:
+			Audio.blade_hit(target.global_position, 4.0)
 		cam_punch_in(1.0) # the camera punches in on the blow
 		hit_enemy.emit(target, fd)
 		_on_blow_landed()
@@ -1903,7 +1910,7 @@ func _strike(name: String, target) -> void:
 			hit_enemy.emit(e, hd)
 			_on_blow_landed()
 			hit = true
-			Audio.play_at("sword_hit", e.global_position, 3.0 if heavy else 0.0) # AUDIO HOOK
+			Audio.blade_hit(e.global_position, 3.0 if heavy else 0.0) # AUDIO HOOK
 			if (name == "charged" or m.get("knock", false)) and not e.dead:
 				_stagger_enemy(e, 2.5) # the heavy hit knocks them reeling
 	if hit:
@@ -1941,7 +1948,7 @@ func _parry_success(e) -> void:
 	Vfx.clash(main, global_position + cdir * minf(to.length() * 0.5, 0.9) + Vector3(0, 1.3, 0), cdir) # VFX: sparks, streak, light pop, ring
 	add_hunger(float(FRENZY_FEED.parry)) # a clean parry feeds the beast
 	parried.emit(e)
-	Audio.play_at("sword_hit", e.global_position, 2.0, 0.15) # AUDIO HOOK
+	Audio.blade_hit(e.global_position, 2.0) # AUDIO HOOK
 
 
 ## Put an enemy into its stagger (the state the bite and the execution need), from outside enemy.gd.
@@ -2130,6 +2137,7 @@ func take_damage(amount: float, _src) -> void:
 	if _src != null and is_instance_valid(_src) and _src is Node3D:
 		hdir = global_position - (_src as Node3D).global_position
 	Vfx.player_hit(main, amount, hdir) # VFX: edge vignette, shake by damage, blood burst
+	Audio.on_player_hurt(amount) # AUDIO HOOK: the blow lands
 	Dialogue.on_player_hurt(hp / max_hp) # AUDIO HOOK
 	since_hurt = 0.0
 	invuln_t = 0.4
