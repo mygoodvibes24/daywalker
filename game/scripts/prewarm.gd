@@ -217,17 +217,12 @@ func _build() -> void:
 	# own additive-pass shader variants, compiled the first time; the interiors' lights (Sanguine's
 	# moving heads, Belle Rive's moon) and the hit flashes would compile them on the way in, so one
 	# of each lights the grid now
-	var omni := OmniLight3D.new()
-	omni.omni_range = 6.0
-	omni.light_energy = 0.4
-	omni.position = Vector3(0, 0, -1.0)
-	_holder.add_child(omni)
-	var spot := SpotLight3D.new()
-	spot.spot_range = 6.0
-	spot.spot_angle = 60.0
-	spot.light_energy = 0.4
-	spot.position = Vector3(0, 0, -0.5)
-	_holder.add_child(spot)
+	# CRASH (owner, Dec 10): on the web this compiled ~500 materials' light-pass variants in one burst
+	# right as the Hunt starts (after the Begin the Hunt cutscene), the moment the owner's test
+	# crashed; real GPUs (phones above all) can lose the WebGL context on a burst like that. Native
+	# only now; the web compiles those variants as the rooms come into view, as before the lag round.
+	if not OS.has_feature("web"):
+		_warm_light_passes()
 	# lay them out on a small grid right in front of the camera (all inside the frustum); the
 	# holder follows the camera every frame (_process)
 	var n := items.size()
@@ -259,3 +254,17 @@ func _process(_d: float) -> void:
 		_card.queue_free()
 		print("prewarm: %s" % str(last_report))
 		queue_free()
+
+
+func _warm_light_passes() -> void:
+	var omni := OmniLight3D.new()
+	omni.omni_range = 6.0
+	omni.light_energy = 0.4
+	omni.position = Vector3(0, 0, -1.0)
+	_holder.add_child(omni)
+	var spot := SpotLight3D.new()
+	spot.spot_range = 6.0
+	spot.spot_angle = 60.0
+	spot.light_energy = 0.4
+	spot.position = Vector3(0, 0, -0.5)
+	_holder.add_child(spot)
