@@ -51,6 +51,14 @@ const MOVES := {
 	# attack on a staggered enemy: Sword_Judgment, the execution
 	"finisher": {"clip": "judgment", "from": 0.12, "to": 1.75, "hit": 0.72, "speed": 1.1, "lunge": 0.35,
 		"dmg": 1.0, "reach": 3.0, "cd": 0.3, "lock": 1.45, "shake": 0.4, "stop": 0.16, "delay": true, "stamina": 0.0},
+	# RE-style finisher variants (player.gd _pick_finisher): the spinning heel, the stomp on a body on
+	# the ground, the two-handed chop (great weapons, a borrowed cleaver); same strike path as "finisher"
+	"fin_heel": {"clip": "kick_spin", "from": 0.2, "to": 1.15, "hit": 0.77, "speed": 1.1, "lunge": 0.5, "kick": true,
+		"dmg": 1.0, "reach": 3.0, "cd": 0.3, "lock": 1.0, "shake": 0.5, "stop": 0.16, "delay": true, "stamina": 0.0},
+	"fin_stomp": {"clip": "kick_push", "from": 0.22, "to": 1.2, "hit": 0.62, "speed": 1.15, "lunge": 0.3, "kick": true,
+		"dmg": 1.0, "reach": 3.0, "cd": 0.3, "lock": 0.85, "shake": 0.45, "stop": 0.14, "delay": true, "stamina": 0.0},
+	"fin_chop": {"clip": "th_chop", "from": 0.0, "to": 1.0, "hit": 0.4, "speed": 0.9, "lunge": 0.4,
+		"dmg": 1.0, "reach": 3.0, "cd": 0.3, "lock": 1.0, "shake": 0.55, "stop": 0.16, "delay": true, "stamina": 0.0},
 	# the parry guard: Sword_Parry (no damage; player.gd runs the parry window)
 	"parry": {"clip": "parry", "from": 0.05, "to": 0.75, "hit": 0.3, "speed": 1.4, "lunge": 0.0,
 		"dmg": 0.0, "reach": 0.0, "cd": 0.45, "lock": 0.3, "shake": 0.0, "stop": 0.0, "delay": false, "stamina": 8.0},

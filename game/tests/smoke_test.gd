@@ -5,6 +5,7 @@ const SMOKE_SAVE := "user://smoke_save.json"
 const W_DATA = preload("res://scripts/items/wardrobe_data.gd")
 
 func _initialize() -> void:
+	load("res://scripts/story/campaign.gd").memory_only = true # STORY: test Hunts never move a slot's campaign
 	# never touch the player's real save; start from a fresh one
 	load("res://scripts/progression.gd").save_path = SMOKE_SAVE
 	# ...nor its save slots: every menu the test opens reads a sandbox (tests/slot_checks.gd has its own)
@@ -114,6 +115,7 @@ func _initialize() -> void:
 	ok = await _undercroft_checks(main) and ok
 	ok = await load("res://tests/velvet_under_checks.gd").new().run(self, main, _check) and ok # the Vesper Line subway and the Sanguine club
 	ok = await load("res://tests/manor_checks.gd").new().run(self, main, _check) and ok # Belle Rive (map/manor.gd)
+	ok = await load("res://tests/search_checks.gd").new().run(self, main, _check) and ok # RE-style: searchable furniture, notes, finisher, borrowed weapons, the edge
 	ok = await _audio_checks(main) and ok
 	ok = await _asset_r3_checks(main) and ok
 	ok = await _perf_checks(main) and ok
@@ -126,6 +128,7 @@ func _initialize() -> void:
 	ok = await load("res://tests/lair_checks.gd").new().run(self, _check) and ok # the walkable lair + the wardrobe
 	ok = await load("res://tests/slot_checks.gd").new().run(self, _check) and ok # save slots + Continue / Load Game / New Game
 	ok = await _hunt_checks() and ok
+	ok = await load("res://tests/story_checks.gd").new().run(self, _check) and ok # STORY: notes, the campaign, the cold open, Act I beats
 	ok = _download_checks() and ok
 	if FileAccess.file_exists(SMOKE_SAVE):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SMOKE_SAVE))
@@ -1618,8 +1621,8 @@ func _audio_checks(main) -> bool:
 	var bad := []
 	for id in dlg.lines:
 		var l: Dictionary = dlg.lines[id]
-		if str(l.audio) == "" and l.get("category", "") == "npc":
-			# text-only ambient NPC lines (the groundskeeper): subtitle, no voice file yet
+		if str(l.audio) == "" and l.get("category", "") in ["npc", "story"]:
+			# text-only lines (the groundskeeper, the story campaign's scenes): subtitle, no voice file yet
 			if float(l.duration) <= 0.0 or not dlg.speakers.has(l.speaker):
 				bad.append(id)
 			continue
@@ -1632,7 +1635,7 @@ func _audio_checks(main) -> bool:
 	var sol_bad := []
 	for id in dlg.lines:
 		var l: Dictionary = dlg.lines[id]
-		if l.speaker != "sol":
+		if l.speaker != "sol" or (str(l.audio) == "" and l.get("category", "") == "story"): # STORY: subtitle-only for now
 			continue
 		sol_n += 1
 		var s = load(l.audio) if ResourceLoader.exists(l.audio) else null

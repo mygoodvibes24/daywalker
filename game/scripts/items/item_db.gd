@@ -64,6 +64,7 @@ const FAMILIES := {
 	"tablet": {"label": "Tablet", "icon": "tablet"},
 	"capsule": {"label": "Capsule", "icon": "capsule"},
 	"flare": {"label": "Flare", "icon": "flare"},
+	"lockpick": {"label": "Lockpick", "icon": "lockpick"},
 }
 
 ## Blade look, per family: length (m), width (m), steel colour, shape. weapon_visual.gd reads this.
@@ -227,6 +228,10 @@ const ITEMS := {
 	"blood_capsule": {"name": "Blood Capsule", "kind": "vial", "family": "capsule", "heal": 75.0, "hunger": -5.0, "stack": 6,
 		"over": 2.5, "use_time": 0.55, "drop_w": 0.7,
 		"desc": "Nia's slow-release serum. It takes a breath to swallow and a few heartbeats to work. Don't get hit."},
+	# RE-STYLE INTERACTION (world/searchable.gd): a tool, not a consumable you drink. One opens one
+	# simple lock (a drawer, a cabinet, a locker) and is used up. Found in drawers, sold by the merchant.
+	"lockpick": {"name": "Lockpick", "kind": "tool", "family": "lockpick", "stack": 9,
+		"desc": "A bent tension wrench and a rake, wrapped in a rag. Good for one cheap lock, then it snaps."},
 	"dawn_flare": {"name": "Dawn Flare", "kind": "flare", "family": "flare", "radius": 6.0, "power": 60.0, "stack": 9,
 		"desc": "A road flare packed with UV salts. Crack it and the street becomes noon for a breath."},
 }
@@ -323,7 +328,7 @@ static func describe(inst: Dictionary) -> String:
 	var r := int(inst.get("r", 0))
 	var lines: Array[String] = []
 	var fam: String = FAMILIES.get(d.get("family", ""), {}).get("label", "")
-	var kinds := {"blade": "Blade", "charm": "Charm", "vial": "Quick-use heal", "flare": "Quick-use throwable"}
+	var kinds := {"blade": "Blade", "charm": "Charm", "vial": "Quick-use heal", "flare": "Quick-use throwable", "tool": "Tool"}
 	lines.append("%s %s  ·  %s" % [RARITY_NAMES[r], kinds[d.kind], fam])
 	lines.append("")
 	match d.kind:
@@ -339,6 +344,8 @@ static func describe(inst: Dictionary) -> String:
 		"vial":
 			var over := ("  over %.1f s  ·  a hit stops it" % float(d.over)) if d.has("over") else "  at once"
 			lines.append("Restores %d blood" % roundi(heal_amount(inst)) + over + ("  ·  eases hunger" if d.get("hunger", 0.0) < 0.0 else ""))
+		"tool":
+			lines.append("Opens one simple lock (a drawer, a cabinet, a locker); used up")
 		"flare":
 			lines.append("Burns vampires for %d within %d m  ·  scorches wolves" % [roundi(flare_power(inst)), roundi(d.radius)])
 	for k in item_mods(inst):
@@ -457,6 +464,12 @@ static func _fallback_icon(fam: String) -> Texture2D:
 					var dd := Vector2(x - cx, y - 32).length()
 					if dd < 7.0:
 						img.set_pixel(x, y, c.lerp(Color(1, 0.6, 0.6), 0.25 if dd < 3.0 else 0.0))
+		return ImageTexture.create_from_image(img)
+	if fam == "lockpick": # a tension wrench and a rake, crossed
+		_stroke(img, Vector2(14, 50), Vector2(50, 14), 4, Color(0.75, 0.75, 0.78))
+		_stroke(img, Vector2(44, 14), Vector2(54, 20), 4, Color(0.75, 0.75, 0.78))
+		_stroke(img, Vector2(16, 18), Vector2(48, 50), 3, Color(0.6, 0.6, 0.64))
+		_stroke(img, Vector2(12, 40), Vector2(22, 54), 6, Color(0.45, 0.25, 0.15))
 		return ImageTexture.create_from_image(img)
 	if fam == "capsule": # a diagonal two-tone pill
 		for y in 64:

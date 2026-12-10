@@ -145,6 +145,7 @@ const MERCHANT_STOCK := [
 	{"id": "blood_capsule", "r": 0, "n": 1, "price": 60},
 	{"id": "vintage_vial", "r": 0, "n": 1, "price": 55},
 	{"id": "dawn_flare", "r": 1, "n": 1, "price": 45},
+	{"id": "lockpick", "r": 0, "n": 2, "price": 25}, # RE-style interaction: simple locks (world/searchable.gd)
 	{"random_blade": true, "r": 1, "price": 80},
 	{"random_blade": true, "r": 2, "price": 150},
 ]
