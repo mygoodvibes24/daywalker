@@ -48,7 +48,7 @@ func run(tree_: SceneTree, check_: Callable) -> bool:
 	ok = _ok("story: 20-30 campaign notes, each with a title, body, night and a known location (%d)" % all.size(),
 		all.size() >= 20 and all.size() <= 30 and all.all(func(n): return String(n.title) != "" and String(n.body) != "" and int(n.night) >= 1 and int(n.night) <= 9 and n.location in NotesData.LOCATIONS)) and ok
 	var n1: Array = NotesData.notes_for(1, "office")
-	var later: Array = NotesData.notes_for(5, "office", false)
+	var later: Array = NotesData.notes_for(6, "office", false)
 	ok = _ok("story: notes_for(night, location) returns that night's notes (%d), and the earlier ones on request (%d)" % [n1.size(), later.size()],
 		n1.size() >= 1 and n1[0].id == "lionel_log" and later.size() > n1.size() and NotesData.notes_for(1, "nowhere").is_empty()) and ok
 	var codes_ok := true
@@ -88,7 +88,7 @@ func run(tree_: SceneTree, check_: Callable) -> bool:
 	var cam_ok: bool = sc != null and sc.cs.camera != null and sc.cs.camera.current
 	ok = _ok("story: the first Hunt opens on the cold open at St. Roch (scene %s, cutscene camera %s, the Hunt held %s, Sol's physics off %s)" % [sc.kind if sc != null else "none", cam_ok, h.state if h != null else "", not m.player.is_physics_processing()],
 		sc != null and sc.kind == "cold_open" and cam_ok and h.state == "intro" and not m.player.is_physics_processing()) and ok
-	await _frames(50)
+	await tree.create_timer(0.8).timeout
 	var body_ok: bool = sc != null and sc._body != null and is_instance_valid(sc._body)
 	var beat_seen: int = sc.beat if sc != null else 0
 	await _key(KEY_TAB) # nothing opens under a scene
@@ -99,7 +99,7 @@ func run(tree_: SceneTree, check_: Callable) -> bool:
 		body_ok and beat_seen >= 1 and not coat and h.story.scene == null and h.story.playing and not m.pause_menu.visible and h.story.scenes_played.has("cold_open")) and ok
 	await _frames(2)
 	ok = _ok("story: the scene cleaned up after itself (no scene node, no dead man left in the cemetery)", not is_instance_valid(sc) and m.find_child("StoryBody", true, false) == null) and ok
-	await _frames(40)
+	await tree.create_timer(1.0).timeout # the briefing ignores presses in its first 0.6 s
 	await _key(KEY_ESCAPE)
 	await _frames(3)
 	ok = _ok("story: ...then the briefing skips into the Descent (state %s)" % h.state, h.state == "deploy" and not h.story.playing) and ok
@@ -121,7 +121,8 @@ func run(tree_: SceneTree, check_: Callable) -> bool:
 	h.state = "victory"
 	h.phase_t = 1.0
 	h.story.play_scene("aftermath", p.global_position + Vector3(0, 0, 3.0), func(_s): pass)
-	await _frames(30)
+	await tree.create_timer(0.8).timeout # a cutscene can't be skipped in its first 0.5 s
+	await tree.physics_frame
 	var held: bool = h.story.holds_run() and absf(h.phase_t - 1.0) < 0.001
 	var amp_ok: bool = m.find_child("StoryAmpoule", true, false) != null
 	await _pad(JOY_BUTTON_B)

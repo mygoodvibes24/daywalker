@@ -313,8 +313,8 @@ func _build_aftermath() -> bool:
 		beat = 2
 		player.velocity = Vector3.ZERO
 		player.crouched = true)
-	cs.shot(3.4, 6.4, [stop + side * 1.5 + dir * 0.5 + Vector3(0, 0.7, 0), stop + dir * 0.35 + Vector3(0, 0.45, 0), 40.0],
-		[stop + side * 1.3 + dir * 0.35 + Vector3(0, 0.8, 0), stop + dir * 0.2 + Vector3(0, 0.7, 0), 36.0])
+	cs.shot(3.4, 6.4, [stop + side * 2.3 + dir * 1.7 + Vector3(0, 0.95, 0), stop + dir * 0.25 + Vector3(0, 0.7, 0), 40.0],
+		[stop + side * 2.0 + dir * 1.5 + Vector3(0, 1.2, 0), stop + dir * 0.2 + Vector3(0, 1.05, 0), 36.0])
 	cs.action(3.6, 9.6, _pick)
 	# 3  close: the label at eye level, his face behind it, out of focus
 	cs.at(6.4, func(): beat = 3)

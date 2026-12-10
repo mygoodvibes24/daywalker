@@ -207,11 +207,11 @@ Boss pool reminder: the Hollow Alpha, Marcus Crane and Cassius Vane are drawn pe
 | Cold open, "The Man in the Long Coat" | **Built** (`story_scenes.gd cold_open`), before the first Hunt's briefing, Act I only |
 | Act-specific night-card *why* lines (all acts) | **Built** (`campaign.gd STORY_WHY`) |
 | Dawn comms naming the night's lead (all nights) | **Built** (`campaign.gd LEADS` → subtitle-only Nia lines) |
-| Night 1 dawn aftermath, "Lot 7" | **Built** (`story_scenes.gd dawn_aftermath`) |
-| Act I Final Night dusk, Seraphine on the Curfew frequency | **Built** (`story_scenes.gd final_dusk`) |
+| Night 1 dawn aftermath, "Lot 7" | **Built** (`story_scenes.gd aftermath`, after Night 1's boss falls) |
+| Act I Final Night dusk, Seraphine on the Curfew frequency | **Built** (`story_scenes.gd dusk`, once, as the Final Night falls) |
 | Act I boss retorts (after the boss's own intro line) | **Hook built** (`hunt_story.on_boss_spawned`); defers to the boss-entrance staging |
 | Act I epilogue + act advance on a won Hunt | **Built** |
-| Lair homecoming after Act I (Nia, the ampoule) | **Built** (`lair_story.gd`) if time allowed — see the report |
+| Lair homecoming after Act I (Nia, the ampoule) | **Built** (`lair_story.gd`): plays once on the first lair visit after Act I; the Lot 7 ampoule stays on the bench from then on |
 | Acts II–III scenes, Seraphine's fight, the ending choice | Treatment only |
 
 ## 10. Notes and safes (hooked into the searchable furniture)

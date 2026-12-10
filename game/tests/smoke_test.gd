@@ -1620,8 +1620,8 @@ func _audio_checks(main) -> bool:
 	var bad := []
 	for id in dlg.lines:
 		var l: Dictionary = dlg.lines[id]
-		if str(l.audio) == "" and l.get("category", "") == "npc":
-			# text-only ambient NPC lines (the groundskeeper): subtitle, no voice file yet
+		if str(l.audio) == "" and l.get("category", "") in ["npc", "story"]:
+			# text-only lines (the groundskeeper, the story campaign's scenes): subtitle, no voice file yet
 			if float(l.duration) <= 0.0 or not dlg.speakers.has(l.speaker):
 				bad.append(id)
 			continue
@@ -1634,7 +1634,7 @@ func _audio_checks(main) -> bool:
 	var sol_bad := []
 	for id in dlg.lines:
 		var l: Dictionary = dlg.lines[id]
-		if l.speaker != "sol":
+		if l.speaker != "sol" or (str(l.audio) == "" and l.get("category", "") == "story"): # STORY: subtitle-only for now
 			continue
 		sol_n += 1
 		var s = load(l.audio) if ResourceLoader.exists(l.audio) else null
