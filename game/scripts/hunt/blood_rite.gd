@@ -125,7 +125,7 @@ static func on_dashed(prog, _dir: Vector3) -> void:
 				return
 			var dmg: float = 30.0 * main2.player.damage_mult()
 			main2.fx.damage_area(at, 3.2, dmg)
-			HFx.shockwave(main2, at, 3.2, Color(1.0, 0.05, 0.1), 0.35))
+			HFx.explosion(main2, at, 3.2, Color(1.0, 0.05, 0.1), "blood", 0.6))
 
 
 static func on_attacked(prog, combo: int, fwd: Vector3) -> void:
@@ -186,4 +186,4 @@ static func on_bite(prog, e) -> void:
 		return
 	var at: Vector3 = e.global_position
 	main.fx.damage_area(at, 4.5, 30.0 * main.player.damage_mult())
-	HFx.shockwave(main, at, 4.5, Color(0.9, 0.0, 0.08), 0.4)
+	HFx.explosion(main, at, 4.5, Color(0.9, 0.0, 0.08), "blood", 0.8)

@@ -369,7 +369,7 @@ func _stage_leap() -> void:
 		boss.set("in_air", false)
 		_set_boss(end_pos, yaw)
 		_play("hit", 0.05, 0.8, 0.0)
-		HFx.shockwave(main, end_pos, 7.0, Color(0.55, 0.5, 0.45), 0.5)
+		HFx.explosion(main, end_pos, 7.0, Color(0.55, 0.5, 0.45), "dust", 1.2) # VFX: the landing
 		HFx.puff(main, end_pos + Vector3(0, 0.3, 0), Color(0.3, 0.27, 0.25), 14, 0.3, 3.5)
 		_sfx("boss_slam", end_pos, 4.0)
 		_sfx("land_thud", end_pos, 6.0)
@@ -531,7 +531,7 @@ func _stage_burst() -> void:
 		_play("sprint", 0.05, 1.3)
 		_ring_flash()
 		HFx.puff(main, wall + Vector3(0, 1.8, 0), Color(0.45, 0.02, 0.05), 22, 0.35, 4.5)
-		HFx.shockwave(main, wall, 6.0, Color(0.6, 0.05, 0.08), 0.5)
+		HFx.explosion(main, wall, 6.0, Color(0.6, 0.05, 0.08), "dust", 1.3) # VFX: through the wall
 		_sfx("boss_slam_impact", wall, 5.0)
 		main.player.shake = maxf(main.player.shake, 0.4)
 		main.rumble(0.6, 1.0, 0.5))
@@ -545,7 +545,7 @@ func _stage_burst() -> void:
 		[end_pos + s * 7.0 + f * 2.5 + Vector3(0, 0.9, 0), func(): return boss.global_position + Vector3(0, h * 0.6, 0), 50.0])
 	cs.at(stop_t, func():
 		_set_boss(end_pos, end_facing)
-		HFx.shockwave(main, end_pos, 8.0, Color(0.55, 0.5, 0.45), 0.5)
+		HFx.explosion(main, end_pos, 8.0, Color(0.55, 0.5, 0.45), "dust", 1.2) # VFX: the charge stops
 		HFx.puff(main, end_pos + Vector3(0, 0.3, 0), Color(0.3, 0.27, 0.25), 14, 0.3, 4.0)
 		_sfx("boss_slam_impact", end_pos, 3.0)
 		_play("boss/roar", 0.2, 0.9)

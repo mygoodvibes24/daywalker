@@ -40,11 +40,16 @@ shader_type spatial;
 render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 uniform vec4 color : source_color = vec4(1.0);
 uniform float energy = 1.0;
-uniform int mode = 0; // 0 glow, 1 star streak, 2 ring, 3 arc, 4 pillar, 5 streak line
+uniform int mode = 0; // 0 glow, 1 star streak, 2 ring, 3 arc, 4 pillar, 5 streak line, 6 fireball
 uniform float progress = 0.0; // 0..1 over the sprite's life
 uniform float thick = 0.12;
 uniform float spin = 0.0;
 uniform bool billboard = false;
+float h1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float n1(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h1(i), h1(i + vec2(1, 0)), f.x), mix(h1(i + vec2(0, 1)), h1(i + vec2(1, 1)), f.x), f.y);
+}
 void vertex() {
 	if (billboard) {
 		mat4 mv = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
@@ -84,13 +89,30 @@ void fragment() {
 		float v = 1.0 - UV.y;
 		a = pow(v, 1.6) * (0.55 + 0.45 * sin(UV.x * 37.7 + TIME * 6.0) * sin(UV.x * 12.6 - TIME * 3.0));
 		core = pow(v, 6.0) * 0.5;
-	} else {
+	} else if (mode == 5) {
 		float across = exp(-q.y * q.y * 28.0);
 		float along = smoothstep(-1.0, -0.4, q.x) * (1.0 - smoothstep(0.6, 1.0, q.x));
 		a = across * along;
 		core = exp(-q.y * q.y * 200.0) * along;
+	} else {
+		// a fireball: a lumpy, turbulent ball that billows outward while its hot core burns out,
+		// leaving a dull red shell (the smoke emitter rolls up out of it). `spin` seeds the lumps.
+		float t = clamp(progress, 0.0, 1.0);
+		vec2 dr = vec2(spin * 1.7, spin * 0.9 - t * 1.8);
+		vec2 p = q * 2.2;
+		float n = n1(p * 1.1 + dr) * 0.5 + n1(p * 2.3 - dr * 1.3 + 4.0) * 0.3 + n1(p * 5.0 + dr * 2.0 + 9.0) * 0.2;
+		float body = 1.0 - r * (1.0 + t * 0.5) + (n - 0.5) * (0.9 + t * 0.6);
+		a = smoothstep(0.0, 0.32, body - t * 0.5);
+		core = smoothstep(0.2, 0.75, body - t * 0.9);
 	}
 	vec3 c = color.rgb * (a + core * 1.2);
+	if (mode == 6) {
+		// dull blood-red at the rim, the theme's fire in the body, a white-yellow heart
+		vec3 rim = color.rgb * vec3(0.4, 0.12, 0.06);
+		vec3 body = color.rgb * vec3(0.85, 0.6, 0.45);
+		c = mix(rim, body, smoothstep(0.1, 0.6, a)) * a * (1.0 - progress * 0.6);
+		c = mix(c, vec3(1.0, 0.78, 0.42), clamp(core * (0.9 - progress), 0.0, 1.0));
+	}
 	ALBEDO = min(c * energy, vec3(1.5)) * color.a; // HDR capped at 1.5 (the critic's V6): glows, never blows out
 	ALPHA = clamp(a * color.a, 0.0, 1.0);
 }
@@ -101,11 +123,28 @@ shader_type spatial;
 render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabled;
 uniform vec4 color : source_color = vec4(0.25, 0.0, 0.01, 0.8);
 uniform float seed = 0.0;
-uniform int mode = 0; // 0 blood splat, 1 crater scorch with cracks
+uniform int mode = 0; // 0 blood splat, 1 crater scorch with cracks, 2 blast scorch (soot, cooling embers)
+uniform float heat = 0.0; // mode 2: 1 just burnt (cracks glowing) .. 0 cold soot
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7)) + seed * 17.0) * 43758.5453); }
 float n2(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y);
+}
+vec2 h2(vec2 p) { return vec2(h(p), h(p + vec2(41.3, 17.9))); }
+// distance to the nearest Voronoi cell edge: the cracks of a burnt slab
+float cell_edge(vec2 x) {
+	vec2 n = floor(x); vec2 f = fract(x);
+	vec2 mg = vec2(0.0); vec2 mr = vec2(0.0); float md = 8.0;
+	for (int j = -1; j <= 1; j++) { for (int i = -1; i <= 1; i++) {
+		vec2 g = vec2(float(i), float(j)); vec2 rr = g + h2(n + g) - f; float d = dot(rr, rr);
+		if (d < md) { md = d; mr = rr; mg = g; }
+	} }
+	md = 8.0;
+	for (int j = -1; j <= 1; j++) { for (int i = -1; i <= 1; i++) {
+		vec2 g = mg + vec2(float(i), float(j)); vec2 rr = g + h2(n + g) - f;
+		if (dot(mr - rr, mr - rr) > 0.0001) { md = min(md, dot(0.5 * (mr + rr), normalize(rr - mr))); }
+	} }
+	return md;
 }
 void fragment() {
 	vec2 q = UV * 2.0 - 1.0;
@@ -118,6 +157,20 @@ void fragment() {
 		float drops = step(0.82, n2(q * 9.0 + seed * 3.0)) * (1.0 - smoothstep(0.7, 1.0, r));
 		a = max(a, drops);
 		ALBEDO = color.rgb * (0.7 + 0.3 * n2(q * 14.0));
+	} else if (mode == 2) {
+		// a blast scorch: a ragged soot burn, darkest at the heart, streaked outward, its cracks and
+		// a few embers glowing, then cooling to black
+		float n = n2(q * 3.0 + seed) * 0.6 + n2(q * 7.0 - seed) * 0.4;
+		float edge = 0.62 + 0.22 * n2(vec2(ang * 2.5, seed)) + 0.12 * n;
+		float body = 1.0 - smoothstep(edge - 0.35, edge, r);
+		float streak = pow(n2(vec2(ang * 9.0, seed * 2.0)), 3.0) * (1.0 - smoothstep(0.5, 1.0, r)) * smoothstep(0.2, 0.5, r);
+		a = clamp(body * (0.65 + 0.35 * n) + streak * 0.6, 0.0, 1.0);
+		float e = cell_edge(q * 4.0 + (vec2(n2(q * 6.0), n2(q * 6.0 + 5.0)) - 0.5) * 0.8 + seed);
+		float cr = 1.0 - smoothstep(0.02, 0.02 + fwidth(e) * 1.5 + 0.02, e);
+		float glow = (cr * 0.8 + step(0.86, n2(q * 13.0 + seed)) * 0.9) * body * (1.0 - smoothstep(0.1, edge, r) * 0.6);
+		vec3 hotc = mix(vec3(0.7, 0.08, 0.0), vec3(1.0, 0.55, 0.15), heat);
+		ALBEDO = mix(color.rgb * (0.6 + 0.4 * n), hotc, clamp(glow * heat * heat * 1.4, 0.0, 1.0));
+		a = max(a, glow * heat * 0.9);
 	} else {
 		// a crater: a scorched bowl with a hard lip and cracks running out past it
 		float rim = 1.0 - smoothstep(0.0, 0.08, abs(r - 0.45 - 0.06 * n2(vec2(ang * 3.0, seed))));
@@ -180,11 +233,18 @@ const M_RING := 2
 const M_ARC := 3
 const M_PILLAR := 4
 const M_STREAK := 5
+const M_FIRE := 6
 
 const POOL := {FLASH: 10, FLAT: 10, ARC: 10, PILLAR: 3, STREAK: 4}
+## Ground decals alive at once (blood splats, craters, blast scorches): a fixed pool, the oldest reused.
 const DECALS := 12
-const EMIT_POOL := {"sparks": 6, "mist": 6, "embers": 5, "debris": 3}
-const EMIT_BASE := {"sparks": 26, "mist": 10, "embers": 18, "debris": 12}
+const EMIT_POOL := {"sparks": 6, "mist": 6, "embers": 5, "debris": 3, "smoke": 4}
+const EMIT_BASE := {"sparks": 26, "mist": 10, "embers": 18, "debris": 12, "smoke": 12}
+## Each preset's own spread, speed and size (a burst re-aims a pooled emitter; these put back what
+## the last caller changed).
+const EMIT_SPREAD := {"sparks": 70.0, "mist": 35.0, "embers": 60.0, "debris": 50.0, "smoke": 40.0}
+const EMIT_VEL := {"sparks": [3.5, 9.0], "mist": [0.8, 2.6], "embers": [1.0, 3.5], "debris": [3.5, 7.5], "smoke": [0.5, 1.8]}
+const EMIT_SCALE := {"sparks": [0.6, 1.5], "mist": [0.5, 1.2], "embers": [0.5, 1.4], "debris": [0.5, 1.6], "smoke": [0.8, 1.5]}
 const LIGHTS := 2
 
 static var _kit: Node3D
@@ -200,6 +260,7 @@ static var _spark_mesh: ArrayMesh
 static var _soft_mesh: QuadMesh
 static var _ember_mesh: QuadMesh
 static var _debris_mesh: SphereMesh
+static var _smoke_mesh: QuadMesh
 
 var main
 var _sprites := {} # kind -> Array of slot dictionaries
@@ -208,7 +269,8 @@ var _decals: Array = []
 var _decal_next := 0
 var _emit := {} # preset -> Array[CPUParticles3D]
 var _emit_next := {}
-var _emit_off := {} # emitter -> msec when its burst is over (hidden after)
+var _emit_off := {} # emitter -> _clock_ms when its burst is over (hidden after)
+var _clock_ms := 0.0 # the kit's own clock (frame time, not the wall clock: a hitch or a slow frame never hides a burst early)
 var _built_k := -1.0
 var _lights: Array[OmniLight3D] = []
 var _light_t: Array = []
@@ -346,7 +408,9 @@ static func _shared() -> void:
 	_debris_mesh.height = 0.045
 	_debris_mesh.radial_segments = 6
 	_debris_mesh.rings = 3
-	allocs += 8
+	_smoke_mesh = QuadMesh.new()
+	_smoke_mesh.size = Vector2(1.0, 1.0)
+	allocs += 9
 
 
 ## A crescent with UVs: u along the arc (0..1), v across (0 inner .. 1 outer). Lies in XZ, opens to +Z.
@@ -568,9 +632,44 @@ func _make_emitter(preset: String) -> CPUParticles3D:
 			p.damping_max = 2.5
 			p.scale_amount_min = 0.5
 			p.scale_amount_max = 1.4
-			ramp.set_color(0, Color(1, 1, 1, 1))
-			ramp.add_point(0.6, Color(1, 1, 1, 0.7))
-			ramp.set_color(ramp.get_point_count() - 1, Color(1, 1, 1, 0.0))
+			# white-hot when thrown, the caller's colour in flight, cooling to a dull red speck
+			ramp.set_color(0, Color(1.0, 0.95, 0.85, 1.0))
+			ramp.add_point(0.25, Color(1, 1, 1, 0.95))
+			ramp.add_point(0.7, Color(0.75, 0.4, 0.3, 0.6))
+			ramp.set_color(ramp.get_point_count() - 1, Color(0.4, 0.12, 0.08, 0.0))
+		"smoke":
+			# the smoke an explosion rolls into: soft lumpy billboards, lit by the fire at birth,
+			# darkening to ash grey as they rise, spread and thin out (alpha, never additive)
+			p.mesh = _smoke_mesh
+			m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+			m.albedo_texture = _smoke_tex()
+			m.render_priority = 1
+			p.lifetime = 1.9
+			p.explosiveness = 0.8
+			p.spread = 40.0
+			p.direction = Vector3.UP
+			p.initial_velocity_min = 0.5
+			p.initial_velocity_max = 1.8
+			p.gravity = Vector3(0, 1.1, 0)
+			p.damping_min = 1.0
+			p.damping_max = 2.2
+			p.angle_min = -180.0
+			p.angle_max = 180.0
+			p.angular_velocity_min = -30.0
+			p.angular_velocity_max = 30.0
+			p.scale_amount_min = 0.8
+			p.scale_amount_max = 1.5
+			var sc2 := Curve.new()
+			sc2.add_point(Vector2(0.0, 0.35))
+			sc2.add_point(Vector2(0.4, 0.8))
+			sc2.add_point(Vector2(1.0, 1.0))
+			p.scale_amount_curve = sc2
+			ramp.set_color(0, Color(1.0, 0.62, 0.32, 0.0))
+			ramp.add_point(0.07, Color(0.75, 0.4, 0.2, 0.85))
+			ramp.add_point(0.25, Color(0.4, 0.35, 0.31, 0.8))
+			ramp.add_point(0.65, Color(0.3, 0.29, 0.28, 0.55))
+			ramp.set_color(ramp.get_point_count() - 1, Color(0.24, 0.24, 0.24, 0.0))
+			allocs += 1
 		"debris":
 			p.mesh = _debris_mesh
 			m.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
@@ -608,6 +707,33 @@ static func _soft_tex() -> ImageTexture:
 	_soft = ImageTexture.create_from_image(img)
 	allocs += 1
 	return _soft
+
+
+## A smoke puff: a soft round falloff broken up by two octaves of noise into lumps (48 px, one for
+## the whole kit: a billboard rotated per particle never shows the same puff twice).
+static var _smoke: ImageTexture
+static func _smoke_tex() -> ImageTexture:
+	if _smoke != null:
+		return _smoke
+	var n := 48
+	var fn := FastNoiseLite.new()
+	fn.seed = 11
+	fn.frequency = 0.09
+	fn.fractal_octaves = 2
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var u := (x + 0.5) / n * 2.0 - 1.0
+			var v := (y + 0.5) / n * 2.0 - 1.0
+			var r := sqrt(u * u + v * v)
+			var nz := fn.get_noise_2d(x, y) * 0.5 + 0.5
+			var a := clampf(1.0 - r * (1.15 - 0.45 * nz), 0.0, 1.0)
+			a = a * a * (3.0 - 2.0 * a) * (0.75 + 0.25 * nz)
+			var shade := 0.75 + 0.25 * nz # lumps catch more light than the folds
+			img.set_pixel(x, y, Color(shade, shade, shade, a))
+	_smoke = ImageTexture.create_from_image(img)
+	allocs += 1
+	return _smoke
 
 
 # ---------------------------------------------------------------- slots
@@ -664,14 +790,16 @@ func _decal(pos: Vector3, radius: float, c: Color, life: float, mode := 0) -> vo
 	_decal_next = (_decal_next + 1) % _decals.size()
 	var mi: MeshInstance3D = d.mi
 	var gy := _gy(pos)
-	mi.global_transform = Transform3D(Basis(Vector3.UP, randf() * TAU).scaled(Vector3(radius, 1.0, radius)) * Basis(Vector3.RIGHT, -PI / 2.0), Vector3(pos.x, gy + 0.03 + randf() * 0.01, pos.z))
+	mi.global_transform = Transform3D(Basis(Vector3.UP, randf() * TAU).scaled(Vector3(radius, 1.0, radius)) * Basis(Vector3.RIGHT, -PI / 2.0), Vector3(pos.x, gy + 0.12 + randf() * 0.01, pos.z))
 	(d.mat as ShaderMaterial).set_shader_parameter("color", c)
 	(d.mat as ShaderMaterial).set_shader_parameter("seed", randf() * 10.0)
 	(d.mat as ShaderMaterial).set_shader_parameter("mode", mode)
+	(d.mat as ShaderMaterial).set_shader_parameter("heat", 1.0 if mode == 2 else 0.0)
 	d.t = 0.0
 	d.life = life
 	d.a = c.a
 	d.c = c
+	d.mode = mode
 	mi.visible = true
 
 
@@ -686,15 +814,16 @@ func _burst(preset: String, pos: Vector3, dir: Vector3, c: Color, spread := -1.0
 	p.direction = dir.normalized() if dir.length() > 0.01 else Vector3.UP
 	p.color = c
 	p.flatness = flat
-	var base := {"sparks": 70.0, "mist": 35.0, "embers": 60.0, "debris": 50.0}
-	p.spread = spread if spread >= 0.0 else float(base[preset])
-	var vb := {"sparks": [3.5, 9.0], "mist": [0.8, 2.6], "embers": [1.0, 3.5], "debris": [3.5, 7.5]}
-	p.initial_velocity_min = vb[preset][0] * vel
-	p.initial_velocity_max = vb[preset][1] * vel
+	p.spread = spread if spread >= 0.0 else float(EMIT_SPREAD[preset])
+	p.initial_velocity_min = EMIT_VEL[preset][0] * vel
+	p.initial_velocity_max = EMIT_VEL[preset][1] * vel
+	p.scale_amount_min = EMIT_SCALE[preset][0]
+	p.scale_amount_max = EMIT_SCALE[preset][1]
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_POINT
 	p.visible = true
 	p.restart()
 	p.emitting = true
-	_emit_off[p] = Time.get_ticks_msec() + int((p.lifetime + 0.2) * 1000.0 / maxf(Engine.time_scale, 0.05))
+	_emit_off[p] = _clock_ms + int((p.lifetime + 0.2) * 1000.0 / maxf(Engine.time_scale, 0.05))
 	return p
 
 
@@ -731,9 +860,15 @@ func _gy(p: Vector3) -> float:
 	if pl != null and is_instance_valid(pl) and pl is CollisionObject3D:
 		q.exclude = [(pl as CollisionObject3D).get_rid()]
 	var hit := space.intersect_ray(q)
+	var ty: float = preload("res://scripts/map/terrain.gd").height_at(p.x, p.z)
 	if not hit.is_empty() and (hit.normal as Vector3).y > 0.7:
-		return float(hit.position.y)
-	return preload("res://scripts/map/terrain.gd").height_at(p.x, p.z)
+		var hy := float(hit.position.y)
+		# the open street has no floor collider over a cellar's: a hit well under the street, from a
+		# point standing on it, is the cellar (decals and telegraphs were drawn 3 m underground there)
+		if hy < ty - 0.25 and p.y > ty - 0.25:
+			return ty
+		return hy
+	return ty
 
 
 static func _player(m):
@@ -755,7 +890,8 @@ static func punch(m, amount: float, shake := 0.0) -> void:
 # ---------------------------------------------------------------- per frame
 func _process(delta: float) -> void:
 	var real_dt := delta / maxf(Engine.time_scale, 0.01)
-	var now := Time.get_ticks_msec()
+	_clock_ms += real_dt * 1000.0
+	var now := _clock_ms
 	for kind in _sprites:
 		for s in _sprites[kind]:
 			var mi: MeshInstance3D = s.mi
@@ -791,8 +927,10 @@ func _process(delta: float) -> void:
 			continue
 		var c2: Color = d.c
 		(d.mat as ShaderMaterial).set_shader_parameter("color", Color(c2.r, c2.g, c2.b, d.a * (1.0 - smoothstep(d.life * 0.6, d.life, d.t))))
+		if int(d.get("mode", 0)) == 2: # a blast scorch cools: its embers die over the first ~2.5 s
+			(d.mat as ShaderMaterial).set_shader_parameter("heat", clampf(1.0 - d.t / 2.5, 0.0, 1.0))
 	for p in _emit_off.keys():
-		if now >= int(_emit_off[p]):
+		if now >= float(_emit_off[p]):
 			(p as CPUParticles3D).visible = false
 			_emit_off.erase(p)
 	for i in _lights.size():
@@ -954,6 +1092,123 @@ static func kick_hit(m, pos: Vector3, dir: Vector3, big := false) -> void:
 	punch(m, 0.07 if big else 0.045)
 
 
+# ---------------------------------------------------------------- effects: explosions and ground waves
+## A theme colour toned toward natural fire (a boss's crimson, pink or violet keeps a hint of itself
+## but burns like fire, not neon). The colour-blind palettes are left alone.
+static func natural(c: Color) -> Color:
+	if int(preload("res://scripts/hunt/hunt_fx.gd").opt("colorblind", 0)) != 0:
+		return c
+	return Color(1.0, 0.42, 0.12).lerp(Color(c.r, c.g, c.b), 0.3)
+
+
+## An explosion on the ground at `pos` (`radius` m of blast): a short white-hot flash and a light pop,
+## a fireball whose core burns out and rolls up into smoke, embers, grit and stone chips, a dust ring
+## running out along the street, a blast scorch that glows, cools and fades over several seconds, and a
+## small camera kick. `kind`: "fire" (a slam, a flare), "blood" (a death, the Rite: blood mist and a
+## blood splat in place of most of the fire), "dust" (a landing: no fireball, a crater and a dust
+## cloud). `c` tints the fire; `power` (0.3..1.5) scales size, light and kick. All pooled: nothing is
+## allocated per explosion, and the scorch takes a slot of the capped decal pool (DECALS).
+static func explosion(m, pos: Vector3, radius: float, c := Color(1.0, 0.45, 0.12), kind := "fire", power := 1.0) -> void:
+	var k := kit(m)
+	if k == null:
+		return
+	_bump("explosion")
+	power = clampf(power, 0.3, 1.5)
+	var fc := natural(c)
+	var g := Vector3(pos.x, _ground(pos) + 0.1, pos.z) # the street plates sit ~10 cm over the terrain
+	var fk := _flash_k()
+	var sz := clampf(radius * 0.32, 0.6, 3.0) * (0.75 + 0.25 * power)
+	var flat := Basis(Vector3.RIGHT, -PI / 2.0)
+	var blood := kind == "blood"
+	var dust := kind == "dust"
+	# 1. the flash: a white-hot pop, gone in a few frames, and its light on the street around it
+	var fl := Color(1.0, 0.86, 0.62, 0.85) if not blood else Color(1.0, 0.45, 0.32, 0.7)
+	if dust:
+		fl = Color(1.0, 0.9, 0.8, 0.35)
+	k._sprite(FLASH, M_GLOW, Transform3D(Basis(), g + Vector3(0, sz * 0.45, 0)), fl, 0.09, Vector3.ONE * sz * 0.7, Vector3.ONE * sz * 1.7 * fk, 1.4)
+	var lc := Color(1.0, 0.62, 0.32).lerp(fc, 0.35)
+	k._light(g + Vector3(0, 1.2, 0), lc, (2.5 if dust else 5.5) * power, 6.0 + radius, 0.24)
+	# 2. the fireball: two lumpy balls, the second rising off the first, burning out to a red shell
+	if not dust:
+		var a := 0.95 if not blood else 0.6
+		var s1: Dictionary = k._sprite(FLASH, M_FIRE, Transform3D(Basis(), g + Vector3(0, sz * 0.5, 0)), Color(fc.r, fc.g, fc.b, a), 0.6, Vector3.ONE * sz * 0.55, Vector3.ONE * sz * 1.35, 0.9)
+		s1.vel = Vector3(0, 0.9 * sz, 0)
+		var s2: Dictionary = k._sprite(FLASH, M_FIRE, Transform3D(Basis(), g + Vector3(randf_range(-0.2, 0.2) * sz, sz * 0.75, randf_range(-0.2, 0.2) * sz)), Color(fc.r, fc.g * 0.85, fc.b, a * 0.8), 0.75, Vector3.ONE * sz * 0.35, Vector3.ONE * sz * 1.05, 0.8)
+		s2.vel = Vector3(0, 1.2 * sz, 0)
+	# 3. the smoke it rolls into: born in the fire's light, rising and spreading to ash grey
+	var sm: CPUParticles3D = k._burst("smoke", g + Vector3(0, sz * 0.45, 0), Vector3.UP, Color(1, 1, 1) if not dust else Color(0.85, 0.8, 0.75), 55.0, 0.7 + 0.4 * power)
+	if sm != null:
+		sm.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+		sm.emission_sphere_radius = sz * 0.45
+		sm.scale_amount_min = sz * 0.9
+		sm.scale_amount_max = sz * 1.7
+	# 4. embers and 5. grit: thrown up and out, falling back
+	if not dust:
+		var ec := Color(1.0, 0.5, 0.16).lerp(fc, 0.3) if not blood else Color(0.9, 0.12, 0.05)
+		k._burst("embers", g + Vector3(0, sz * 0.4, 0), Vector3.UP, ec, 75.0, 1.1 + 0.5 * power)
+	k._burst("debris", g + Vector3(0, 0.12, 0), Vector3.UP, Color(0.2, 0.17, 0.15), 55.0, 0.8 + 0.35 * power)
+	k._burst("sparks", g + Vector3(0, 0.3, 0), Vector3.UP, Color(1.0, 0.7, 0.4) if not blood else Color(0.9, 0.25, 0.15), 70.0, 0.9 * power)
+	# 6. the blast front: dust thrown flat along the ground and a faint warm ring under it
+	var dr: CPUParticles3D = k._burst("mist", g + Vector3(0, 0.15, 0), Vector3.UP * 0.05, Color(0.22, 0.2, 0.18, 0.7), 180.0, clampf(radius * 0.55, 1.2, 5.0), 0.95)
+	if dr != null:
+		dr.scale_amount_min = 0.9
+		dr.scale_amount_max = 1.8
+	k._sprite(FLAT, M_RING, Transform3D(flat, g + Vector3(0, 0.04, 0)), Color(1.0, 0.6, 0.3, 0.28 if not dust else 0.18), 0.4, Vector3.ONE * 0.4, Vector3.ONE * radius, 1.0, 0.05)
+	# blood: the spray and the mist that hangs where it burst
+	if blood:
+		k._burst("mist", g + Vector3(0, sz * 0.5, 0), Vector3.UP, Color(0.42, 0.0, 0.03, 0.5), 75.0, 1.8 * power)
+		preload("res://scripts/hunt/hunt_fx.gd").blood_spray(m, g + Vector3(0, 0.6, 0), Vector3.UP, 18, 1.1 + 0.3 * power)
+	# 7. what it leaves on the street: a scorch that cools over a few seconds (a crater for a landing,
+	# soot over a blood splat for a death), fading out by 8 s
+	var dsz := clampf(radius * 0.42, 0.9, 4.5)
+	if dust:
+		k._decal(g, dsz * 0.8, Color(0.05, 0.045, 0.04, 0.85), 8.0, 1)
+	else:
+		k._decal(g, dsz, Color(0.035, 0.028, 0.024, 0.92), 8.0, 2)
+		if blood:
+			k._decal(g + Vector3(randf_range(-0.4, 0.4), 0, randf_range(-0.4, 0.4)), dsz * 0.6, Color(0.2, 0.0, 0.01, 0.85), 8.0, 0)
+	# 8. the camera feels it (the callers add their own shake for the hit itself)
+	punch(m, 0.04 + 0.05 * power)
+
+
+## A ground wave (a howl, a phase change, a revive, a small Rite burst): no fire, a dust ring torn
+## along the street, grit and a faint warm ring at its front. `seconds` paces the ring.
+static func ground_wave(m, pos: Vector3, radius: float, c := Color(1.0, 0.45, 0.2), seconds := 0.45) -> void:
+	var k := kit(m)
+	if k == null:
+		return
+	_bump("ground_wave")
+	var g := Vector3(pos.x, _ground(pos) + 0.1, pos.z) # the street plates sit ~10 cm over the terrain
+	var tc := natural(c)
+	k._sprite(FLAT, M_RING, Transform3D(Basis(Vector3.RIGHT, -PI / 2.0), g + Vector3(0, 0.04, 0)), Color(tc.r, tc.g, tc.b, 0.3), maxf(seconds, 0.2), Vector3.ONE * 0.4, Vector3.ONE * radius, 1.0, 0.04)
+	var dr: CPUParticles3D = k._burst("mist", g + Vector3(0, 0.15, 0), Vector3.UP * 0.05, Color(0.22, 0.2, 0.18, 0.65), 180.0, clampf(radius * 0.5, 1.0, 5.0), 0.95)
+	if dr != null:
+		dr.scale_amount_min = 0.8
+		dr.scale_amount_max = 1.6
+	if radius >= 3.0:
+		k._burst("debris", g + Vector3(0, 0.1, 0), Vector3.UP, Color(0.12, 0.1, 0.09), 70.0, 0.6)
+
+
+## A puff (hunt_fx.gd puff): dust, blood mist or ash, alpha-blended soft billboards. `spread` m
+## sets how far it billows; `size` scales the puffs. Bright colours (a boss's blink) leave a few embers.
+static func dust(m, pos: Vector3, c: Color, size := 0.18, spread := 2.5) -> void:
+	var k := kit(m)
+	if k == null:
+		return
+	_bump("dust")
+	var tc := c
+	var bright := maxf(c.r, maxf(c.g, c.b)) > 0.7
+	if bright: # a glowing colour reads as blood mist and embers, never a neon cloud
+		tc = Color(c.r * 0.7, c.g * 0.25 + 0.03, c.b * 0.25 + 0.03)
+	var p: CPUParticles3D = k._burst("mist", pos, Vector3.UP, Color(tc.r, tc.g, tc.b, 0.35 if bright else 0.7), 180.0, clampf(spread / (1.8 if bright else 2.5), 0.3, 2.5), 0.4)
+	if p != null:
+		var s := clampf(size / 0.18, 0.4, 2.2)
+		p.scale_amount_min = 0.5 * s
+		p.scale_amount_max = 1.2 * s
+	if bright:
+		k._burst("embers", pos, Vector3.UP, natural(c), 120.0, clampf(spread / 3.0, 0.3, 1.5))
+
+
 # ---------------------------------------------------------------- effects: the Weapon Arts
 ## Silver Nova (longsword): a controlled silver ring wave along the ground with a thin shimmering band
 ## and radial sparks. No disc, no white screen: the ring is thin and the band is faint.
@@ -992,7 +1247,7 @@ static func art_wave(m, xf: Transform3D, life: float, vel := Vector3.ZERO) -> Me
 	k._trail_emit.global_position = xf.origin
 	k._trail_emit.visible = true
 	k._trail_emit.emitting = true
-	k._emit_off[k._trail_emit] = Time.get_ticks_msec() + int((life + 0.6) * 1000.0)
+	k._emit_off[k._trail_emit] = k._clock_ms + int((life + 0.6) * 1000.0)
 	return s.mi
 
 
@@ -1132,28 +1387,48 @@ static func art_rupture(m, at: Vector3) -> void:
 
 
 # ---------------------------------------------------------------- effects: power-ups and pickups
-## A rank-up / level-up / Blood Rite pick: a pillar of light rising off Sol, a ground ring, motes.
-static func pillar_burst(m, pos: Vector3, c := Color(1.0, 0.72, 0.3)) -> void:
+## A rank-up / level-up / Blood Rite pick: the street flares up around Sol. A short flash and light
+## pop, a burst of fire at his feet whose heat rises as a faint shimmering column, a column of embers,
+## ash and smoke rolling off it, and a scorch ring burnt into the ground that cools and fades.
+## `blood` (the Rite): the fire is blood instead, a spray and a splat.
+static func pillar_burst(m, pos: Vector3, c := Color(1.0, 0.72, 0.3), blood := false) -> void:
 	var k := kit(m)
 	if k == null:
 		return
 	_bump("pillar")
-	var g := Vector3(pos.x, _ground(pos) + 0.05, pos.z)
-	k._sprite(PILLAR, M_PILLAR, Transform3D(Basis(), g + Vector3(0, 1.6, 0)), Color(c.r, c.g, c.b, 0.7), 1.1, Vector3(0.35, 3.2, 0.35), Vector3(0.7, 3.6, 0.7), 1.0)
-	k._sprite(PILLAR, M_PILLAR, Transform3D(Basis(), g + Vector3(0, 1.0, 0)), Color(1.0, 0.95, 0.85, 0.45), 0.8, Vector3(0.15, 2.0, 0.15), Vector3(0.3, 2.4, 0.3), 1.0)
-	k._sprite(FLAT, M_RING, Transform3D(Basis(Vector3.RIGHT, -PI / 2.0), g), Color(c.r, c.g, c.b, 0.8), 0.6, Vector3.ONE * 0.3, Vector3.ONE * 2.6, 1.1, 0.08)
-	k._burst("embers", g + Vector3(0, 0.2, 0), Vector3.UP, c, 25.0, 1.4)
-	k._light(g + Vector3(0, 1.5, 0), c, 3.0, 6.0, 0.4)
+	var g := Vector3(pos.x, _ground(pos) + 0.1, pos.z) # the street plates sit ~10 cm over the terrain
+	var tc := natural(c) if not blood else Color(0.75, 0.04, 0.06)
+	var fk := _flash_k()
+	k._sprite(FLASH, M_GLOW, Transform3D(Basis(), g + Vector3(0, 0.9, 0)), Color(1.0, 0.82, 0.6, 0.55) if not blood else Color(1.0, 0.35, 0.3, 0.45), 0.12, Vector3.ONE * 0.6, Vector3.ONE * 1.8 * fk, 1.2)
+	k._sprite(PILLAR, M_PILLAR, Transform3D(Basis(), g + Vector3(0, 1.6, 0)), Color(tc.r, tc.g, tc.b, 0.3), 1.0, Vector3(0.3, 2.6, 0.3), Vector3(0.75, 3.4, 0.75), 0.9)
+	if not blood:
+		var f: Dictionary = k._sprite(FLASH, M_FIRE, Transform3D(Basis(), g + Vector3(0, 0.45, 0)), Color(tc.r, tc.g, tc.b, 0.75), 0.55, Vector3.ONE * 0.45, Vector3.ONE * 1.3, 0.85)
+		f.vel = Vector3(0, 1.4, 0)
+	k._burst("embers", g + Vector3(0, 0.2, 0), Vector3.UP, tc, 16.0, 2.0)
+	k._burst("embers", g + Vector3(0, 0.1, 0), Vector3.UP, Color(1.0, 0.8, 0.5) if not blood else Color(0.85, 0.1, 0.06), 50.0, 1.1)
+	var sm: CPUParticles3D = k._burst("smoke", g + Vector3(0, 0.3, 0), Vector3.UP, Color(0.9, 0.88, 0.86) if not blood else Color(0.6, 0.25, 0.25), 30.0, 0.8)
+	if sm != null:
+		sm.scale_amount_min = 0.6
+		sm.scale_amount_max = 1.1
+	k._burst("mist", g + Vector3(0, 0.12, 0), Vector3.UP * 0.05, Color(0.3, 0.27, 0.25, 0.5) if not blood else Color(0.4, 0.0, 0.04, 0.7), 180.0, 1.3, 0.95)
+	k._sprite(FLAT, M_RING, Transform3D(Basis(Vector3.RIGHT, -PI / 2.0), g + Vector3(0, 0.03, 0)), Color(tc.r, tc.g, tc.b, 0.3), 0.5, Vector3.ONE * 0.3, Vector3.ONE * 2.4, 1.0, 0.05)
+	if blood:
+		k._decal(g, 1.2, Color(0.2, 0.0, 0.01, 0.85), 7.0, 0)
+		preload("res://scripts/hunt/hunt_fx.gd").blood_spray(m, g + Vector3(0, 0.4, 0), Vector3.UP, 18, 1.2)
+	else:
+		k._decal(g, 1.1, Color(0.04, 0.032, 0.028, 0.8), 6.0, 2)
+	k._light(g + Vector3(0, 1.5, 0), tc.lerp(Color(1.0, 0.7, 0.4), 0.4), 3.0, 6.0, 0.4)
+	punch(m, 0.04)
 
 
-## The Blood Rite pick: the pillar in crimson, a second ring and blood motes.
+## The Blood Rite pick: the burst in blood (a spray, crimson mist and a splat), no fire.
 static func rite_burst(m, pos: Vector3) -> void:
-	pillar_burst(m, pos, Color(0.95, 0.06, 0.12))
+	pillar_burst(m, pos, Color(0.95, 0.06, 0.12), true)
 	var k := kit(m)
 	if k == null:
 		return
 	_bump("rite")
-	k._burst("mist", pos + Vector3(0, 0.3, 0), Vector3.UP, Color(0.5, 0.0, 0.05, 0.7), 180.0, 1.2, 0.85)
+	k._burst("mist", pos + Vector3(0, 0.6, 0), Vector3.UP, Color(0.42, 0.0, 0.04, 0.75), 70.0, 1.3)
 
 
 ## A loot pickup: a small sparkle in the item's rarity colour.

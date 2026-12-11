@@ -142,7 +142,7 @@ func _slam(power: float) -> void:
 		return
 	slammed = true
 	var pos: Vector3 = main.player.global_position
-	HFx.shockwave(main, pos, 3.0 + 6.0 * power, Color(1.0, 0.2, 0.15), 0.5)
+	HFx.explosion(main, pos, 3.0 + 6.0 * power, Color(1.0, 0.2, 0.15), "dust", 0.5 + 0.7 * power) # VFX: Sol lands
 	HFx.puff(main, pos + Vector3(0, 0.3, 0), Color(0.22, 0.2, 0.19), 12, 0.16, 2.0 + 3.0 * power)
 	main.player.shake = maxf(main.player.shake, 0.3 + 0.4 * power)
 	main.rumble(0.4, 0.8 * power, 0.35)
