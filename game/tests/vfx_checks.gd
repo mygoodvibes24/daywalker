@@ -95,6 +95,7 @@ func run(t: SceneTree, m, chk: Callable) -> bool:
 	for fx in ["wave", "launch", "rush", "whirl", "slam", "lash", "rupture", "flurry", "nova"]:
 		all_fx = all_fx and int(Vfx.fired.get(fx, 0)) > 0
 	ok = _ok("each of the nine Arts has its own effect", all_fx) and ok
+	ok = await _ground_fx(p, kit) and ok
 	# ---- Sol hit: an edge vignette pulse, softened by reduced flashing
 	p.invuln_t = 0.0
 	p.dash_t = 0.0
@@ -183,4 +184,90 @@ func run(t: SceneTree, m, chk: Callable) -> bool:
 	p.hp = p.max_hp
 	p.invuln_t = 0.0
 	main.clear_slowmo()
+	return ok
+
+
+## The combat-effects rebuild: the boss ground telegraphs (a spreading, cracking stain / a scorched
+## streak, keeping their timing) and the explosions (flash, fireball, smoke, embers, grit, a scorch
+## that cools), all pooled or freed, the decals capped.
+func _ground_fx(p, kit) -> bool:
+	var ok := true
+	var HFx = load("res://scripts/hunt/hunt_fx.gd")
+	var at: Vector3 = p.global_position + Vector3(0, 0, 4)
+	# ---- the circle: counted as a floor decal, a stain that spreads over `seconds`, then gone
+	var d0: int = HFx.decals
+	var c: Node3D = HFx.circle_telegraph(main, at, 4.0, 1.0, Color(1.0, 0.1, 0.05))
+	var quads := 0
+	var emitters := 0
+	var mat: ShaderMaterial = null
+	for ch in c.get_children():
+		if ch is MeshInstance3D and (ch as MeshInstance3D).material_override is ShaderMaterial:
+			quads += 1
+			mat = (ch as MeshInstance3D).material_override
+		elif ch is CPUParticles3D:
+			emitters += 1
+	await _frames(30)
+	var mid := float(mat.get_shader_parameter("progress")) if mat != null else -1.0
+	var embers_on := false
+	for ch in c.get_children():
+		if ch is CPUParticles3D and (ch as CPUParticles3D).emitting:
+			embers_on = true
+	ok = _ok("circle telegraph: a soot + ember stain (%d quads, %d emitters), half spread at half time (%.2f), dust lifting at its edge, one floor decal counted" % [quads, emitters, mid],
+		HFx.decals == d0 + 1 and quads == 2 and emitters == 2 and absf(mid - 0.5) < 0.12 and embers_on) and ok
+	var wc: WeakRef = weakref(c)
+	await _frames(36)
+	ok = _ok("circle telegraph frees itself after its seconds (1.0 s)", wc.get_ref() == null) and ok
+	# ---- the line: a streak whose hot leading edge reaches the lane's end at 60% of its time
+	var l: Node3D = HFx.line_telegraph(main, at, Vector3.FORWARD, 10.0, 2.6, 1.0, Color(1.0, 0.05, 0.15))
+	var lead: CPUParticles3D = null
+	for ch in l.get_children():
+		if ch is CPUParticles3D:
+			lead = ch
+	await _frames(40)
+	var lz := lead.position.z if lead != null else -1.0
+	ok = _ok("line telegraph: its burning leading edge has run the lane by 60%% of the time (%.1f of 10 m)" % lz, HFx.decals == d0 + 2 and lz > 9.5) and ok
+	var wl: WeakRef = weakref(l)
+	await _frames(26)
+	ok = _ok("line telegraph frees itself after its seconds (1.0 s)", wl.get_ref() == null) and ok
+	# ---- explosions: every part fires, nothing allocated once warm, the decals capped
+	for kind in ["fire", "blood", "dust"]:
+		Vfx.explosion(main, at, 5.0, Color(0.9, 0.0, 0.12), kind, 1.0)
+	await _frames(2)
+	var smoke_on := false
+	for e2 in kit._emit["smoke"]:
+		smoke_on = smoke_on or (e2 as CPUParticles3D).visible
+	var fires := 0
+	for s in kit._sprites[Vfx.FLASH]:
+		if (s.mi as MeshInstance3D).visible and int(s.mode) == Vfx.M_FIRE:
+			fires += 1
+	var scorch := {}
+	for dd in kit._decals:
+		if (dd.mi as MeshInstance3D).visible and int(dd.get("mode", 0)) == 2:
+			scorch = dd
+	ok = _ok("explosion: fireballs (%d), smoke rolling up, a blast scorch on the ground" % fires, fires >= 2 and smoke_on and not scorch.is_empty()) and ok
+	var a0: int = Vfx.allocs
+	var n0: int = kit.get_child_count()
+	var o0: int = int(Performance.get_monitor(Performance.OBJECT_COUNT))
+	for i in 20:
+		Vfx.explosion(main, at + Vector3(i * 0.5, 0, 0), 6.0, Color(1.0, 0.4, 0.1), ["fire", "blood", "dust"][i % 3], 1.2)
+		HFx.puff(main, at, Color(0.3, 0.27, 0.25), 12, 0.2, 2.0)
+		HFx.shockwave(main, at, 6.0, Color(1.0, 0.5, 0.1), 0.5)
+	await _frames(2)
+	var o1: int = int(Performance.get_monitor(Performance.OBJECT_COUNT))
+	var live_decals := 0
+	for dd in kit._decals:
+		if (dd.mi as MeshInstance3D).visible:
+			live_decals += 1
+	ok = _ok("20 explosions + puffs + ground waves allocate nothing (kit allocs %d -> %d, nodes %d -> %d, objects %+d) and decals stay capped (%d <= %d)" % [a0, Vfx.allocs, n0, kit.get_child_count(), o1 - o0, live_decals, Vfx.DECALS],
+		Vfx.allocs == a0 and kit.get_child_count() == n0 and o1 - o0 < 40 and live_decals <= Vfx.DECALS) and ok
+	# the scorch cools (its embers die) and fades out by its life
+	var probe := {}
+	for dd in kit._decals:
+		if (dd.mi as MeshInstance3D).visible and int(dd.get("mode", 0)) == 2:
+			probe = dd
+	await _frames(120)
+	var heat := float((probe.mat as ShaderMaterial).get_shader_parameter("heat")) if not probe.is_empty() else 1.0
+	ok = _ok("the blast scorch cools over seconds (heat %.2f at 2 s) and is still on the street" % heat, not probe.is_empty() and heat < 0.4 and (probe.mi as MeshInstance3D).visible) and ok
+	await _frames(400)
+	ok = _ok("and fades away by its life (8 s)", not (probe.mi as MeshInstance3D).visible) and ok
 	return ok

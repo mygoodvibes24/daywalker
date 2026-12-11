@@ -234,7 +234,7 @@ func _arrive_pop() -> void:
 	var tw := create_tween()
 	tw.tween_property(visual, "scale", Vector3.ONE, 1.1).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 	HFx.puff(main, global_position + Vector3(0, 1.2, 0), aura_color, 18, 0.28, 4.0)
-	HFx.shockwave(main, global_position, 9.0, aura_color, 0.7)
+	HFx.explosion(main, global_position, 9.0, aura_color, "dust", 1.1) # VFX: it lands
 	_play_all("boss/stance", 0.0, 0.7)
 	anim_lock_t = intro_t
 	_sfx("boss_slam", global_position, -4.0) # AUDIO HOOK: the entrance lands
@@ -813,8 +813,7 @@ func _act(delta: float, p) -> Vector3:
 
 func _impact(p) -> void:
 	var c: Vector3 = global_position
-	HFx.shockwave(main, c, atk.radius * 1.15, aura_color, 0.4)
-	HFx.puff(main, c + Vector3(0, 0.3, 0), Color(0.35, 0.3, 0.28), 12, 0.25, atk.radius)
+	HFx.explosion(main, c, atk.radius * 1.15, aura_color, "fire", 1.0) # VFX: flash, fireball, smoke, embers, grit, scorch
 	_sfx("boss_slam", c, 2.0) # AUDIO HOOK
 	var d := Vector2(p.global_position.x - c.x, p.global_position.z - c.z).length()
 	if d < atk.radius and p.global_position.y < c.y + 2.0:
@@ -1051,7 +1050,7 @@ func _die(drained: bool) -> void:
 	main.on_enemy_killed(self, drained)
 	died.emit(self)
 	HFx.puff(main, global_position + Vector3(0, 1.5, 0), aura_color, 22, 0.3, 4.5)
-	HFx.shockwave(main, global_position, 10.0, aura_color, 0.8)
+	HFx.explosion(main, global_position, 10.0, aura_color, "blood", 1.4) # VFX: it bursts
 	_sfx("boss_slam", global_position, 0.0) # AUDIO HOOK
 	_sfx("vamp_burn" if kind == 0 else "wolf_howl", global_position, 2.0)
 	var clipped := _play_all("death", 0.1, 0.9)

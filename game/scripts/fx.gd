@@ -159,12 +159,12 @@ func crescent(pos: Vector3, dir: Vector3, dmg: float) -> void:
 
 
 func sunburst(pos: Vector3, radius: float, dmg: float) -> void:
-	_burst(pos, radius, Color(1.0, 0.75, 0.3, 0.8), 0.45)
+	preload("res://scripts/vfx_kit.gd").explosion(main, pos, radius, Color(1.0, 0.7, 0.3), "fire", 0.7) # VFX
 	damage_area(pos, radius, dmg, 0)
 
 
 func dawn_flare(pos: Vector3, radius: float, power: float) -> void:
-	_burst(pos + Vector3(0, 0.6, 0), radius, Color(0.75, 0.55, 1.0, 0.9), 0.6)
+	preload("res://scripts/vfx_kit.gd").explosion(main, pos, radius, Color(1.0, 0.85, 0.6), "fire", 1.0) # VFX: a burst of dawn light
 	var hit := damage_area(pos, radius, power, -1, 0.4)
 	if main.hud != null:
 		main.hud.popup("DAWN FLARE" + ("  ·  %d burned" % hit if hit > 0 else ""))
