@@ -70,10 +70,7 @@ func run(tree_, main_, check_: Callable) -> bool:
 		var opened: bool = s.use(lc)
 		await _frames(90)
 		# the cabinet's own loot can roll a lockpick: count those back in
-		var found := 0
-		for t in s.last_taken:
-			if str(t).begins_with("lockpick"):
-				found += int(str(t).get_slice(":", 1)) if ":" in str(t) else 1
+		var found: int = int(s.last_taken_n.get("lockpick", 0)) # a roll can give more than one
 		ok = _ok("...with one it opens and the pick is used up (%d -> %d, %d found inside)" % [n0, s.lockpicks(), found], n0 == 2 and opened and lc.searched and s.lockpicks() == 1 + found) and ok
 	# ---- the safe opens with the code from the note, through the dial
 	var sb: Dictionary = s.find_container("office", "strongbox", "code")

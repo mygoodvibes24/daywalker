@@ -93,6 +93,7 @@ var target = null # the container / note / whetstone in reach
 var busy := {} # the container being opened: {c, t}
 var opened_count := 0
 var last_taken: Array = [] # what the last container gave (tests): ["blood_tablet", "tithe:30", ...]
+var last_taken_n: Dictionary = {} # tests: item id -> how many the last container gave (a roll can give 2)
 var note_ui: CanvasLayer
 var code_ui: CanvasLayer
 var _reach_ik: Node
@@ -765,6 +766,7 @@ func _take(c: Dictionary) -> void:
 	c.searched = true
 	opened_count += 1
 	last_taken.clear()
+	last_taken_n.clear()
 	var got: Array = []
 	var tithe := 0
 	var tokens: Array = []
@@ -834,6 +836,7 @@ func _give(inst: Dictionary, c: Dictionary) -> String:
 	if int(inst.get("n", 1)) > 1:
 		nm += " x%d" % int(inst.n)
 	last_taken.append(String(inst.id))
+	last_taken_n[String(inst.id)] = int(last_taken_n.get(String(inst.id), 0)) + int(inst.get("n", 1))
 	if main.inventory != null and main.inventory.add(inst):
 		return nm
 	if main.loot != null:
