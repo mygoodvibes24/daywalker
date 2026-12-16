@@ -732,6 +732,7 @@ func _physics_process(delta: float) -> void:
 	claw_cd = maxf(claw_cd - delta, 0.0)
 	flip_cd = maxf(flip_cd - delta, 0.0)
 	_recoil_tick(delta)
+	_drip_tick(delta)
 	if hitstop_t > 0.0:
 		hitstop_t -= delta # the victim's freeze: hold the pose and the slide for a beat
 		_animate(0.0, 0.0)
@@ -1580,9 +1581,26 @@ func _down_tick(delta: float) -> void:
 					marker.visible = true
 
 
+## VFX: a wounded enemy (under half health, or reeling in the bite window) leaves a trail of drops:
+## one every ~0.45 m walked, or now and then standing.
+var _drip_t := 0.0
+var _drip_at := Vector3.INF
+func _drip_tick(delta: float) -> void:
+	if hp > max_hp * 0.5 and stagger_t <= 0.0:
+		return
+	_drip_t -= delta
+	var moved := global_position.distance_to(_drip_at) if _drip_at != Vector3.INF else 1.0
+	if moved > 0.45 or _drip_t <= 0.0:
+		_drip_t = randf_range(0.9, 1.6)
+		_drip_at = global_position
+		Vfx.blood_drip(main, global_position)
+
+
 ## Called when the Daywalker bites. Returns blood type: 0 human, 1 vampire, 2 wolf.
 func drain() -> int:
 	var blood := 1 if kind == VAMPIRE else (2 if transformed else 0)
+	var from_sol: Vector3 = global_position - main.player.global_position if main != null and main.player != null else Vector3.FORWARD
+	Vfx.bite_blood(main, global_position + Vector3(0, 1.5, 0), global_position, from_sol) # VFX: blood off the throat, spatter, drops
 	_die(true)
 	return blood
 
@@ -1605,6 +1623,8 @@ func _die(_drained: bool) -> void:
 	collision_layer = 0
 	collision_mask = 0
 	main.on_enemy_killed(self, _drained)
+	# VFX: a pool spreads out from under the body (a vampire's ash death bleeds less)
+	Vfx.blood_pool(main, global_position, 1.1 if kind == VAMPIRE else 1.7)
 	Audio.on_enemy_died(self) # AUDIO HOOK
 	var tw := create_tween()
 	if anim != null:
