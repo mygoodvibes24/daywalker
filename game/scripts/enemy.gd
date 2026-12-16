@@ -220,6 +220,8 @@ var _foot_prev: Array[Vector3] = []
 var _foot_floor: Array[float] = []
 var _rm_live := false
 var _lock_tail := 0.0
+var _last_pos := Vector3.ZERO
+var _ground_v := 0.0 # m/s actually covered (smoothed)
 const LOCK_TAIL := 0.3 # s the foot lock holds after an attack / hit clip hands back to locomotion
 
 
@@ -857,8 +859,11 @@ func _physics_process(delta: float) -> void:
 	_move(hvel, delta)
 	# the clips follow the ground actually covered: a chaser pressed against a kerb, a car or another
 	# body no longer sprints on the spot (the commanded speed is the upper bound)
-	var real := get_real_velocity()
-	_animate(delta, minf(hvel.length(), Vector2(real.x, real.z).length() + 0.3) if hvel != Vector3.ZERO else 0.0)
+	# (measured from the position itself: get_real_velocity reads full speed while pinned on a kerb)
+	var moved := Vector2(global_position.x - _last_pos.x, global_position.z - _last_pos.z).length() / maxf(delta, 0.001)
+	_last_pos = global_position
+	_ground_v = lerpf(_ground_v, moved, 0.5)
+	_animate(delta, minf(hvel.length(), _ground_v + 0.3) if hvel != Vector3.ZERO else 0.0)
 	_update_bar(player)
 
 
