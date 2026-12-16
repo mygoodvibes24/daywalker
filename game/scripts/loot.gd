@@ -97,7 +97,7 @@ static func _shared_resources() -> void:
 	var s := QuadMesh.new() # a Tithe mote: a twinkling crimson fleck, not a glowing ball
 	s.size = Vector2(0.22, 0.22)
 	_mote_mesh = s
-	_mote_mat = glint_mat(Color(1.0, 0.22, 0.14), 2.2, 0.55)
+	_mote_mat = glint_mat(Color(1.0, 0.22, 0.14), 2.2, 0.22)
 	var b := CylinderMesh.new()
 	b.top_radius = 0.2
 	b.bottom_radius = 0.2

@@ -215,8 +215,8 @@ func _shoot(scene: String) -> void:
 			var best = null
 			var bd := 1e9
 			for c in s.containers:
-				if String(c.type) in ["cabinet", "drawers", "wardrobe", "footlocker", "toolchest"] and String(c.lock) == "":
-					var w: Vector3 = s.world_pos(c, Vector3.ZERO)
+				var w: Vector3 = s.world_pos(c, Vector3.ZERO)
+				if String(c.type) in ["cabinet", "drawers", "wardrobe", "footlocker", "toolchest"] and String(c.lock) == "" and w.y > -0.5 and w.y < 1.0:
 					var dd := w.distance_to(spot)
 					if dd < bd:
 						bd = dd

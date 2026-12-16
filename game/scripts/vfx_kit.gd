@@ -45,7 +45,7 @@ uniform float progress = 0.0; // 0..1 over the sprite's life
 uniform float thick = 0.12;
 uniform float spin = 0.0;
 uniform bool billboard = false;
-// sin-free hashes throughout (fract(sin(big)) degenerates on phone GPUs: WebGL2 on iOS)
+// sin-free hashes throughout (the old sine hash (fract of a huge sine) degenerates on phone GPUs: WebGL2 on iOS)
 float h1(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float n1(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -218,11 +218,13 @@ void fragment() {
 		fres = fres * fres * fres;
 		// (colours here are linear: `color` is converted from sRGB, the constants are not)
 		vec3 thin = color.rgb * 0.95;
-		vec3 deep = color.rgb * 0.62;
-		vec3 col = mix(thin, deep, smoothstep(0.2, 0.9, core));
+		vec3 deep = color.rgb * 0.8;
+		vec3 col = mix(thin, deep, smoothstep(0.2, 0.9, core)) * (0.82 + 0.36 * n2(q * 3.5 + seed * 1.3));
 		float lip = smoothstep(0.1, 0.55, th) * (1.0 - smoothstep(0.55, 1.0, core * 1.6));
 		float sheen = smoothstep(0.4, 0.9, th) * (0.25 + 0.75 * fres) * (0.5 + 0.5 * n);
 		col += vec3(0.05, 0.022, 0.02) * (sheen + lip * fres * 0.8);
+		// the wet centre of a thick pool catches the street lights (a soft broken highlight)
+		col += vec3(0.11, 0.06, 0.05) * core * core * fres * smoothstep(0.45, 0.8, n2(q * 2.2 + seed * 2.0 + 3.0));
 		a = clamp(th + soak * 0.32 * (1.0 - th), 0.0, 1.0);
 		ALBEDO = mix(vec3(0.004, 0.001, 0.001), col, clamp(th * 1.6, 0.0, 1.0));
 	} else if (mode == 2) {

@@ -38,7 +38,7 @@ uniform float seed = 0.0;
 uniform int mode = 0; // 0 circle, 1 line, 2 a landing shadow (soot pass only)
 uniform vec2 size = vec2(2.0, 2.0); // metres: circle diameter twice / line width, length
 varying vec3 lp;
-// a sin-free hash (Dave Hoskins): fract(sin(big)) degenerates on phone GPUs (WebGL2 on iOS)
+// a sin-free hash (Dave Hoskins): the old sine hash (fract of a huge sine) degenerates on phone GPUs (WebGL2 on iOS)
 float h(vec2 p) { vec3 p3 = fract(vec3(p.xyx + seed * 0.731) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 // a square, never pow(x, 2.0): pow of a negative base is undefined in GLSL (NaN on Apple GPUs)
 float sq(float x) { return x * x; }
