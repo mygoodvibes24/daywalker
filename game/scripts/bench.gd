@@ -104,6 +104,10 @@ func _ready() -> void:
 			route_name = "spaces"
 	if route_name == "spaces":
 		route = SPACES
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--segments="): # a subset of the route, in its order (focused runs)
+			var keep := a.substr(11).split(",")
+			route = route.filter(func(r): return r[0] in keep)
 
 
 static func category(n: Node) -> String:
@@ -190,10 +194,60 @@ func _mark_p(i: int) -> void:
 		_end_frame(now)
 
 
+## --bench-newmats: on a slow render (a first-use shader compile, natively under a GPU), name the
+## shaders (scripts/prewarm.gd shader_key) that are in the scene now and weren't at the last look.
+var _mat_seen := {}
+
+
+func _scan_mats(report: bool) -> void:
+	var PW = load("res://scripts/prewarm.gd")
+	var news := {}
+	for g in get_tree().root.find_children("*", "GeometryInstance3D", true, false):
+		var list: Array = []
+		if g is MeshInstance3D:
+			var mi := g as MeshInstance3D
+			if mi.material_override != null:
+				list.append(mi.material_override)
+			elif mi.mesh != null:
+				for k in mi.mesh.get_surface_count():
+					list.append(mi.get_active_material(k))
+			if mi.skin != null or mi.get_parent() is Skeleton3D:
+				list = list.map(func(m): return [m, "skin"])
+		elif g is MultiMeshInstance3D:
+			var mmi := g as MultiMeshInstance3D
+			if mmi.material_override != null:
+				list.append([mmi.material_override, "mm"])
+			elif mmi.multimesh != null and mmi.multimesh.mesh != null:
+				for k in mmi.multimesh.mesh.get_surface_count():
+					list.append([mmi.multimesh.mesh.surface_get_material(k), "mm"])
+		elif g is GPUParticles3D or g is CPUParticles3D:
+			if g.material_override != null:
+				list.append([g.material_override, "particles"])
+		for e in list:
+			var m = e[0] if e is Array else e
+			var tag: String = e[1] if e is Array else ""
+			if m == null:
+				continue
+			var key: String = PW.shader_key(m) + tag
+			if not _mat_seen.has(key):
+				_mat_seen[key] = true
+				if report and (g as Node3D).is_visible_in_tree():
+					news[key] = "%s %s (%s)" % [tag, String(g.get_path()).substr(0, 90), m.resource_name if m.resource_name != "" else m.get_class()]
+	if report:
+		for k in news:
+			print("BENCH:     new shader: " + news[k])
+
+
 func _end_frame(now: int) -> void:
 	if seg >= 0 and _last_p_end > 0:
 		var ms := (now - _last_p_end) / 1000.0
 		_frame_ms.append(ms)
+		if "--bench-newmats" in OS.get_cmdline_user_args():
+			if _mat_seen.is_empty():
+				_scan_mats(false)
+			elif int(_fb.get("render", 0)) > 120000:
+				print("BENCH:   slow render %.0f ms in %s at %.1f s" % [_fb.get("render", 0) / 1000.0, route[seg][0], seg_t])
+				_scan_mats(true)
 		# the navigation server's own step (map sync, avoidance) and the physics step, per frame
 		_fb["mon_nav"] = int(Performance.get_monitor(Performance.TIME_NAVIGATION_PROCESS) * 1e6)
 		_fb["mon_phys"] = int(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1e6)
@@ -404,7 +458,10 @@ func _close_segment() -> void:
 		var med: float = sorted[n / 2]
 		var spikes := 0
 		var spikes33 := 0
+		var spikes50 := 0
 		for v in _frame_ms:
+			if v > 50.0:
+				spikes50 += 1
 			if v > maxf(med * 2.0, med + 8.0):
 				spikes += 1
 			if v > 33.4:
@@ -416,6 +473,7 @@ func _close_segment() -> void:
 		r.max = snappedf(sorted[n - 1], 0.01)
 		r.spikes = spikes
 		r.over33 = spikes33
+		r.over50 = spikes50
 		for k in ["draws", "prims"]:
 			r[k] = snappedf(float(_cur.get(k, 0.0)) / n, 0.1)
 		r.ms = _ms_dict(_sum, n)
@@ -423,11 +481,14 @@ func _close_segment() -> void:
 		for f in _worst:
 			w.append({"ms": snappedf(f[0], 0.01), "top": _ms_dict(f[1], 1, 0.3)})
 		r.worst = w
+		if "--bench-worst" in OS.get_cmdline_user_args():
+			for f in w:
+				print("BENCH:   worst %s  %s" % [f.ms, f.top])
 	r.enemies = main.living_enemies()
 	if route_name == "spaces":
 		r.merge(scene_counts(get_viewport()))
 	results[s] = r
-	print("BENCH: %-16s frames %4d  p50 %6.2f  p95 %6.2f  p99 %6.2f  max %6.2f ms  spikes %d  enemies %d  draws %s  lights %s  passes %s  geo %s  skinned %s" % [s, n, r.get("p50", 0.0), r.get("p95", 0.0), r.get("p99", 0.0), r.get("max", 0.0), r.get("spikes", 0), r.enemies, r.get("draws", 0), r.get("lights", "-"), r.get("light_passes", "-"), r.get("geo", "-"), r.get("skinned", "-")])
+	print("BENCH: %-16s frames %4d  p50 %6.2f  p95 %6.2f  p99 %6.2f  max %6.2f ms  spikes %d  >50 %d  enemies %d  draws %s  lights %s  passes %s  geo %s  skinned %s" % [s, n, r.get("p50", 0.0), r.get("p95", 0.0), r.get("p99", 0.0), r.get("max", 0.0), r.get("spikes", 0), r.get("over50", 0), r.enemies, r.get("draws", 0), r.get("lights", "-"), r.get("light_passes", "-"), r.get("geo", "-"), r.get("skinned", "-")])
 
 
 ## What the renderer draws from this camera: real omni / spot lights that show, the object x light

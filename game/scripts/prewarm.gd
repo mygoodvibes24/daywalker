@@ -27,8 +27,12 @@ var _card: CanvasLayer
 ## Phones' browsers (iPhone Safari above all) give a tab far less memory than a computer: loading
 ## every body, clip, sound and material up front (~650 MB of textures on the GPU) is what took the
 ## iPhone's tab down as the Hunt loaded (owner, Dec 10). There, things load as they're first needed.
+static var force_phone := false # tests/bench_run.gd --phone-sim: the phone path, natively
+static var force_phone_warm := false # tests: run the phone warm-up headless too
+
+
 static func phone_web() -> bool:
-	return OS.has_feature("web_ios") or OS.has_feature("web_android") or OS.has_feature("mobile")
+	return force_phone or OS.has_feature("web_ios") or OS.has_feature("web_android") or OS.has_feature("mobile")
 
 
 static func run(main_) -> Node:
@@ -40,9 +44,22 @@ static func run(main_) -> Node:
 		var g = load("res://scripts/light_governor.gd").new()
 		g.main = main_
 		main_.add_child(g)
-	if DisplayServer.get_name() == "headless" or phone_web():
-		if phone_web():
-			print("prewarm: skipped on a phone browser (memory)")
+	# FIGHT LAG: the VFX kit (every hit's arc, mist, sparks, light pop and splat pool) was built on the
+	# first hit of each world: 5.8 ms natively in one frame, several times that on a phone. Built here,
+	# with the world, it is also in the shader warm-up's material scan below.
+	load("res://scripts/vfx_kit.gd").kit(main_)
+	if DisplayServer.get_name() == "headless" and not force_phone_warm:
+		return null
+	if phone_web():
+		# SMOOTHER GAMEPLAY 2: no card and no up-front loads on a phone (memory), but a gentle warm-up
+		# once play starts: one material per distinct shader (not all ~500) and the two street enemies'
+		# bodies, a few a frame, drawn too small to see (scripts/prewarm.gd PhoneWarm)
+		print("prewarm: phone browser: gentle warm-up after the start (no up-front loads)")
+		var pw := PhoneWarm.new()
+		pw.main = main_
+		main_.add_child(pw)
+		return pw
+	if DisplayServer.get_name() == "headless":
 		return null
 	var w = load("res://scripts/prewarm.gd").new()
 	w.main = main_
@@ -106,6 +123,39 @@ static func warm_resources(main_) -> int:
 				_keep.append(load(a))
 				n += 1
 	return n
+
+
+## SMOOTHER GAMEPLAY 2: what play builds at runtime with its own materials, which the scene scan
+## can't see yet: a street enemy of each kind as the game makes it (eye glow on the head bone, the
+## hit-rim / burn shader, the health bar; frozen, no collision), and a loot drop's beam, glow and
+## sparkles. (The bench's --bench-newmats run named these as first-use compiles in the first camp.)
+static func play_items(main_) -> Array:
+	var out: Array = []
+	for kind in [0, 1]:
+		var e = EnemyScript.new()
+		e.main = main_
+		e.kind = kind
+		e.process_mode = Node.PROCESS_MODE_DISABLED
+		e.set_meta("prewarm", true)
+		out.append(e)
+	var lt = main_.get("loot") if main_ is Node else null
+	if lt != null:
+		var drop := Node3D.new()
+		var U = load("res://scripts/util.gd")
+		var Loot = load("res://scripts/loot.gd")
+		U.part(drop, U.box(Vector3(0.1, 0.1, 0.1)), U.glow(Color(0.7, 0.03, 0.06), 2.5), Vector3.ZERO)
+		U.part(drop, U.box(Vector3(0.05, 0.5, 0.05)), Loot.beam_mat(Color(0.9, 0.8, 0.6)), Vector3.ZERO)
+		if lt.has_method("_sparkles"):
+			lt._sparkles(drop, Color(0.9, 0.8, 0.6), 3)
+		out.append(drop)
+	return out
+
+
+## Once a play item is in the tree: an enemy keeps out of every collision and query.
+static func settle_play_item(n: Node) -> void:
+	if n is CollisionObject3D:
+		(n as CollisionObject3D).collision_layer = 0
+		(n as CollisionObject3D).collision_mask = 0
 
 
 func _ready() -> void:
@@ -234,6 +284,10 @@ func _build() -> void:
 		items.append(bar)
 	e.free()
 	items.append(fx)
+	for it in play_items(main):
+		_holder.add_child(it)
+		settle_play_item(it)
+		items.append(it)
 	# PERF (lag round): on GL Compatibility a material lit by an omni or a spot light draws with its
 	# own additive-pass shader variants, compiled the first time; the interiors' lights (Sanguine's
 	# moving heads, Belle Rive's moon) and the hit flashes would compile them on the way in, so one
@@ -289,3 +343,196 @@ func _warm_light_passes() -> void:
 	spot.light_energy = 0.4
 	spot.position = Vector3(0, 0, -0.5)
 	_holder.add_child(spot)
+
+
+## The shader a material compiles to, as a key: BaseMaterial3D shares one shader among every
+## material with the same modes, features and flags (textures and colours are uniforms), so warming
+## one of each covers the rest. ShaderMaterials key on their Shader.
+const _KEY_PROPS := ["transparency", "blend_mode", "cull_mode", "depth_draw_mode", "no_depth_test", "shading_mode",
+	"diffuse_mode", "specular_mode", "disable_ambient_light", "disable_fog", "vertex_color_use_as_albedo",
+	"vertex_color_is_srgb", "alpha_antialiasing_mode", "texture_filter", "texture_repeat", "billboard_mode",
+	"billboard_keep_scale", "detail_blend_mode", "detail_uv_layer", "emission_operator", "emission_on_uv2",
+	"roughness_texture_channel", "metallic_texture_channel", "ao_texture_channel", "ao_on_uv2",
+	"refraction_texture_channel", "normal_enabled", "heightmap_deep_parallax", "uv1_triplanar", "uv2_triplanar",
+	"uv1_world_triplanar", "uv2_world_triplanar", "use_point_size", "fixed_size", "proximity_fade_enabled",
+	"distance_fade_mode", "grow", "use_particle_trails", "shadow_to_opacity", "disable_receive_shadows",
+	"albedo_texture_force_srgb", "albedo_texture_msdf"]
+
+
+static func shader_key(m: Material) -> String:
+	if m is ShaderMaterial:
+		var sh := (m as ShaderMaterial).shader
+		return "sh:%d" % (sh.get_instance_id() if sh != null else 0)
+	if not (m is BaseMaterial3D):
+		return "o:%d" % m.get_instance_id()
+	var bm := m as BaseMaterial3D
+	var parts := PackedStringArray([m.get_class()])
+	for f in BaseMaterial3D.FEATURE_MAX:
+		parts.append("1" if bm.get_feature(f) else "0")
+	for f in BaseMaterial3D.FLAG_MAX:
+		parts.append("1" if bm.get_flag(f) else "0")
+	for k in _KEY_PROPS:
+		var v = bm.get(k)
+		parts.append(str(v) if v != null else "-")
+	return ",".join(parts)
+
+
+## SMOOTHER GAMEPLAY 2: the phones' warm-up (no card, nothing loaded beyond what play loads anyway
+## except the two street enemies a camp brings within the first minute). Each frame a few items are
+## drawn ~1 mm across, 0.4 m in front of the lens (about a pixel: nothing shows, but the draw compiles its
+## shader), held for two frames, then freed; fewer a frame while frames run slow. Bosses, the light-pass
+## variants and shadows are left to come in their own time (mobile mode has no shadows; the light passes
+## in one burst are what lost the WebGL context, Dec 10).
+class PhoneWarm extends Node:
+	var main
+	var queue: Array = [] # Callables that each return a Node3D to draw (or null)
+	var live: Array = [] # [node, frames left]
+	var batch := 3
+	var built := false
+	var done_n := 0
+	var t_start := 0
+	var _quad: QuadMesh
+	var _mm: MultiMesh
+
+	func _ready() -> void:
+		name = "PhoneWarm"
+		process_mode = Node.PROCESS_MODE_ALWAYS
+
+	func _cam() -> Camera3D:
+		return get_viewport().get_camera_3d() if is_inside_tree() else null
+
+	func _build() -> void:
+		built = true
+		t_start = Time.get_ticks_msec()
+		_quad = QuadMesh.new()
+		_quad.size = Vector2(0.05, 0.05)
+		_mm = MultiMesh.new()
+		_mm.transform_format = MultiMesh.TRANSFORM_3D
+		_mm.use_colors = true
+		_mm.mesh = _quad
+		_mm.instance_count = 1
+		_mm.set_instance_transform(0, Transform3D())
+		_mm.set_instance_color(0, Color.WHITE)
+		var seen := {}
+		var mats: Array = [] # [material, through a MultiMesh]
+		var PW = load("res://scripts/prewarm.gd")
+		for g in main.find_children("*", "GeometryInstance3D", true, false):
+			var list: Array = []
+			var via_mm := false
+			if g is MeshInstance3D:
+				var mi := g as MeshInstance3D
+				if mi.material_override != null:
+					list.append(mi.material_override)
+				elif mi.mesh != null:
+					for k in mi.mesh.get_surface_count():
+						list.append(mi.get_active_material(k))
+			elif g is MultiMeshInstance3D:
+				var mmi := g as MultiMeshInstance3D
+				via_mm = true
+				if mmi.material_override != null:
+					list.append(mmi.material_override)
+				elif mmi.multimesh != null and mmi.multimesh.mesh != null:
+					for k in mmi.multimesh.mesh.get_surface_count():
+						list.append(mmi.multimesh.mesh.surface_get_material(k))
+			elif g is CPUParticles3D:
+				var cp := g as CPUParticles3D
+				if cp.material_override != null:
+					list.append(cp.material_override)
+			for m in list:
+				while m != null:
+					var key: String = PW.shader_key(m) + ("|mm" if via_mm else "")
+					if not seen.has(key):
+						seen[key] = true
+						mats.append([m, via_mm])
+					m = m.next_pass if m is Material else null
+		for e in mats:
+			queue.append(_mat_item.bind(e[0], e[1]))
+		# the street enemies (vampire, the Pack's civilian; the wolf only comes under a full moon):
+		# loaded now, a beat apart, rather than the moment the first camp wakes
+		for k in ["vampire", "civilian"]:
+			queue.append(_body_item.bind(k))
+		queue.append(_fx_item)
+		queue.append(_play_items)
+		_report().merge({"phone_shaders": mats.size()}, true)
+
+	static func _report() -> Dictionary:
+		return load("res://scripts/prewarm.gd").last_report
+
+	func _mat_item(m: Material, via_mm: bool) -> Node3D:
+		if via_mm:
+			var b := MultiMeshInstance3D.new()
+			b.multimesh = _mm
+			b.material_override = m
+			return b
+		var a := MeshInstance3D.new()
+		a.mesh = _quad
+		a.material_override = m
+		return a
+
+	func _body_item(k: String) -> Node3D:
+		var ps: PackedScene = load("res://scripts/enemy.gd")._model_scene(k)
+		return ps.instantiate() as Node3D if ps != null else null
+
+	func _fx_item() -> Node3D:
+		var HFx2 = load("res://scripts/hunt/hunt_fx.gd")
+		var fx := Node3D.new()
+		add_child(fx) # the helpers parent their parts under it
+		HFx2.line_telegraph(fx, Vector3.ZERO, Vector3.FORWARD, 1.0, 0.5, 1.0)
+		HFx2.circle_telegraph(fx, Vector3.ZERO, 0.5, 1.0)
+		HFx2.shockwave(fx, Vector3.ZERO, 0.5)
+		HFx2.puff(fx, Vector3.ZERO, Color(0.55, 0.0, 0.03), 2)
+		return fx
+
+	func _play_items() -> Node3D:
+		var PW = load("res://scripts/prewarm.gd")
+		var holder := Node3D.new()
+		add_child(holder)
+		for it in PW.play_items(main):
+			holder.add_child(it)
+			PW.settle_play_item(it)
+		return holder
+
+	func _process(delta: float) -> void:
+		if main == null or not is_instance_valid(main):
+			queue_free()
+			return
+		if not bool(main.get("started")):
+			return
+		var cam := _cam()
+		if cam == null:
+			return
+		if not built:
+			_build()
+			return
+		# adapt to the device: a slow frame (a compile that cost a lot) halves the next batch
+		var real := delta / maxf(Engine.time_scale, 0.01)
+		batch = maxi(1, batch / 2) if real > 0.045 else mini(batch + 1, 6)
+		for i in range(live.size() - 1, -1, -1):
+			live[i][1] -= 1
+			if live[i][1] <= 0:
+				if is_instance_valid(live[i][0]):
+					live[i][0].queue_free()
+				live.remove_at(i)
+		var n := 0
+		while n < batch and not queue.is_empty():
+			var c: Callable = queue.pop_front()
+			var it = c.call()
+			done_n += 1
+			if it is Node3D:
+				if it.get_parent() == null:
+					add_child(it)
+				live.append([it, 2])
+				n += 1 if it is GeometryInstance3D else 3 # a body or an effect set counts for more
+		# keep them sub-pixel, right in front of the lens
+		var xf := cam.global_transform
+		for k in live.size():
+			var it: Node3D = live[k][0]
+			if is_instance_valid(it):
+				var sc := 0.01 if it is GeometryInstance3D else 0.0005 # ~1 px
+				it.global_transform = Transform3D(xf.basis.scaled(Vector3.ONE * sc), xf.origin - xf.basis.z * 0.4 + xf.basis.x * 0.001 * k)
+		if queue.is_empty() and live.is_empty():
+			var r := _report()
+			r["phone_items"] = done_n
+			r["phone_ms"] = Time.get_ticks_msec() - t_start
+			print("prewarm: phone warm-up done %s" % str(r))
+			queue_free()

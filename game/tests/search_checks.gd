@@ -103,28 +103,53 @@ func run(tree_, main_, check_: Callable) -> bool:
 	s.note_ui.call("close")
 	await _frames(2)
 	ok = _ok("...and closes again", not s.note_ui.visible and not tree.paused) and ok
-	# ---- the finisher on a staggered enemy (tap E), the stomp on a downed one
+	# ---- on a staggered enemy a tap of E bites (owner, playtest), holding E finishes; the stomp on a downed one
 	p.global_position = Vector3(0, 0.5, 0) if main.city == null else p.global_position
 	p.finisher_t = 0.0
 	p.attack_cd = 0.0
 	p.facing = 0.0
+	p.frenzy_t = 0.0
+	p.bite_t = 0.0
 	var e = tree._spawn(main, 0, p.global_position + Vector3(0, 0.4, 1.8))
+	await _frames(3)
+	while not e.staggered:
+		e.take_hit(10.0, Vector3.FORWARD)
+	await _frames(1)
+	var bite_prompt: String = p.prompt_text
+	Input.action_press("bite")
+	await _frames(2)
+	Input.action_release("bite")
+	await _frames(2)
+	var bit: bool = p.bite_t > 0.0 and p.finisher_t <= 0.0
+	for i in 120:
+		await tree.physics_frame
+		if p.bite_t <= 0.0:
+			break
+	main.clear_slowmo()
+	ok = _ok("[E] on a staggered enemy: a tap bites (prompt '%s', bit %s)" % [bite_prompt, bit], bite_prompt.contains("Bite") and bite_prompt.contains("hold  Finish") and bit) and ok
+	tree._clear_enemies(main)
+	await _frames(30)
+	p.bite_t = 0.0
+	p.finisher_t = 0.0
+	p.attack_cd = 0.0
+	e = tree._spawn(main, 0, p.global_position + Vector3(0, 0.4, 1.8))
 	await _frames(3)
 	while not e.staggered:
 		e.take_hit(10.0, Vector3.FORWARD)
 	await _frames(1)
 	var prompt_ok: bool = p.prompt_text.contains("Finish")
 	Input.action_press("bite")
-	await _frames(2)
+	for i in int((p.BITE_HOLD + 0.1) * Engine.physics_ticks_per_second) + 2:
+		await tree.physics_frame
 	Input.action_release("bite")
 	await _frames(2)
-	var was_fin: bool = p.move_name == "finisher" and p.finisher_t > 0.0
+	var was_fin: bool = p.move_name == "finisher" and p.finisher_t > 0.0 and p.bite_t <= 0.0
 	for i in 120:
 		await tree.physics_frame
 		if e.dead:
 			break
 	main.clear_slowmo()
-	ok = _ok("[E] Finish on a staggered enemy: a tap is the finisher (prompt '%s', move %s, dead %s)" % [p.prompt_text if prompt_ok else "-", p.finisher_move, e.dead], prompt_ok and was_fin and e.dead) and ok
+	ok = _ok("[E] held on a staggered enemy is the finisher (prompt '%s', move %s, dead %s)" % [p.prompt_text if prompt_ok else "-", p.finisher_move, e.dead], prompt_ok and was_fin and e.dead) and ok
 	await _frames(60)
 	tree._clear_enemies(main)
 	p.finisher_t = 0.0

@@ -108,6 +108,22 @@ var look_hint: Node3D = null # INTERIOR HOOK: someone the idle camera turns to k
 var _look_idle := 9.0 # seconds since the last mouse / right-stick look
 var shoulder_side := 1.0 # 1 right shoulder (Sol on the left of the frame), -1 the left (shoulder_swap)
 var _pull_k := 0.0 # 0..1 the big-move pull-out (cam_pull_out)
+## SMOOTHER GAMEPLAY 2: render interpolation. The body moves on physics ticks (60/s) but frames come at
+## the screen's rate (144 Hz on a desktop, uneven on the web): Sol and the camera stepped together, so
+## the whole street juddered. Each frame his visual and the camera pivot ride at the point between the
+## last two ticks (Engine.get_physics_interpolation_fraction), and go back to the true spot for the
+## physics tick (hits, the foot lock and the spring cast see the real body).
+static var interp_on := true # tests/camera_smooth_checks.gd turns it off for the "before" numbers
+var _ip_prev := Vector3.ZERO # the body at the start of the last physics tick
+var _ip_ticks := 0
+var _ip_seen_ticks := -1
+var _ip_proc_pos := Vector3.ZERO
+var _ip_off := Vector3.ZERO # the current render offset (interpolated - true)
+var _pivot_y := 1.8 # the pivot's own height (the offset rides on top of it)
+var _shake_t := 0.0 # the shake's noise clock
+var _shake_amp := 0.0
+var _punch_cur := Vector2.ZERO # the punch as the lens shows it (eased toward `punch`)
+var _clear_len := -1.0 # the comfort pass's eased arm (_camera_obstruction)
 var _pull_hold := 0.0
 var cam_self_fade := 0.0 # Sol fades when the lens is right behind his head (tight interiors)
 var ghost_t := 0.0
@@ -128,10 +144,11 @@ var ghost_tweens: Array = []
 var ghost_next := 0
 # ---- RE-STYLE INTERACTION (owner backlog #1) ----
 # Stagger-then-finish: a staggered enemy (heavy hit, kick, parry, guard break), one knocked flat, or a
-# boss in his big reel shows "[E] Finish"; a tap plays a contextual finisher (finisher_move: the blade
-# execution, the spinning heel, the two-handed chop, the stomp on a downed body), holding E feeds
-# instead (the bite). Attack on a staggered target finishes too. One unified path: _finisher().
-const BITE_HOLD := 0.3 # seconds E is held for the bite instead of the finisher
+# boss in his big reel shows "[E] Finish"; a tap of E bites what can be bitten, holding E (BITE_HOLD)
+# plays a contextual finisher (finisher_move: the blade execution, the spinning heel, the two-handed
+# chop, the stomp on a downed body); with nothing to bite a tap finishes. Attack on a staggered target
+# finishes too. One unified path: _finisher().
+const BITE_HOLD := 0.3 # seconds E is held for the finisher instead of the bite (a tap bites)
 const BOSS_FINISH := 0.09 # share of a boss's max blood one finisher takes in his big reel
 var finisher_move := "finisher" # the row (sol_moves.gd) the current finisher plays
 var finishers := 0 # finishers performed (variety; smoke test)
@@ -255,6 +272,13 @@ func _ready() -> void:
 	add_child(arsenal)
 	pivot = Node3D.new()
 	pivot.position.y = 1.8 # a touch higher: reads the street and the lights better
+	_pivot_y = pivot.position.y
+	var fc := FrameClock.new()
+	fc.name = "FrameClock"
+	fc.p = self
+	fc.process_priority = 1 << 30 # after every other node's _process
+	fc.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(fc)
 	add_child(pivot)
 	spring = SpringArm3D.new()
 	spring.spring_length = 4.8
@@ -398,6 +422,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_interp_reset()
 	if dead:
 		velocity.x = 0.0
 		velocity.z = 0.0
@@ -548,7 +573,7 @@ func _physics_process(delta: float) -> void:
 	prompt_text = ""
 	var ek := "[Y]" if main.hud.using_pad else "[E]"
 	if fin != null:
-		prompt_text = ek + "  Finish" + ("     hold  Bite" if bite_target != null and frenzy_t <= 0.0 else "")
+		prompt_text = (ek + "  Bite     hold  Finish") if bite_target != null and frenzy_t <= 0.0 else (ek + "  Finish")
 	elif bite_target != null:
 		prompt_text = ek + "  Bite"
 	elif near_lair:
@@ -713,10 +738,15 @@ func _camera_tick(delta: float, real_dt: float) -> void:
 		arm = minf(arm, arm_cap) # MANOR HOOK
 	if finisher_t > 0.0:
 		arm = minf(arm, 2.7)
-	_arm_cur = lerpf(_arm_cur, arm, minf((7.0 if finisher_t > 0.0 else 3.0) * delta, 1.0))
+	_arm_goal = arm # the eased limits below aim at this, never at the arm as it is now (that would only ever ratchet in)
+	_arm_hold = maxf(_arm_hold - real_dt, 0.0)
+	if arm < _arm_cur or _arm_hold <= 0.0: # held a beat after a wall pulled it in: no creeping back into the wall every frame
+		_arm_cur = lerpf(_arm_cur, arm, minf((7.0 if finisher_t > 0.0 else 3.0) * delta, 1.0))
 	_shoulder_clear()
 	spring.spring_length = _arm_cur
 	_camera_obstruction() # may shorten spring_length (bodies, crowded lens, walls)
+	if spring.spring_length < _arm_cur - 0.005:
+		_arm_hold = ARM_HOLD
 	_arm_cur = minf(_arm_cur, spring.spring_length) # ease back out from wherever a wall held it
 	var final_len := maxf(spring.spring_length - 0.55 * pk, minf(spring.spring_length, CAM_MIN_ARM))
 	spring.spring_length = final_len
@@ -724,7 +754,24 @@ func _camera_tick(delta: float, real_dt: float) -> void:
 		spring.position.x = 0.0 # even the shoulder is in the wall (a one-sided collider): the lens goes to his head
 	# the spring places the lens on its next physics tick; place it now so a fast turn never shows a
 	# frame from inside the wall
-	var lens_z: float = minf(final_len, spring.get_hit_length()) if spring.get_hit_length() > 0.05 else final_len
+	# SMOOTHER GAMEPLAY 2: the arm's sphere cast again from where the pivot is this frame (the spring
+	# casts on the physics tick, from the un-interpolated pivot: its hit lagged the lens by a tick and
+	# the lens check below kept tripping and snapping the shoulder in)
+	# A fatter cast (ARM_SOFT more) sees a door frame or a wall coming: the arm eases in ahead of it
+	# (ARM_EASE m/s) rather than snapping in when the true cast touches, and whatever pulled it in, it
+	# eases back out through _arm_cur
+	var adir: Vector3 = spring.global_transform.basis.z.normalized()
+	var hard_len := _arm_cast(spring.global_position, adir, final_len, CAM_RADIUS)
+	var goal := maxf(_arm_goal, final_len)
+	var soft_len := _arm_cast(spring.global_position, adir, goal, CAM_RADIUS + ARM_SOFT)
+	var la := _lookahead(spring.global_position)
+	if la != Vector3.ZERO:
+		soft_len = minf(soft_len, _arm_cast(spring.global_position + la, adir, goal, CAM_RADIUS))
+	if _arm_ant < 0.0 or absf(_arm_ant - soft_len) > 3.0:
+		_arm_ant = soft_len
+	else:
+		_arm_ant = move_toward(_arm_ant, soft_len, real_dt * (ARM_EASE if soft_len < _arm_ant else EASE_OUT))
+	var lens_z: float = minf(hard_len, maxf(_arm_ant, minf(hard_len, CAM_MIN_ARM)))
 	if _lens_q != null:
 		# the last check on the lens itself: the spring's cast can start against a collider (the close
 		# over-the-shoulder arm beside furniture, a manor corner) and its hit leave the lens inside it.
@@ -732,13 +779,50 @@ func _camera_tick(delta: float, real_dt: float) -> void:
 		var space := get_world_3d().direct_space_state
 		var dirv: Vector3 = spring.global_transform.basis.z.normalized()
 		if not _lens_ok(spring.global_position + dirv * lens_z, space):
-			spring.position.x = 0.0
-			if not _lens_ok(pivot.global_position + dirv * lens_z, space):
-				lens_z = _cam_search(pivot.global_position, dirv, lens_z, space)
+			# first shorten the arm along the shoulder line (smooth); only when even the shortest arm
+			# there is in the wall does the lens jump in to his head
+			var along := _cam_search(spring.global_position, dirv, lens_z, space)
+			if along >= CAM_MIN_ARM:
+				lens_z = along
+			else:
+				spring.position.x = 0.0
+				if not _lens_ok(pivot.global_position + dirv * lens_z, space):
+					lens_z = _cam_search(pivot.global_position, dirv, lens_z, space)
 			spring.spring_length = lens_z # the spring's own physics tick places the lens no further out
+	if lens_z < final_len - 0.01:
+		if lens_z < _arm_cur - 0.005:
+			_arm_hold = ARM_HOLD
+		_arm_cur = minf(_arm_cur, lens_z)
 	var toe: float = -OTS_TOE * shoulder_side * clampf(spring.position.x / OTS_SHOULDER, 0.0, 1.0) if ots else 0.0
 	camera.transform = Transform3D(Basis(Vector3.UP, toe), Vector3(0.0, 0.0, lens_z))
 	_self_fade()
+
+
+var _arm_q: PhysicsShapeQueryParameters3D
+var _arm_ant := -1.0
+var _arm_hold := 0.0
+var _arm_goal := 4.8
+const ARM_HOLD := 0.35
+const ARM_SOFT := 0.25
+const ARM_EASE := 4.0
+
+
+## How far the camera's sphere gets from `o` along `dirv` (SpringArm3D's own cast, run this frame).
+func _arm_cast(o: Vector3, dirv: Vector3, length: float, radius: float) -> float:
+	if not is_inside_tree():
+		return length
+	if _arm_q == null:
+		_arm_q = PhysicsShapeQueryParameters3D.new()
+		_arm_q.shape = SphereShape3D.new()
+		_arm_q.collision_mask = spring.collision_mask
+		_arm_q.exclude = [get_rid()]
+	(_arm_q.shape as SphereShape3D).radius = radius
+	_arm_q.transform = Transform3D(Basis(), o)
+	_arm_q.motion = dirv * length
+	var r := get_world_3d().direct_space_state.cast_motion(_arm_q)
+	if r.size() == 0 or r[0] >= 1.0:
+		return length
+	return maxf(length * r[0] - spring.margin, 0.0)
 
 
 ## Over the shoulder (the default) or the classic chase camera (Settings.camera_mode).
@@ -796,6 +880,9 @@ func _combat_foe():
 var _shoulder_q: PhysicsShapeQueryParameters3D
 
 
+const SHOULDER_SOFT := 0.35
+
+
 func _shoulder_clear() -> void:
 	if not is_inside_tree():
 		return
@@ -812,12 +899,28 @@ func _shoulder_clear() -> void:
 	_shoulder_q.transform = Transform3D(Basis(), pivot.global_position)
 	_shoulder_q.motion = right * full
 	var r := space.cast_motion(_shoulder_q)
-	var want: float = full * (r[0] if r.size() > 0 else 1.0)
-	# in at once, back out gently (and across smoothly on a shoulder swap)
-	if absf(want) < absf(spring.position.x) and signf(want) == signf(spring.position.x):
-		spring.position.x = want
+	var hard: float = full * (r[0] if r.size() > 0 else 1.0)
+	# SMOOTHER GAMEPLAY 2: a second, fatter cast sees the wall coming (SHOULDER_SOFT m sooner), so the
+	# shoulder eases in ahead of it instead of popping half a metre sideways in one frame; the hard
+	# limit above still holds at once if a wall gets there first (a sharp turn into a corner)
+	var sph := _shoulder_q.shape as SphereShape3D
+	sph.radius = CAM_RADIUS + SHOULDER_SOFT
+	var rs := space.cast_motion(_shoulder_q)
+	var soft_k: float = rs[0] if rs.size() > 0 else 1.0
+	sph.radius = CAM_RADIUS
+	var la := _lookahead(pivot.global_position) # and from where he is walking to
+	if la != Vector3.ZERO:
+		_shoulder_q.transform = Transform3D(Basis(), pivot.global_position + la)
+		var rl := space.cast_motion(_shoulder_q)
+		soft_k = minf(soft_k, rl[0] if rl.size() > 0 else 1.0)
+	var want: float = minf(absf(hard), absf(full) * soft_k) * signf(full)
+	var dt := _real_dt()
+	if absf(hard) < absf(spring.position.x) and signf(hard) == signf(spring.position.x):
+		spring.position.x = hard
+	elif absf(want) < absf(spring.position.x) and signf(want) == signf(spring.position.x):
+		spring.position.x = move_toward(spring.position.x, want, dt * 5.0)
 	else:
-		spring.position.x = move_toward(spring.position.x, want, get_process_delta_time() * (4.0 if signf(want) != signf(spring.position.x) else 1.5))
+		spring.position.x = move_toward(spring.position.x, want, dt * (4.0 if signf(want) != signf(spring.position.x) else 1.5))
 
 
 ## Sol fades out when the lens is pressed right behind his head (a tight corner indoors).
@@ -871,8 +974,30 @@ func _camera_obstruction() -> void:
 				var d := Vector2(cp.x - ep.x, cp.z - ep.z).length()
 				if d < 0.8 and cp.y > ep.y - 0.3 and cp.y < ep.y + 2.7:
 					_cam_hide(e, true)
-	want = minf(want, _cam_clear_length(o, dirv, want))
-	want = minf(want, _cam_safe_length(o, dirv, want))
+	# SMOOTHER GAMEPLAY 2: the comfort pass (open air round the lens) is a preference, not a guarantee:
+	# it eases the arm in (CLEAR_EASE m/s) instead of snapping it, so a post or a gallery column
+	# sliding past, or its binary search stepping, no longer pops the lens. The hard checks below stay
+	# instant.
+	var goal := maxf(_arm_goal, want)
+	var comfort := _cam_clear_length(o, dirv, goal)
+	if _clear_len < 0.0 or absf(_clear_len - comfort) > 3.0:
+		_clear_len = comfort
+	else: # (out again gently too: a binary search stepping up and down must not flicker the arm)
+		_clear_len = move_toward(_clear_len, comfort, _real_dt() * (CLEAR_EASE if comfort < _clear_len else EASE_OUT))
+	want = minf(want, _clear_len)
+	# the hard lens check, and the same check from where he will be in a moment (LOOKAHEAD): a door
+	# frame or a corner he is walking into starts easing the arm in before it is needed (SAFE_EASE m/s),
+	# so the hard check rarely has to snap it
+	var safe := _cam_safe_length(o, dirv, want)
+	var ahead := _lookahead(o)
+	var pred := _cam_safe_length(o, dirv, goal) if goal > want + 0.01 else safe
+	if ahead != Vector3.ZERO:
+		pred = minf(pred, _cam_safe_length(o + ahead, dirv, goal))
+	if _safe_ant < 0.0 or absf(_safe_ant - pred) > 3.0:
+		_safe_ant = pred
+	else:
+		_safe_ant = move_toward(_safe_ant, pred, _real_dt() * (SAFE_EASE if pred < _safe_ant else EASE_OUT))
+	want = minf(safe, maxf(minf(want, _safe_ant), minf(safe, CAM_MIN_ARM)))
 	if want < spring.spring_length:
 		spring.spring_length = want
 	# the last resort: pressed so tight that even the shoulder point is in the wall (a manor corner,
@@ -908,6 +1033,30 @@ func _cam_hide(e, on: bool) -> void:
 ## (the sphere cast only guards the line; posts, gallery columns and walls just beside it still
 ## filled the frame). Binary search, only when the full length is crowded.
 const CAM_CLEAR := 0.6
+const CLEAR_EASE := 3.0
+const SAFE_EASE := 4.0
+const EASE_OUT := 1.5 # m/s the eased limits let the arm back out
+const LOOKAHEAD := 0.25 # s of his current velocity the camera looks ahead for walls (at most 0.8 m)
+var _safe_ant := -1.0
+
+
+## How far the camera's origin `o` will have moved in LOOKAHEAD s at his current ground speed (zero
+## when standing), stopping short of a wall in the way (walking up to a wall never pulls the arm in).
+func _lookahead(o: Vector3) -> Vector3:
+	var v := Vector3(velocity.x, 0.0, velocity.z)
+	if v.length() < 0.5 or not is_inside_tree():
+		return Vector3.ZERO
+	var la := (v * LOOKAHEAD).limit_length(0.8)
+	if _lens_ray == null:
+		return Vector3.ZERO
+	var q := PhysicsRayQueryParameters3D.create(o, o + la * (1.0 + 0.45 / la.length()), 1 | 512, [get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():
+		var room: float = o.distance_to(hit.position) - 0.45
+		if room <= 0.05:
+			return Vector3.ZERO
+		la = la.limit_length(room)
+	return la
 var _cam_probe: PhysicsShapeQueryParameters3D
 
 
@@ -986,7 +1135,7 @@ func _cam_search(o: Vector3, dirv: Vector3, length: float, space: PhysicsDirectS
 	if not _lens_ok(o + dirv * lo, space):
 		lo = 0.0 # pressed into a corner: the lens sits at the (wall-clamped) shoulder
 	var hi := length
-	for i in 6:
+	for i in 8: # (fine steps: a coarse search flickers the arm by its step as he moves)
 		var mid := (lo + hi) * 0.5
 		if _lens_ok(o + dirv * mid, space):
 			lo = mid
@@ -1888,13 +2037,19 @@ func _finisher_target(downed := false):
 	return best
 
 
-## Tap E: the finisher; hold E: the bite (when the target can be bitten). With no finisher in reach a
-## tap still bites a staggered enemy, as before.
+## Tap E: the bite (owner, playtest: the bite is the normal press again); hold E for BITE_HOLD: the
+## finisher. With nothing to bite (a boss, a body on the ground, or Sol in a frenzy) a tap finishes.
 func _finish_input(fin, bite_target, delta: float) -> void:
 	if fin == null and bite_target == null:
 		_e_hold = 0.0
 		return
+	var can_bite: bool = bite_target != null and bite_t <= 0.0 and frenzy_t <= 0.0 and finisher_t <= 0.0
 	if Input.is_action_just_pressed("bite"):
+		if fin == null:
+			_e_hold = 0.0
+			if can_bite:
+				_bite(bite_target) # nothing to finish: no reason to wait for the release
+			return
 		_e_hold = 0.0001
 	if _e_hold <= 0.0:
 		return
@@ -1902,18 +2057,16 @@ func _finish_input(fin, bite_target, delta: float) -> void:
 		_e_hold += delta
 		if _e_hold >= BITE_HOLD:
 			_e_hold = 0.0
-			if bite_target != null and bite_t <= 0.0 and frenzy_t <= 0.0 and finisher_t <= 0.0:
-				_bite(bite_target)
-			elif fin != null and finisher_t <= 0.0:
+			if fin != null and bite_t <= 0.0 and finisher_t <= 0.0:
 				draw_sword()
-				_finisher(fin) # nothing to bite (a boss, a body on the ground): the hold finishes
+				_finisher(fin)
 		return
-	_e_hold = 0.0
-	if fin != null and bite_t <= 0.0 and finisher_t <= 0.0:
+	_e_hold = 0.0 # released before BITE_HOLD: a tap
+	if can_bite:
+		_bite(bite_target)
+	elif fin != null and bite_t <= 0.0 and finisher_t <= 0.0:
 		draw_sword()
 		_finisher(fin)
-	elif bite_target != null and bite_t <= 0.0 and frenzy_t <= 0.0:
-		_bite(bite_target)
 
 
 ## Which finisher fits: the stomp on a body on the ground, the two-handed chop for the great weapons
@@ -2279,10 +2432,14 @@ func _die() -> void:
 
 func _process(delta: float) -> void:
 	# controller right stick camera (unscaled so it stays responsive in slow-mo)
-	var real_dt := delta / maxf(Engine.time_scale, 0.01)
+	var real_dt := delta / maxf(_ts_frame, 0.01)
 	var look := Input.get_vector("look_left", "look_right", "look_up", "look_down")
 	if lock_target != null and _lock_valid(lock_target):
 		_lock_camera(real_dt) # the stick flicks between targets instead (_lock_tick)
+	else:
+		_lock_yaw_v = 0.0
+	if lock_target != null and _lock_valid(lock_target):
+		pass
 	elif look.length() > 0.0:
 		_look_idle = 0.0
 		var curve := look * look.length() # finer control near center
@@ -2291,26 +2448,36 @@ func _process(delta: float) -> void:
 	_look_hint_tick(real_dt)
 	pivot.rotation = Vector3(cam_pitch, cam_yaw, 0.0)
 	if ots_camera():
-		pivot.position.y = move_toward(pivot.position.y, OTS_PIVOT_CROUCH if crouched else OTS_PIVOT, delta * 3.0)
+		_pivot_y = move_toward(_pivot_y, OTS_PIVOT_CROUCH if crouched else OTS_PIVOT, delta * 3.0)
 	else:
-		pivot.position.y = move_toward(pivot.position.y, CAM_CROUCH if crouched else CAM_STAND, delta * 3.0)
+		_pivot_y = move_toward(_pivot_y, CAM_CROUCH if crouched else CAM_STAND, delta * 3.0)
+	_interp_apply()
 	if InputMap.has_action("shoulder_swap") and Input.is_action_just_pressed("shoulder_swap"):
 		shoulder_side = -shoulder_side
+	# SMOOTHER GAMEPLAY 2: the shake is smooth noise (a few incommensurate sines at ~6-11 Hz) instead of
+	# a fresh random offset each frame, which buzzed at the frame rate (worse the higher it ran); and
+	# shake + punch together are capped so stacked hits never throw the lens off Sol
+	var off := Vector2.ZERO
 	if shake > 0.0:
-		var sk := shake * 0.25 * HFx.shake_scale() # settings: reduced camera shake
-		camera.h_offset = randf_range(-1.0, 1.0) * sk
-		camera.v_offset = randf_range(-1.0, 1.0) * sk
+		_shake_t += real_dt
+		_shake_amp = move_toward(_shake_amp, shake * 0.25 * HFx.shake_scale(), real_dt * 1.5) # settings: reduced camera shake
+		var sk := _shake_amp # eased in: a hit's shake starts from where the lens is
+		var t := _shake_t * TAU
+		off = Vector2(sin(t * 7.1) * 0.6 + sin(t * 11.3 + 1.3) * 0.4, sin(t * 5.9 + 0.7) * 0.6 + sin(t * 9.7 + 2.1) * 0.4) * sk
 		shake = maxf(shake - delta * 1.6, 0.0)
 	else:
-		camera.h_offset = 0.0
-		camera.v_offset = 0.0
+		_shake_amp = 0.0
 	if punch != Vector2.ZERO: # the VFX kit's camera punch, on top of the shake (real time: it lands in hit-stop)
-		var pk := punch * HFx.shake_scale()
-		camera.h_offset += pk.x
-		camera.v_offset += pk.y
+		punch = punch.limit_length(SHAKE_MAX) # vfx_kit.gd punch adds up: a flurry of hits no longer stacks it
+		_punch_cur = _punch_cur.lerp(punch, minf(real_dt * 30.0, 1.0)) # the kick lands over a few frames, not 1
 		punch = punch.lerp(Vector2.ZERO, minf(real_dt * 18.0, 1.0))
 		if punch.length() < 0.002:
 			punch = Vector2.ZERO
+	else:
+		_punch_cur = _punch_cur.lerp(Vector2.ZERO, minf(real_dt * 30.0, 1.0))
+	off += _punch_cur * HFx.shake_scale()
+	camera.h_offset = off.limit_length(SHAKE_MAX).x
+	camera.v_offset = off.limit_length(SHAKE_MAX).y
 	_camera_tick(delta, real_dt)
 	if dead:
 		return
@@ -2354,6 +2521,80 @@ func _process(delta: float) -> void:
 			_spawn_ghost()
 
 
+const LOCK_W := 9.0 # the lock-on swing's spring (rad/s): settles in ~0.4 s
+var _lock_yaw_v := 0.0
+const SHAKE_MAX := 0.16 # metres: the most the shake and the punch together move the lens
+const INTERP_SNAP := 1.0
+const FOLLOW_W := 18.0 # rad/s: the camera's follow spring (settles in ~0.25 s, lags a sprint ~0.3 m)
+const FOLLOW_MAX := 0.45 # metres: never further behind than this
+var _follow_pos := Vector3.ZERO
+var _follow_v := Vector3.ZERO
+var _follow_last := Vector3.ZERO
+var _follow_init := false # a tick that moved him further than this was a teleport: no blend
+
+
+## The time scale this frame's delta was scaled by: the one in force when the frame began (a hit-stop
+## set during the frame's physics doesn't apply to its delta yet; dividing by it made one frame look
+## 16x longer and the camera springs jumped). FrameClock records it as the very last thing each frame.
+var _ts_frame := 1.0
+
+
+class FrameClock extends Node:
+	var p
+	func _process(_d: float) -> void:
+		p._ts_frame = Engine.time_scale
+
+
+func _real_dt() -> float:
+	return get_process_delta_time() / maxf(_ts_frame, 0.01)
+
+
+func _interp_reset() -> void:
+	_ip_ticks += 1
+	_ip_prev = global_position
+	if _ip_off != Vector3.ZERO and visual != null:
+		visual.position = Vector3.ZERO
+		_ip_off = Vector3.ZERO
+	if pivot != null:
+		pivot.position = Vector3(0.0, _pivot_y, 0.0)
+
+
+func _interp_apply() -> void:
+	var cur := global_position
+	var off := Vector3.ZERO
+	if _ip_ticks == _ip_seen_ticks and not cur.is_equal_approx(_ip_proc_pos):
+		_ip_prev = cur # moved outside the physics tick (a door, a cutscene): no blend
+	if interp_on and not Engine.is_in_physics_frame():
+		var f := clampf(Engine.get_physics_interpolation_fraction(), 0.0, 1.0)
+		var d := cur - _ip_prev
+		if d.length() < INTERP_SNAP:
+			off = d * (f - 1.0) # = prev.lerp(cur, f) - cur
+	_ip_seen_ticks = _ip_ticks
+	_ip_proc_pos = cur
+	_ip_off = off
+	var lo := global_basis.inverse() * off
+	if visual != null:
+		visual.position = lo
+	# the camera follows that point through a stiff critically damped spring: a lunge, a hit-react's
+	# shove, a foot-lock step or a stair riser starts and stops the view over a few frames, not in one
+	var target := cur + off
+	var h := minf(_real_dt(), 0.05)
+	if not interp_on or _follow_init == false or target.distance_to(_follow_last) > INTERP_SNAP or h <= 0.0:
+		_follow_pos = target
+		_follow_v = Vector3.ZERO
+		_follow_init = true
+	else:
+		var x := FOLLOW_W * h
+		var ex := 1.0 / (1.0 + x + 0.48 * x * x + 0.235 * x * x * x)
+		var change := _follow_pos - target
+		var tmp := (_follow_v + FOLLOW_W * change) * h
+		_follow_v = (_follow_v - FOLLOW_W * tmp) * ex
+		_follow_pos = target + ((change + tmp) * ex).limit_length(FOLLOW_MAX)
+	_follow_last = target
+	var fo := global_basis.inverse() * (_follow_pos - cur)
+	pivot.position = Vector3(fo.x, _pivot_y + fo.y, fo.z)
+
+
 ## Locked on: the camera swings behind Sol to look past him at the target, pitched to keep both in
 ## frame (lower for a tall boss close by), and the reticle sits on the target's chest.
 func _lock_camera(dt: float) -> void:
@@ -2361,7 +2602,12 @@ func _lock_camera(dt: float) -> void:
 	var to := lp - pivot.global_position
 	var flat := Vector2(to.x, to.z).length()
 	var want_yaw := atan2(-to.x, -to.z)
-	cam_yaw = lerp_angle(cam_yaw, want_yaw, minf(7.0 * dt, 1.0))
+	# SMOOTHER GAMEPLAY 2: a critically damped spring, not a lerp: a target swap (or a target dashing
+	# across) starts the swing from the camera's own turn rate instead of jumping to full speed
+	var h := minf(dt, 0.05)
+	var err := wrapf(want_yaw - cam_yaw, -PI, PI)
+	_lock_yaw_v += (LOCK_W * LOCK_W * err - 2.0 * LOCK_W * _lock_yaw_v) * h
+	cam_yaw += _lock_yaw_v * h
 	var want_pitch := clampf(atan2(to.y, maxf(flat, 0.5)) * 0.6 - 0.2, -0.45, 0.15) # QA4: never overhead
 	if ots_camera():
 		want_pitch = clampf(atan2(to.y - 0.3, maxf(flat, 0.5)) * 0.5 - 0.1, -0.35, 0.3) # over the shoulder: head height, looking at him

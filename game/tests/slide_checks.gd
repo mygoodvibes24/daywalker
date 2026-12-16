@@ -181,6 +181,11 @@ func run(t: SceneTree, m, c: Callable) -> bool:
 	if p.mod_anim == null or p.model_root == null:
 		return _ok("slide: Sol's modular body is loaded", false)
 	var sskel := p.model_root.get_node("Skeleton3D") as Skeleton3D
+	# the foot-slip metric reads the feet against the ticked body: the render interpolation (player.gd,
+	# SMOOTHER GAMEPLAY 2) shifts Sol's visual between ticks on frames with no tick, which reads here as slip
+	var PS = p.get_script()
+	var interp0: bool = PS.interp_on
+	PS.interp_on = false
 	var was_day: float = main.time_of_day
 	main.time_of_day = 0.9 # night: vampires don't burn (and the Hollow stay changed)
 	_clear_enemies()
@@ -316,4 +321,5 @@ func run(t: SceneTree, m, c: Callable) -> bool:
 		keys.append("enemy_chase_attack") # (only if the chaser got to Sol: a kerb can stop him short)
 	for k in keys:
 		ok = _ok("slide: %s keeps its feet (%.1f cm/s of slip < %.0f)" % [k, results[k].rate, BAR], results[k].rate < BAR) and ok
+	PS.interp_on = interp0
 	return ok
