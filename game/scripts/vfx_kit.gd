@@ -786,8 +786,8 @@ func _sprite(kind: int, mode: int, xf: Transform3D, c: Color, life: float, s0: V
 
 
 func _decal(pos: Vector3, radius: float, c: Color, life: float, mode := 0) -> void:
-	var d: Dictionary = _decals[_decal_next]
-	_decal_next = (_decal_next + 1) % _decals.size()
+	var d: Dictionary = _decals[_decal_next % _decals.size()]
+	_decal_next = (_decal_next + 1) % preload("res://scripts/mobile_mode.gd").decals(_decals.size()) # MOBILE MODE: fewer decals
 	var mi: MeshInstance3D = d.mi
 	var gy := _gy(pos)
 	mi.global_transform = Transform3D(Basis(Vector3.UP, randf() * TAU).scaled(Vector3(radius, 1.0, radius)) * Basis(Vector3.RIGHT, -PI / 2.0), Vector3(pos.x, gy + 0.12 + randf() * 0.01, pos.z))
