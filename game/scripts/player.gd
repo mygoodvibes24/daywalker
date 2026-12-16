@@ -157,6 +157,9 @@ var move_name := "" # the move last started
 var hold_t := -1.0 # seconds attack has been held since the press that started a combo (-1: not held)
 var pending := {} # a strike waiting for its clip's strike frame: {t, move, target}
 var lunge_speed := 9.0
+var lunge_len := 0.1
+var _lunge_peak := 0.0
+const LUNGE_STAND := 1.5 # the light combo closes to this far from its target (smoother gameplay)
 var parry_t := 0.0
 var parry_cd := 0.0
 var finisher_t := 0.0
@@ -463,8 +466,13 @@ func _physics_process(delta: float) -> void:
 
 	# the run ramps up over ACCEL_TIME and down over STOP_TIME (dash, lunge and the bite stay instant)
 	var want := (dir / tilt if tilt > 0.001 else Vector3.ZERO) * spd
-	if swing_t > 0.0:
-		want *= 0.3
+	# SMOOTHER GAMEPLAY: a swing roots him (it used to keep 30 % of the run under a planted-foot clip,
+	# a slide); the step comes from the clip (foot lock below) and the lunge. Once the strike has landed
+	# the stick cancels the follow-through back into the run.
+	if swing_t > 0.0 or not pending.is_empty():
+		want = Vector3.ZERO
+	elif mod_anim != null and tilt > 0.1 and mod_anim.move_playing() and finisher_t <= 0.0 and dash_t <= 0.0:
+		mod_anim.stop_moves()
 	var ramp := spd / ACCEL_TIME if want.length() >= walk_vel.length() - 0.01 else maxf(walk_vel.length(), WALK) / STOP_TIME
 	walk_vel = walk_vel.move_toward(want, ramp * delta)
 	var hv := Vector3.ZERO
@@ -482,6 +490,12 @@ func _physics_process(delta: float) -> void:
 		hv = walk_vel
 		if lunge_t > 0.0:
 			hv += _forward() * lunge_speed
+	# SMOOTHER GAMEPLAY: the foot lock (sol_modular_anim.gd root_motion): the step the move or hit clip
+	# took last tick moves the body, so the planted foot stays put
+	if mod_anim != null:
+		var rm: Vector3 = mod_anim.root_motion(delta)
+		if dash_t <= 0.0 and bite_t <= 0.0 and delta > 0.0:
+			hv += rm / delta
 	velocity.x = hv.x
 	velocity.z = hv.z
 	move_and_slide()
@@ -497,7 +511,7 @@ func _physics_process(delta: float) -> void:
 		strafing = dir.length() > 0.1
 	elif dir.length() > 0.1 and swing_t <= 0.0 and bite_t <= 0.0:
 		facing = atan2(dir.x, dir.z)
-	visual.rotation.y = lerp_angle(visual.rotation.y, facing, 16.0 * delta)
+	visual.rotation.y = lerp_angle(visual.rotation.y, facing, minf((TURN_FAST if swing_t > 0.0 else 16.0) * delta, 1.0))
 	if mod_anim != null:
 		mod_anim.set_strafe(atan2(dir.x, dir.z) - facing if strafing else 0.0, strafing and swing_t <= 0.0, delta)
 
@@ -1030,6 +1044,7 @@ func _timers(delta: float) -> void:
 	attack_cd = maxf(attack_cd - delta, 0.0)
 	combo_t = maxf(combo_t - delta, 0.0)
 	swing_t = maxf(swing_t - delta, 0.0)
+	_lunge_tick()
 	lunge_t = maxf(lunge_t - delta, 0.0)
 	bite_t = maxf(bite_t - delta, 0.0)
 	speed_boost_t = maxf(speed_boost_t - delta, 0.0)
@@ -1284,6 +1299,18 @@ func _swing_target():
 	return _nearest_enemy(5.0, -1)
 
 
+## SMOOTHER GAMEPLAY: turning onto a target at the start of a swing. A small correction snaps (it reads
+## as part of the cut); a big one is left to the physics tick's quick turn (TURN_FAST) instead of
+## spinning him on his planted feet in one frame.
+const SNAP_TURN := 0.6
+const TURN_FAST := 26.0
+
+
+func _snap_turn() -> void:
+	if absf(wrapf(facing - visual.rotation.y, -PI, PI)) < SNAP_TURN:
+		visual.rotation.y = facing
+
+
 func _attack() -> void:
 	var chain := WeaponVisual.combo_for(weapon_item)
 	combo = combo + 1 if (combo_t > 0.0 and combo < SolMoves.chain_len(chain)) else 1
@@ -1293,7 +1320,6 @@ func _attack() -> void:
 	spend_stamina(SolMoves.stamina_cost(move_name))
 	attack_cd = float(step.cd) # 0.22, 0.22, 0.4 for the sword; each weapon type its own (arsenal_moves.gd)
 	swing_t = 0.22
-	_lunge(float(step.lunge), 0.08)
 	# soft-lock prefers fighting enemies, so you don't kill the one you meant to bite
 	var target = _swing_target() if Settings.aim_assist else null # SETTINGS HOOK: aim assist off = no soft lock
 	if target == null and Settings.aim_assist:
@@ -1301,7 +1327,7 @@ func _attack() -> void:
 	if target != null:
 		var tt: Vector3 = target.global_position - global_position
 		facing = atan2(tt.x, tt.z)
-		visual.rotation.y = facing
+		_snap_turn()
 	var fwd := _forward()
 	# PROGRESSION HOOK: the equipped blade sets damage, swing speed and reach
 	var w := weapon_stats()
@@ -1312,6 +1338,7 @@ func _attack() -> void:
 	var delay := (float(step.hit) - float(step.from)) / (float(step.speed) * maxf(w.spd, 0.3))
 	if mod_anim != null:
 		delay = mod_anim.play_move(step, w.spd, combo == 2)
+	_lunge(_attack_lunge(float(step.lunge), target), maxf(delay, 0.12)) # the step lands with the strike
 	_flush_pending() # a strike still in flight from the last press lands now, not never
 	pending = {"t": delay, "move": move_name, "target": target, "combo": combo}
 
@@ -1744,7 +1771,28 @@ func _attack_pressed() -> void:
 
 func _lunge(dist: float, t: float) -> void:
 	lunge_t = t
-	lunge_speed = dist / maxf(t, 0.02)
+	lunge_len = maxf(t, 0.02)
+	lunge_speed = dist / lunge_len
+	_lunge_peak = lunge_speed
+
+
+## SMOOTHER GAMEPLAY: the lunge eases in and out (a bell over its time, peak 1.5x the mean) instead of a
+## flat glide that starts and stops dead under planted feet.
+func _lunge_tick() -> void:
+	if lunge_t <= 0.0:
+		return
+	var x := clampf(1.0 - lunge_t / lunge_len, 0.0, 1.0)
+	lunge_speed = _lunge_peak * 6.0 * x * (1.0 - x) + _lunge_peak * 0.05
+
+
+## The light combo's lunge only closes on a target out of the step's reach (the clip's own step,
+## the foot lock, carries the rest); with nothing to close on it is a short shuffle forward.
+func _attack_lunge(step_lunge: float, target) -> float:
+	if target == null or not is_instance_valid(target):
+		return step_lunge * 0.25
+	var to: Vector3 = target.global_position - global_position
+	to.y = 0.0
+	return clampf(to.length() - LUNGE_STAND, 0.0, step_lunge)
 
 
 ## Heavy-blade family swords (the cleavers) swing the heavy combo.
@@ -1764,7 +1812,7 @@ func _special(name: String) -> void:
 	if target != null:
 		var tt: Vector3 = target.global_position - global_position
 		facing = atan2(tt.x, tt.z)
-		visual.rotation.y = facing
+		_snap_turn()
 	# PROGRESSION HOOK: the blade's speed scales the move like the combo
 	var w := weapon_stats()
 	attack_cd = float(m.cd) / maxf(w.spd, 0.3)
@@ -1772,7 +1820,10 @@ func _special(name: String) -> void:
 	var delay := (float(m.hit) - float(m.from)) / (float(m.speed) * maxf(w.spd, 0.3))
 	if mod_anim != null:
 		delay = mod_anim.play_move(m, w.spd)
-	_lunge(float(m.lunge), maxf(delay, 0.1))
+	var lunge := float(m.lunge)
+	if name == "charged" or name == "sprint":
+		lunge = _attack_lunge(lunge, target) # rooted swings: no glide unless there is ground to close
+	_lunge(lunge, maxf(delay, 0.1))
 	var heavy: bool = name == "charged" or m.get("heavy", false) # every weapon type's held heavy (arsenal_moves.gd)
 	if heavy and pending.has("combo"):
 		pending = {} # the held press's light strike became this charge: one heavy hit (QA2 #10)

@@ -20,7 +20,14 @@ const CROUCH_SPEED := 1.0 # the crouch walk
 ## slide. "walk": Casual_Walk_inplace (library id 613, a slow stroll, ~1.4 s a stride); "walk_proc": the
 ## stand-in baked below; "crouch_walk": Cautious_Crouch_Walk_Forward_inplace (616, 1.17 s a cycle, planted
 ## foot measured at 1.30 m/s, so it plays at 0.77x for the 1.0 m/s crouch walk).
-const CLIP_SPEED := {"walk": 0.73, "walk_proc": 1.6, "crouch_walk": 1.3}
+const CLIP_SPEED := {"walk": 0.73, "walk_proc": 1.6, "crouch_walk": 1.3, "run": 3.75, "sprint": 3.66}
+## SMOOTHER GAMEPLAY (the owner: "the characters tend to slide too much"): the run clip's planted foot
+## moves at ~3.75 m/s (tests/clip_stride_probe.gd) but Sol runs at 7.5, so at 1x the feet skated at
+## half his speed. The run plays at RUN_POINT / 3.75 at the run point and speeds up past it (cadence,
+## loco_cadence) up to CADENCE_MAX more; beyond that a faster cadence reads as frantic, so the run at
+## 7.5 keeps a little slip (about 1 m/s) and the 13 m/s superhuman sprint more.
+const CADENCE_MAX := 1.4
+const SPRINT_RATE := 1.3
 const RUN_POINT := 4.6 # where the blend is all run (the run clip's own pace is ~3-4 m/s)
 const WALK_RATE := 0.62 # walk_proc plays the run's cycle at this share of its speed (1.18 s a cycle)
 const STICK_WALK := 0.55 # stick tilt up to here walks; full speed from STICK_RUN
@@ -53,6 +60,14 @@ static func speed_for_tilt(tilt: float, run: float, cap: float = INF) -> float:
 	if cap < INF:
 		v = minf(v, cap * clampf(tilt / STICK_WALK, 0.3, 1.0))
 	return v
+
+
+## The loco blend's extra cadence at ground speed `speed` (1 up to the run point, rising to CADENCE_MAX
+## at the full run, held for the sprint).
+static func loco_cadence(speed: float) -> float:
+	if speed <= RUN_POINT:
+		return 1.0
+	return minf(lerpf(1.0, clip_rate("run", 7.5) / clip_rate("run", RUN_POINT), (speed - RUN_POINT) / (7.5 - RUN_POINT)), CADENCE_MAX)
 
 
 ## The playback rate that matches clip `name` to the ground `speed`.

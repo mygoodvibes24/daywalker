@@ -93,6 +93,53 @@ const RELAX_OUT := 7.0 # per second: the grip comes back as the blade leaves the
 const CROUCH_RATE := 5.0 # per second (about 0.2 s down or up)
 
 
+## SMOOTHER GAMEPLAY: FOOT LOCK. The sword clips had their root motion taken out (sol_moves.gd's
+## lunge was meant to stand in for it), so in a swing, a hit reaction or a finisher the clip's planted
+## foot slid across the model while the body stood still, or the lunge glided him while the foot stayed
+## put: ice-skating. While a move or a hit plays, root_motion() gives back the step the clip takes: the
+## planted (lower, grounded) foot's travel in skeleton space since the last tick, turned to world space
+## and negated. player.gd moves the body by it, so that foot stays where it is on the street.
+const PLANT_H := 0.05 # m above the foot's lowest point that still counts as bearing weight
+const HIT_ROOT_TIME := 0.75 # s after a hit the reaction's own steps carry him
+var _skel: Skeleton3D
+var _feet: Array[int] = []
+var _foot_prev: Array[Vector3] = []
+var _foot_floor: Array[float] = []
+var _hit_root := 0.0
+var _rm_on := false
+
+
+## World-space horizontal step (m) the clip took last tick, to move the body by (zero outside moves,
+## hits and finishers, or while both feet are off the ground).
+func root_motion(delta: float) -> Vector3:
+	if _skel == null or _feet.size() < 2:
+		return Vector3.ZERO
+	_hit_root = maxf(_hit_root - delta, 0.0)
+	var on := (move_playing() or _hit_root > 0.0) and not dead
+	var cur: Array[Vector3] = []
+	for i in 2:
+		var p := _skel.get_bone_global_pose(_feet[i]).origin
+		cur.append(p)
+		_foot_floor[i] = minf(_foot_floor[i], p.y)
+	var out := Vector3.ZERO
+	if on and _rm_on:
+		var best := -1
+		for i in 2:
+			if cur[i].y < _foot_floor[i] + PLANT_H and _foot_prev[i].y < _foot_floor[i] + PLANT_H:
+				if best < 0 or cur[i].y - _foot_floor[i] < cur[best].y - _foot_floor[best]:
+					best = i
+		if best >= 0:
+			var d := _foot_prev[best] - cur[best]
+			d.y = 0.0
+			out = _skel.global_transform.basis * d
+			out.y = 0.0
+			if out.length() > 0.25:
+				out = Vector3.ZERO # a pose jump (a move cut in), not a step
+	_rm_on = on
+	_foot_prev = cur
+	return out
+
+
 func setup(model: Node) -> bool:
 	var ap := model.get_node_or_null("AnimationPlayer") as AnimationPlayer
 	if ap == null or not ap.has_animation_library(""):
@@ -120,9 +167,10 @@ func setup(model: Node) -> bool:
 	loco.sync = true # every point keeps time: the two run points stay in step
 	loco.add_blend_point(_clip("idle"), 0.0)
 	loco.add_blend_point(_clip_at(walk_clip, SolLoco.clip_rate(walk_clip, SolLoco.WALK_SPEED)), SolLoco.WALK_SPEED)
-	loco.add_blend_point(_clip("run"), SolLoco.RUN_POINT)
-	loco.add_blend_point(_clip("run"), 7.5)
-	loco.add_blend_point(_clip("sprint"), 13.0)
+	var run_rate := SolLoco.clip_rate("run", SolLoco.RUN_POINT) # both run points at one rate: they stay in step
+	loco.add_blend_point(_clip_at("run", run_rate), SolLoco.RUN_POINT)
+	loco.add_blend_point(_clip_at("run", run_rate), 7.5)
+	loco.add_blend_point(_clip_at("sprint", SolLoco.SPRINT_RATE), 13.0)
 	bt.add_node("loco", loco)
 	bt.add_node("loco_speed", AnimationNodeTimeScale.new()) # -1: the run backwards (lock-on backpedal)
 	bt.connect_node("loco_speed", 0, "loco")
@@ -226,6 +274,13 @@ func setup(model: Node) -> bool:
 		var bl := model.find_child("BladeL", true, false) as Node3D
 		if bl != null:
 			grip_ik.left_tunnel = bl.transform
+		_skel = skel
+		for b in ["LeftFoot", "RightFoot"]:
+			var bi := skel.find_bone(b)
+			if bi >= 0:
+				_feet.append(bi)
+				_foot_prev.append(skel.get_bone_global_pose(bi).origin)
+				_foot_floor.append(skel.get_bone_global_pose(bi).origin.y)
 		neck = SolNeckLimit.new()
 		neck.name = "NeckLimit"
 		skel.add_child(neck) # last: it limits the final pose
@@ -363,6 +418,7 @@ func hit() -> void:
 		return
 	tree.set("parameters/hit/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
 	_hit_free = 0.45 # the hit reaction throws the off hand loose
+	_hit_root = HIT_ROOT_TIME
 
 
 func die() -> void:
@@ -387,10 +443,7 @@ func set_strafe(rel: float, on: bool, delta: float) -> void:
 		else:
 			back = true
 			want = clampf(wrapf(rel - PI, -PI, PI), -1.25, 1.25)
-	if back != _backpedal:
-		_backpedal = back
-		if tree != null:
-			tree.set("parameters/loco_speed/scale", -1.0 if back else 1.0)
+	_backpedal = back # (update() sets the loco time scale: the sign and the cadence)
 	_strafe_yaw = lerp_angle(_strafe_yaw, want, minf(10.0 * delta, 1.0))
 	if strafe != null:
 		strafe.yaw = _strafe_yaw if absf(_strafe_yaw) > 0.002 else 0.0
@@ -402,6 +455,7 @@ func update(delta: float, s: Dictionary) -> void:
 		return
 	var speed := float(s.speed)
 	tree.set("parameters/loco/blend_position", speed)
+	tree.set("parameters/loco_speed/scale", (-1.0 if _backpedal else 1.0) * SolLoco.loco_cadence(speed))
 	var in_air := not bool(s.on_floor)
 	# the crouch: crouch clips when installed, else the procedural pose
 	crouch = move_toward(crouch, 1.0 if (crouching and not dead) else 0.0, delta * CROUCH_RATE)
