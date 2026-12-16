@@ -833,7 +833,7 @@ func _physics_process(delta: float) -> void:
 
 	# PERF: an idle, parked enemy (a camp member or straggler waiting for Sol, speed parked at 0)
 	# rests: no avoidance agent, and its body moves only every 6th physics frame
-	if hvel == Vector3.ZERO and knockback == Vector3.ZERO and windup_t <= 0.0 and speed <= 0.0 and is_on_floor() and not staggered:
+	if hvel == Vector3.ZERO and knockback == Vector3.ZERO and hit_push == Vector3.ZERO and windup_t <= 0.0 and speed <= 0.0 and is_on_floor() and not staggered:
 		if agent != null and agent.avoidance_enabled:
 			agent.avoidance_enabled = false
 		_rest_n += 1

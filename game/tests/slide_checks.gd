@@ -273,7 +273,7 @@ func run(t: SceneTree, m, c: Callable) -> bool:
 	# the idle's arms hang (the owner: "I don't like how they hand is folded upwards"): each hand below
 	# its elbow, each elbow below its shoulder
 	var sk: Skeleton3D = takers[1].skel
-	var hang := takers[1].pose != null and takers[1].anim_state == "idle"
+	var hang: bool = takers[1].get("pose") != null and takers[1].anim_state == "idle"
 	for side in ["Left", "Right"]:
 		var hy := sk.get_bone_global_pose(sk.find_bone(side + "Hand")).origin.y
 		var ey := sk.get_bone_global_pose(sk.find_bone(side + "ForeArm")).origin.y
