@@ -547,6 +547,11 @@ func perform(name: String, target = null, fx := "") -> void:
 	if target != null and is_instance_valid(target) and name == _route("riposte"):
 		var d: Vector3 = target.global_position - p.global_position
 		lunge = maxf(Vector2(d.x, d.z).length() - 1.1, 0.0) # close in for the crit
+	elif target != null and is_instance_valid(target) and fx != "rush":
+		# SMOOTHER GAMEPLAY: close to striking range and stop there; a full-length glide into the body
+		# rams it and slides Sol round it (and off the cut's arc). A rush still sweeps through.
+		var dt: Vector3 = target.global_position - p.global_position
+		lunge = minf(lunge, maxf(Vector2(dt.x, dt.z).length() - 1.2, 0.0))
 	p._lunge(lunge, maxf((last if m.has("hits") else to_hit) * 0.85, 0.1))
 	if m.has("invuln"):
 		p.invuln_t = maxf(p.invuln_t, float(m.invuln))
