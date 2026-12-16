@@ -210,13 +210,12 @@ const RATE_MAX := 1.9 # past this the cadence reads as frantic; the last of a sp
 const ACCEL := 22.0 # m/s2: a chaser winds up to speed over ~0.3 s (it was instant)
 const DECEL := 34.0 # m/s2: and pulls up quickly (a swing's wind-up still plants him at once)
 const STAND_TURN := 5.5 # rad/s: the most a standing enemy turns (it pivots on its planted foot)
-const HIT_PUSH := 4.2 # m/s: a blade's shove (was 6 / 3 m/s gliding ~0.7 m); a short stagger, not a slide
+const HIT_PUSH := 3.2 # m/s: a blade's shove (was 6 / 3 m/s gliding up to ~0.7 m): ~8 cm, the recoil and the clip sell the rest
 const HIT_PUSH_DECEL := 60.0
 var pose # enemy_pose.gd
 var move_v := Vector3.ZERO # the eased ground velocity (ACCEL / DECEL)
 var hit_push := Vector3.ZERO # the blade's shove (its own fast decay; knockback stays the kicks' and bosses')
 var circling := false
-var _rm := Vector3.ZERO # foot lock: the step the attack / hit clip took (skeleton space), to apply next tick
 var _feet: Array[int] = []
 var _foot_prev: Array[Vector3] = []
 var _foot_floor: Array[float] = []
@@ -312,14 +311,14 @@ func _set_model(n: String) -> bool:
 	_foot_prev.clear()
 	_foot_floor.clear()
 	if anim != null:
-		var ps = EnemyPose.new()
-		if ps.setup(skel, n, randi()):
-			pose = ps
+		var ep = EnemyPose.new()
+		if ep.setup(skel, n, randi()):
+			pose = ep
 		for fb in ["LeftFoot", "RightFoot"]:
 			if bone.has(fb):
 				_feet.append(bone[fb])
 				_foot_prev.append(skel.get_bone_global_pose(bone[fb]).origin)
-				_foot_floor.append(skel.get_bone_global_pose(bone[fb]).origin.y)
+				_foot_floor.append(INF) # learnt from the clips
 	if overlay_mat == null:
 		overlay_mat = StandardMaterial3D.new()
 		overlay_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -528,18 +527,21 @@ func _foot_lock() -> void:
 	for i in 2:
 		var p := skel.get_bone_global_pose(_feet[i]).origin
 		cur.append(p)
-		_foot_floor[i] = minf(_foot_floor[i], p.y)
+		_foot_floor[i] = minf(_foot_floor[i] + 0.03 * anim_accum, p.y) # the grounded ankle height (creeps up to re-learn)
 	if on and _rm_live:
-		var best := -1
-		for i in 2:
-			if cur[i].y < _foot_floor[i] + 0.05 and _foot_prev[i].y < _foot_floor[i] + 0.05:
-				if best < 0 or cur[i].y - _foot_floor[i] < cur[best].y - _foot_floor[best]:
-					best = i
+		var best := 0 if cur[0].y - _foot_floor[0] <= cur[1].y - _foot_floor[1] else 1 # the lower foot bears the weight
+		if cur[best].y - _foot_floor[best] > 0.3 or absf(cur[best].y - _foot_prev[best].y) > 0.02:
+			best = -1 # both off the ground, or it is lifting
 		if best >= 0:
 			var d := _foot_prev[best] - cur[best]
 			d.y = 0.0
-			if d.length() < 0.25:
-				_rm += d
+			var sol = main.player if main != null else null
+			var toward: bool = sol != null and (skel.global_transform.basis * d).dot(sol.global_position - global_position) > 0.0
+			if d.length() < 0.3 and not (toward and Vector2(sol.global_position.x - global_position.x, sol.global_position.z - global_position.z).length() < 1.0):
+				# applied now, with the pose (a physics-tick lag would let the foot slip a frame and snap back)
+				var w := skel.global_transform.basis * d
+				w.y = 0.0
+				global_position += w
 	_rm_live = on
 	_foot_prev = cur
 
@@ -844,7 +846,10 @@ func _physics_process(delta: float) -> void:
 		if agent != null and not agent.avoidance_enabled:
 			agent.avoidance_enabled = true
 	_move(hvel, delta)
-	_animate(delta, hvel.length())
+	# the clips follow the ground actually covered: a chaser pressed against a kerb, a car or another
+	# body no longer sprints on the spot (the commanded speed is the upper bound)
+	var real := get_real_velocity()
+	_animate(delta, minf(hvel.length(), Vector2(real.x, real.z).length() + 0.3) if hvel != Vector3.ZERO else 0.0)
 	_update_bar(player)
 
 
@@ -1340,11 +1345,6 @@ func _apply_velocity(hvel: Vector3, delta: float) -> void:
 	hvel += knockback + hit_push
 	knockback = knockback.move_toward(Vector3.ZERO, 25.0 * delta)
 	hit_push = hit_push.move_toward(Vector3.ZERO, HIT_PUSH_DECEL * delta)
-	if _rm != Vector3.ZERO and skel != null and delta > 0.0:
-		var w := skel.global_transform.basis * _rm # skeleton space to world (the body's yaw and scale)
-		w.y = 0.0
-		hvel += w / delta
-		_rm = Vector3.ZERO
 	velocity.x = hvel.x
 	velocity.z = hvel.z
 	move_and_slide()

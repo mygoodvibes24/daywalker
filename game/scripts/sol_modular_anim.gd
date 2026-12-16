@@ -99,8 +99,10 @@ const CROUCH_RATE := 5.0 # per second (about 0.2 s down or up)
 ## put: ice-skating. While a move or a hit plays, root_motion() gives back the step the clip takes: the
 ## planted (lower, grounded) foot's travel in skeleton space since the last tick, turned to world space
 ## and negated. player.gd moves the body by it, so that foot stays where it is on the street.
-const PLANT_H := 0.05 # m above the foot's lowest point that still counts as bearing weight
+const PLANT_H := 0.05 # m: a foot moving up or down more than a fifth of this in a tick is not planted
+const LIFT_H := 0.3 # m above its standing height: both feet off the ground (a jump kick)
 const HIT_ROOT_TIME := 0.75 # s after a hit the reaction's own steps carry him
+const MOVE_TAIL := 0.2 # s after a move ends (its fade-out) the foot lock still holds
 var _skel: Skeleton3D
 var _feet: Array[int] = []
 var _foot_prev: Array[Vector3] = []
@@ -109,32 +111,53 @@ var _hit_root := 0.0
 var _rm_on := false
 
 
-## World-space horizontal step (m) the clip took last tick, to move the body by (zero outside moves,
-## hits and finishers, or while both feet are off the ground).
+var body: CharacterBody3D # player.gd: the body the foot lock moves
+var rm_ok := true # player.gd: false while the dash, the bite or a cutscene owns his position
+var rm_total := 0.0 # metres the foot lock has moved him (smoke test)
+
+
+## Right after the tree has posed the skeleton (the same physics tick, so the foot never slips a frame
+## and snaps back): move the body by the clip's step.
+func _on_mixer_applied() -> void:
+	var dt := tree.get_physics_process_delta_time() if tree.callback_mode_process == AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_PHYSICS else 0.0
+	var rm := root_motion(dt)
+	if body == null or not rm_ok or rm == Vector3.ZERO or not body.is_physics_processing():
+		return
+	body.move_and_collide(rm)
+	rm_total += rm.length()
+
+
+## World-space horizontal step (m) the clip took since the last pose, to move the body by (zero outside
+## moves, hits and finishers, or while both feet are off the ground).
 func root_motion(delta: float) -> Vector3:
 	if _skel == null or _feet.size() < 2:
 		return Vector3.ZERO
 	_hit_root = maxf(_hit_root - delta, 0.0)
-	var on := (move_playing() or _hit_root > 0.0) and not dead
+	if move_playing():
+		_hit_root = maxf(_hit_root, MOVE_TAIL) # and through the fade back to locomotion
+	var on := _hit_root > 0.0 and not dead
 	var cur: Array[Vector3] = []
 	for i in 2:
 		var p := _skel.get_bone_global_pose(_feet[i]).origin
 		cur.append(p)
-		_foot_floor[i] = minf(_foot_floor[i], p.y)
+		_foot_floor[i] = minf(_foot_floor[i] + 0.03 * delta, p.y) # the grounded ankle height (creeps up to re-learn)
 	var out := Vector3.ZERO
 	if on and _rm_on:
-		var best := -1
-		for i in 2:
-			if cur[i].y < _foot_floor[i] + PLANT_H and _foot_prev[i].y < _foot_floor[i] + PLANT_H:
-				if best < 0 or cur[i].y - _foot_floor[i] < cur[best].y - _foot_floor[best]:
-					best = i
+		# the weight-bearing foot: the lower one (the clips hold the hips' height, so in a low stance both
+		# ankles sit above their standing height), unless it is lifting or both are off the ground
+		var best := 0 if cur[0].y - _foot_floor[0] <= cur[1].y - _foot_floor[1] else 1
+		var dy := absf(cur[best].y - _foot_prev[best].y)
+		if cur[best].y - _foot_floor[best] > LIFT_H or dy > PLANT_H * 0.6:
+			best = -1
 		if best >= 0:
 			var d := _foot_prev[best] - cur[best]
 			d.y = 0.0
 			out = _skel.global_transform.basis * d
 			out.y = 0.0
-			if out.length() > 0.25:
-				out = Vector3.ZERO # a pose jump (a move cut in), not a step
+			if out.length() > 0.4:
+				out = Vector3.ZERO # a pose jump, not a step
+			# (a move cutting in moves the feet a good way in a tick or two: the stance foot holds and
+			# the body follows it, which reads as a quick step into the cut)
 	_rm_on = on
 	_foot_prev = cur
 	return out
@@ -160,6 +183,7 @@ func setup(model: Node) -> bool:
 	model.add_child(tree)
 	tree.add_animation_library("", lib)
 	tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_PHYSICS
+	tree.mixer_applied.connect(_on_mixer_applied)
 	bt = AnimationNodeBlendTree.new()
 	var loco := AnimationNodeBlendSpace1D.new()
 	loco.min_space = 0.0
@@ -217,7 +241,7 @@ func setup(model: Node) -> bool:
 		bt.add_node(s + "_speed", AnimationNodeTimeScale.new())
 		bt.connect_node(s + "_speed", 0, s + "_seek")
 		var os := AnimationNodeOneShot.new()
-		os.fadein_time = 0.06
+		os.fadein_time = 0.09 # (0.06 before: the feet jumped to the cut's stance in ~3 ticks)
 		os.fadeout_time = 0.16
 		bt.add_node(s, os)
 		bt.connect_node(s, 0, prev)
@@ -280,7 +304,7 @@ func setup(model: Node) -> bool:
 			if bi >= 0:
 				_feet.append(bi)
 				_foot_prev.append(skel.get_bone_global_pose(bi).origin)
-				_foot_floor.append(skel.get_bone_global_pose(bi).origin.y)
+				_foot_floor.append(INF) # learnt from the clips (the rest pose's ankle sits lower)
 		neck = SolNeckLimit.new()
 		neck.name = "NeckLimit"
 		skel.add_child(neck) # last: it limits the final pose

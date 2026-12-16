@@ -159,7 +159,7 @@ var pending := {} # a strike waiting for its clip's strike frame: {t, move, targ
 var lunge_speed := 9.0
 var lunge_len := 0.1
 var _lunge_peak := 0.0
-const LUNGE_STAND := 1.5 # the light combo closes to this far from its target (smoother gameplay)
+const LUNGE_STAND := 2.2 # a swing only glides to close on a target farther than this (smoother gameplay)
 var parry_t := 0.0
 var parry_cd := 0.0
 var finisher_t := 0.0
@@ -302,6 +302,7 @@ func _build_modular() -> bool:
 		model.queue_free()
 		return false
 	mod_anim = ma
+	ma.body = self
 	for mi in model.find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	matte_coat(model)
@@ -490,12 +491,10 @@ func _physics_process(delta: float) -> void:
 		hv = walk_vel
 		if lunge_t > 0.0:
 			hv += _forward() * lunge_speed
-	# SMOOTHER GAMEPLAY: the foot lock (sol_modular_anim.gd root_motion): the step the move or hit clip
-	# took last tick moves the body, so the planted foot stays put
+	# SMOOTHER GAMEPLAY: the foot lock (sol_modular_anim.gd root_motion) moves him by the step the move
+	# or hit clip takes, right after the tree poses him; not in the dash or the bite
 	if mod_anim != null:
-		var rm: Vector3 = mod_anim.root_motion(delta)
-		if dash_t <= 0.0 and bite_t <= 0.0 and delta > 0.0:
-			hv += rm / delta
+		mod_anim.rm_ok = dash_t <= 0.0 and bite_t <= 0.0
 	velocity.x = hv.x
 	velocity.z = hv.z
 	move_and_slide()
@@ -1785,11 +1784,11 @@ func _lunge_tick() -> void:
 	lunge_speed = _lunge_peak * 6.0 * x * (1.0 - x) + _lunge_peak * 0.05
 
 
-## The light combo's lunge only closes on a target out of the step's reach (the clip's own step,
-## the foot lock, carries the rest); with nothing to close on it is a short shuffle forward.
+## The light combo's lunge only closes on a target out of the step's reach (the clip's own step, the
+## foot lock, carries the rest); within reach, or with nothing to close on, there is no glide at all.
 func _attack_lunge(step_lunge: float, target) -> float:
 	if target == null or not is_instance_valid(target):
-		return step_lunge * 0.25
+		return 0.0 # the clip's own step (the foot lock) is the whole of it
 	var to: Vector3 = target.global_position - global_position
 	to.y = 0.0
 	return clampf(to.length() - LUNGE_STAND, 0.0, step_lunge)

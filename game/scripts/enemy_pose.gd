@@ -142,9 +142,10 @@ func apply(delta: float, idle: bool, allow_look: bool) -> void:
 		var w := idle_w
 		var breath := sin(tt * (2.3 if kind == "werewolf" else 1.6)) * float(a.breath)
 		var sway := sin(tt * 0.45) * float(a.sway)
-		# the weight shift: a slow hips roll the spine takes back, the chest rising with the breath
-		_turn(b.Hips, Vector3.FORWARD, sway * w)
-		_turn(b.Spine02, Vector3.FORWARD, -sway * 0.7 * w)
+		# the weight shift: a slow roll of the trunk over the planted legs (the hips stay put, so the feet
+		# do), the chest rising with the breath
+		_turn(b.Spine02, Vector3.FORWARD, sway * w)
+		_turn(b.Spine, Vector3.FORWARD, -sway * 0.5 * w)
 		_turn(b.Spine01, Vector3.RIGHT, (float(a.hunch) + breath) * w)
 		_turn(b.Spine, Vector3.RIGHT, (-breath * 0.6) * w)
 		_arm("Left", 1.0, a, w, breath)
