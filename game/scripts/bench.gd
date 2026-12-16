@@ -104,6 +104,10 @@ func _ready() -> void:
 			route_name = "spaces"
 	if route_name == "spaces":
 		route = SPACES
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--segments="): # a subset of the route, in its order (focused runs)
+			var keep := a.substr(11).split(",")
+			route = route.filter(func(r): return r[0] in keep)
 
 
 static func category(n: Node) -> String:
@@ -404,7 +408,10 @@ func _close_segment() -> void:
 		var med: float = sorted[n / 2]
 		var spikes := 0
 		var spikes33 := 0
+		var spikes50 := 0
 		for v in _frame_ms:
+			if v > 50.0:
+				spikes50 += 1
 			if v > maxf(med * 2.0, med + 8.0):
 				spikes += 1
 			if v > 33.4:
@@ -416,6 +423,7 @@ func _close_segment() -> void:
 		r.max = snappedf(sorted[n - 1], 0.01)
 		r.spikes = spikes
 		r.over33 = spikes33
+		r.over50 = spikes50
 		for k in ["draws", "prims"]:
 			r[k] = snappedf(float(_cur.get(k, 0.0)) / n, 0.1)
 		r.ms = _ms_dict(_sum, n)
@@ -423,11 +431,14 @@ func _close_segment() -> void:
 		for f in _worst:
 			w.append({"ms": snappedf(f[0], 0.01), "top": _ms_dict(f[1], 1, 0.3)})
 		r.worst = w
+		if "--bench-worst" in OS.get_cmdline_user_args():
+			for f in w:
+				print("BENCH:   worst %s  %s" % [f.ms, f.top])
 	r.enemies = main.living_enemies()
 	if route_name == "spaces":
 		r.merge(scene_counts(get_viewport()))
 	results[s] = r
-	print("BENCH: %-16s frames %4d  p50 %6.2f  p95 %6.2f  p99 %6.2f  max %6.2f ms  spikes %d  enemies %d  draws %s  lights %s  passes %s  geo %s  skinned %s" % [s, n, r.get("p50", 0.0), r.get("p95", 0.0), r.get("p99", 0.0), r.get("max", 0.0), r.get("spikes", 0), r.enemies, r.get("draws", 0), r.get("lights", "-"), r.get("light_passes", "-"), r.get("geo", "-"), r.get("skinned", "-")])
+	print("BENCH: %-16s frames %4d  p50 %6.2f  p95 %6.2f  p99 %6.2f  max %6.2f ms  spikes %d  >50 %d  enemies %d  draws %s  lights %s  passes %s  geo %s  skinned %s" % [s, n, r.get("p50", 0.0), r.get("p95", 0.0), r.get("p99", 0.0), r.get("max", 0.0), r.get("spikes", 0), r.get("over50", 0), r.enemies, r.get("draws", 0), r.get("lights", "-"), r.get("light_passes", "-"), r.get("geo", "-"), r.get("skinned", "-")])
 
 
 ## What the renderer draws from this camera: real omni / spot lights that show, the object x light

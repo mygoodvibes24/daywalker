@@ -27,8 +27,11 @@ var _card: CanvasLayer
 ## Phones' browsers (iPhone Safari above all) give a tab far less memory than a computer: loading
 ## every body, clip, sound and material up front (~650 MB of textures on the GPU) is what took the
 ## iPhone's tab down as the Hunt loaded (owner, Dec 10). There, things load as they're first needed.
+static var force_phone := false # tests/bench_run.gd --phone-sim: the phone path, natively
+
+
 static func phone_web() -> bool:
-	return OS.has_feature("web_ios") or OS.has_feature("web_android") or OS.has_feature("mobile")
+	return force_phone or OS.has_feature("web_ios") or OS.has_feature("web_android") or OS.has_feature("mobile")
 
 
 static func run(main_) -> Node:
