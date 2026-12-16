@@ -34,6 +34,7 @@ func _initialize() -> void:
 	root.add_child(main)
 	await process_frame
 	var st = root.get_node_or_null("Settings")
+	var keep_mobile: bool = bool(load("res://scripts/settings.gd").mobile_mode)
 	if st != null:
 		st.set_value("mobile_mode", mobile)
 		st.apply_all()
@@ -49,6 +50,8 @@ func _initialize() -> void:
 	for s in ["blood_hits", "blood_kill", "blood_drips", "tele_circle", "tele_line", "pounce", "curfew", "loot_drop", "loot_cache", "loot_cabinet"]:
 		if only.is_empty() or s in only:
 			await _shoot(s)
+	if st != null: # set_value saves settings.cfg: put the mode back (a later smoke run must not inherit it)
+		st.set_value("mobile_mode", keep_mobile)
 	quit()
 
 
