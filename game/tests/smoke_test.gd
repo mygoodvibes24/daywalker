@@ -458,11 +458,11 @@ func _progression_checks(main) -> bool:
 	ok = _check("Vow Thick Blood adds 25 max blood", p.max_hp == hp1 + 25.0 and "thick_blood" in prog.vows) and ok
 	ok = _check("at least 12 Vows and 30 items", prog.VOWS.size() >= 12 and ItemDB.ITEMS.size() >= 30) and ok
 
-	# a drop spawns with a rarity and a beam
+	# a drop spawns with a rarity: the item and its glint (RE-style: no beam since effects pass 2)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	var entry: Dictionary = loot.spawn_item(ItemDB.random_item(rng, true, true), Vector3(12.0, 0.1, 10.0))
-	ok = _check("a drop spawns with a rarity (%s)" % ItemDB.RARITY_NAMES[entry.inst.r], entry.inst.r >= 0 and entry.inst.r <= 3 and is_instance_valid(entry.node) and entry.node.get_child_count() >= 3) and ok
+	ok = _check("a drop spawns with a rarity (%s)" % ItemDB.RARITY_NAMES[entry.inst.r], entry.inst.r >= 0 and entry.inst.r <= 3 and is_instance_valid(entry.node) and entry.node.get_child_count() >= 2 and entry.node.get_node_or_null("Glint") != null) and ok
 	var legend: int = 0
 	for i in 400:
 		if ItemDB.roll_rarity(rng, true, true, 0.0) == 3:

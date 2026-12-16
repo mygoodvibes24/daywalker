@@ -69,11 +69,33 @@ void fragment() {
 const GLOW_SHADER := """
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled;
-// The soft light inside an opened container and the faint glint on one not yet searched.
+// The soft light inside an opened container (a big quad: its light fills the opening, square to it,
+// brighter low where it pools, never a round disc) and the faint glint on one not yet searched (a
+// small quad: a star that catches the light now and then, RE-style). The instance's size tells them
+// apart (the MultiMesh instance transform is in MODEL_MATRIX).
+varying float small;
+varying float ph;
+void vertex() {
+	small = step(length(MODEL_MATRIX[0].xyz), 0.3);
+	ph = fract(dot(MODEL_MATRIX[3].xyz, vec3(0.37, 0.11, 0.71)));
+}
 void fragment() {
 	vec2 d = UV * 2.0 - 1.0;
-	float r = clamp(1.0 - dot(d, d), 0.0, 1.0);
-	ALBEDO = COLOR.rgb * r * r * COLOR.a;
+	if (small > 0.5) {
+		float t = fract(TIME * 0.4 + ph);
+		float pulse = smoothstep(0.0, 0.06, t) * (1.0 - smoothstep(0.06, 0.3, t));
+		float ax = abs(d.x); float ay = abs(d.y);
+		float rays = exp(-ax * 30.0) * max(1.0 - ay, 0.0) + exp(-ay * 30.0) * max(1.0 - ax, 0.0);
+		float l2 = dot(d, d);
+		float a = exp(-l2 * 40.0) * (0.35 + pulse) + rays * pulse * 0.9 + exp(-l2 * 8.0) * 0.08;
+		ALBEDO = COLOR.rgb * a * COLOR.a * 1.6;
+	} else {
+		vec2 e = max(abs(d) - vec2(0.5, 0.45), vec2(0.0));
+		float box = 1.0 - clamp(length(e) / 0.5, 0.0, 1.0);
+		box *= box;
+		float low = 0.65 + 0.35 * UV.y; // light pools low in the opening
+		ALBEDO = COLOR.rgb * box * low * COLOR.a * 0.75;
+	}
 }
 """
 

@@ -45,7 +45,8 @@ uniform float progress = 0.0; // 0..1 over the sprite's life
 uniform float thick = 0.12;
 uniform float spin = 0.0;
 uniform bool billboard = false;
-float h1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// sin-free hashes throughout (the old sine hash (fract of a huge sine) degenerates on phone GPUs: WebGL2 on iOS)
+float h1(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float n1(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(h1(i), h1(i + vec2(1, 0)), f.x), mix(h1(i + vec2(0, 1)), h1(i + vec2(1, 1)), f.x), f.y);
@@ -75,9 +76,15 @@ void fragment() {
 		a = clamp(rays + exp(-r * r * 9.0) * 0.6, 0.0, 1.0);
 		core = exp(-r * r * 60.0);
 	} else if (mode == 2) {
-		float band = 1.0 - smoothstep(0.0, thick, abs(r - (1.0 - thick)));
-		a = band * step(r, 1.0);
-		core = pow(band, 4.0);
+		// a torn front of dust and heat, not a drawn ring: the band wobbles, breaks into gaps and
+		// trails a faint wash inside it (direction-based noise: no seam at the atan wrap)
+		vec2 dq = q / max(r, 0.001);
+		float rr = r + (n1(dq * 2.2 + vec2(spin * 3.1, progress * 2.0)) - 0.5) * thick * 1.8;
+		float band = 1.0 - smoothstep(0.0, thick, abs(rr - (1.0 - thick)));
+		float brk = smoothstep(0.22, 0.62, n1(dq * 4.5 + vec2(1.7 + spin, progress * 1.3)));
+		float wash = (1.0 - smoothstep(0.0, 0.45, (1.0 - thick) - rr)) * step(rr, 1.0 - thick) * n1(q * 5.0 + spin);
+		a = (band * (0.3 + 0.7 * brk) + wash * 0.22) * step(r, 1.0);
+		core = band * band * band * band * brk;
 	} else if (mode == 3) {
 		float taper = pow(max(sin(3.14159 * UV.x), 0.0), 0.8);
 		float head = progress < 0.0 ? 1.0 : smoothstep(progress * 1.4 - 0.05, progress * 1.4 - 0.35, UV.x); // the wipe's leading edge
@@ -123,9 +130,10 @@ shader_type spatial;
 render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabled;
 uniform vec4 color : source_color = vec4(0.25, 0.0, 0.01, 0.8);
 uniform float seed = 0.0;
-uniform int mode = 0; // 0 blood splat, 1 crater scorch with cracks, 2 blast scorch (soot, cooling embers)
+uniform int mode = 0; // 0 blood splatter (thrown along +x), 1 crater scorch with cracks, 2 blast scorch (soot, cooling embers), 3 blood pool, 4 blood drip
 uniform float heat = 0.0; // mode 2: 1 just burnt (cracks glowing) .. 0 cold soot
-float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7)) + seed * 17.0) * 43758.5453); }
+uniform float grow = 1.0; // mode 3: a pool spreading, 0 .. 1
+float h(vec2 p) { vec3 p3 = fract(vec3(p.xyx + seed * 0.913) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float n2(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y);
@@ -151,12 +159,74 @@ void fragment() {
 	float r = length(q);
 	float ang = atan(q.y, q.x);
 	float a = 0.0;
-	if (mode == 0) {
-		float edge = 0.55 + 0.25 * n2(vec2(ang * 2.0, seed)) + 0.2 * n2(q * 5.0 + seed);
-		a = 1.0 - smoothstep(edge - 0.12, edge, r);
-		float drops = step(0.82, n2(q * 9.0 + seed * 3.0)) * (1.0 - smoothstep(0.7, 1.0, r));
-		a = max(a, drops);
-		ALBEDO = color.rgb * (0.7 + 0.3 * n2(q * 14.0));
+	if (mode == 0 || mode >= 3) {
+		// BLOOD (mode 0 a splatter thrown along +x, 3 a pool spreading from a body by `grow`, 4 a
+		// drip): an irregular thickness field `th`, a dark wet core, the thin edges a brighter red,
+		// a soaked halo darkening the street round it and a wet sheen (fresnel: the street is seen
+		// at a grazing angle) with a lit lip at the edge
+		float th = 0.0; // 0 dry street .. 1 thick, wet blood
+		float core = 0.0; // how pooled (dark) it is
+		float soak = 0.0;
+		if (mode == 0) {
+			vec2 c0 = (q - vec2(-0.42, 0.0)) * vec2(0.9, 1.0);
+			float r0 = length(c0);
+			vec2 dq = c0 / max(r0, 0.001);
+			float e0 = 0.27 + 0.1 * n2(dq * 2.3 + seed) + 0.05 * n2(q * 7.0 + seed);
+			th = 1.0 - smoothstep(e0 - 0.06, e0, r0);
+			core = 1.0 - smoothstep(0.0, e0 * 1.1, r0);
+			soak = 1.0 - smoothstep(e0, e0 + 0.16, r0);
+			// fingers torn out of the splash, longest down the throw
+			float fing = smoothstep(0.58, 0.92, n2(dq * 7.0 + seed * 2.0));
+			float reach = e0 + (0.12 + 0.3 * max(dq.x, 0.0)) * fing;
+			th = max(th, fing * (1.0 - smoothstep(reach - 0.05, reach, r0)) * (1.0 - smoothstep(0.0, 0.08, abs(dot(c0, vec2(-dq.y, dq.x))) - 0.02 * fing)));
+			// drops thrown along the blow, smaller and longer the farther they flew
+			for (int i = 0; i < 7; i++) {
+				float fi = float(i);
+				vec2 hh = vec2(h(vec2(fi, 1.3)), h(vec2(2.1, fi + 3.0)));
+				vec2 cp = vec2(-0.1 + fi * 0.15 + hh.x * 0.1, (hh.y - 0.5) * (0.12 + fi * 0.07));
+				float rs = mix(0.1, 0.03, fi / 6.0) * (0.7 + 0.6 * hh.x);
+				vec2 dd = q - cp;
+				dd.x /= 1.0 + 0.9 * fi / 6.0 + 0.5 * hh.y; // stretched along the throw
+				float dr = length(dd);
+				th = max(th, 1.0 - smoothstep(rs * 0.75, rs, dr));
+				soak = max(soak, (1.0 - smoothstep(rs, rs * 1.9, dr)) * 0.6);
+			}
+			// a fine mist of specks in the throw's cone
+			float cone = smoothstep(-0.3, 0.1, q.x) * (1.0 - smoothstep(0.15 + max(q.x, 0.0) * 0.45, 0.3 + max(q.x, 0.0) * 0.5, abs(q.y)));
+			th = max(th, step(0.84, n2(q * 18.0 + seed * 5.0)) * cone * 0.9);
+		} else if (mode == 3) {
+			// a pool: lobed, spreading out from under the body (grow 0..1), satellites round its edge
+			vec2 dq = q / max(r, 0.001);
+			float R = mix(0.18, 0.82, grow);
+			float e = R * (0.78 + 0.34 * n2(dq * 1.8 + seed) + 0.12 * n2(dq * 4.5 + seed * 1.7)) + 0.04 * n2(q * 6.0 + seed);
+			th = 1.0 - smoothstep(e - 0.05, e, r);
+			core = 1.0 - smoothstep(0.0, e, r);
+			soak = 1.0 - smoothstep(e, e + 0.12, r);
+			float sat = step(0.8, n2(q * 7.0 + seed * 3.0)) * smoothstep(e * 0.9, e * 1.05, r) * (1.0 - smoothstep(e * 1.15, e * 1.3, r));
+			th = max(th, sat);
+		} else {
+			// a drip: one drop with a ragged crown and a few satellites
+			vec2 dq = q / max(r, 0.001);
+			float e = 0.4 + 0.1 * n2(dq * 3.5 + seed) + 0.06 * n2(dq * 9.0 + seed);
+			th = 1.0 - smoothstep(e - 0.07, e, r);
+			core = (1.0 - smoothstep(0.0, e, r)) * 0.7;
+			soak = 1.0 - smoothstep(e, e + 0.2, r);
+			th = max(th, step(0.78, n2(q * 5.0 + seed * 3.0)) * smoothstep(e, e + 0.1, r) * (1.0 - smoothstep(0.8, 0.95, r)));
+		}
+		float n = n2(q * 11.0 + seed);
+		float fres = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+		fres = fres * fres * fres;
+		// (colours here are linear: `color` is converted from sRGB, the constants are not)
+		vec3 thin = color.rgb * 0.95;
+		vec3 deep = color.rgb * 0.8;
+		vec3 col = mix(thin, deep, smoothstep(0.2, 0.9, core)) * (0.82 + 0.36 * n2(q * 3.5 + seed * 1.3));
+		float lip = smoothstep(0.1, 0.55, th) * (1.0 - smoothstep(0.55, 1.0, core * 1.6));
+		float sheen = smoothstep(0.4, 0.9, th) * (0.25 + 0.75 * fres) * (0.5 + 0.5 * n);
+		col += vec3(0.05, 0.022, 0.02) * (sheen + lip * fres * 0.8);
+		// the wet centre of a thick pool catches the street lights (a soft broken highlight)
+		col += vec3(0.11, 0.06, 0.05) * core * core * fres * smoothstep(0.45, 0.8, n2(q * 2.2 + seed * 2.0 + 3.0));
+		a = clamp(th + soak * 0.32 * (1.0 - th), 0.0, 1.0);
+		ALBEDO = mix(vec3(0.004, 0.001, 0.001), col, clamp(th * 1.6, 0.0, 1.0));
 	} else if (mode == 2) {
 		// a blast scorch: a ragged soot burn, darkest at the heart, streaked outward, its cracks and
 		// a few embers glowing, then cooling to black
@@ -190,7 +260,7 @@ uniform float hurt = 0.0;
 uniform float frenzy = 0.0;
 uniform float heal = 0.0;
 uniform float beat = 0.0;
-float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float h(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float n2(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y);
@@ -238,6 +308,9 @@ const M_FIRE := 6
 const POOL := {FLASH: 10, FLAT: 10, ARC: 10, PILLAR: 3, STREAK: 4}
 ## Ground decals alive at once (blood splats, craters, blast scorches): a fixed pool, the oldest reused.
 const DECALS := 12
+## Blood drips (a wounded or bitten enemy leaves a trail): their own small pool, so a trail never
+## pushes a kill's pool or a scorch out of the decal pool.
+const DRIPS := 10
 const EMIT_POOL := {"sparks": 6, "mist": 6, "embers": 5, "debris": 3, "smoke": 4}
 const EMIT_BASE := {"sparks": 26, "mist": 10, "embers": 18, "debris": 12, "smoke": 12}
 ## Each preset's own spread, speed and size (a burst re-aims a pooled emitter; these put back what
@@ -267,6 +340,8 @@ var _sprites := {} # kind -> Array of slot dictionaries
 var _next := {}
 var _decals: Array = []
 var _decal_next := 0
+var _drips: Array = []
+var _drip_next := 0
 var _emit := {} # preset -> Array[CPUParticles3D]
 var _emit_next := {}
 var _emit_off := {} # emitter -> _clock_ms when its burst is over (hidden after)
@@ -350,6 +425,19 @@ func prewarm() -> void:
 			add_child(mi)
 			allocs += 2
 			_decals.append({"mi": mi, "mat": m, "t": 0.0, "life": 0.0, "a": 0.0})
+	if _drips.is_empty():
+		for i in DRIPS:
+			var mi := MeshInstance3D.new()
+			mi.mesh = _quad
+			var m := ShaderMaterial.new()
+			m.shader = _decal_shader
+			m.set_shader_parameter("mode", 4)
+			mi.material_override = m
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.visible = false
+			add_child(mi)
+			allocs += 2
+			_drips.append({"mi": mi, "mat": m, "t": 0.0, "life": 0.0, "a": 0.0, "c": Color.BLACK, "mode": 4})
 	_build_emitters()
 	if _lights.is_empty():
 		for i in LIGHTS:
@@ -785,22 +873,60 @@ func _sprite(kind: int, mode: int, xf: Transform3D, c: Color, life: float, s0: V
 	return s
 
 
-func _decal(pos: Vector3, radius: float, c: Color, life: float, mode := 0) -> void:
+## A ground decal from the pool. `dir` (blood splatter, mode 0): the blow's direction, the drops are
+## thrown along it (else a random turn). Mode 3 (a pool) spreads over its first seconds.
+func _decal(pos: Vector3, radius: float, c: Color, life: float, mode := 0, dir := Vector3.ZERO) -> void:
 	var d: Dictionary = _decals[_decal_next % _decals.size()]
 	_decal_next = (_decal_next + 1) % preload("res://scripts/mobile_mode.gd").decals(_decals.size()) # MOBILE MODE: fewer decals
+	_place(d, pos, radius, c, life, mode, dir)
+
+
+## A blood drip (the drip pool; Mobile mode keeps fewer).
+func _drip(pos: Vector3, radius: float, life := 9.0) -> void:
+	var d: Dictionary = _drips[_drip_next % _drips.size()]
+	_drip_next = (_drip_next + 1) % preload("res://scripts/mobile_mode.gd").drips(_drips.size()) # MOBILE MODE: fewer drips
+	_place(d, pos, radius, Color(0.2, 0.0, 0.012, 0.9), life, 4, Vector3.ZERO)
+
+
+func _place(d: Dictionary, pos: Vector3, radius: float, c: Color, life: float, mode: int, dir: Vector3) -> void:
 	var mi: MeshInstance3D = d.mi
 	var gy := _gy(pos)
-	mi.global_transform = Transform3D(Basis(Vector3.UP, randf() * TAU).scaled(Vector3(radius, 1.0, radius)) * Basis(Vector3.RIGHT, -PI / 2.0), Vector3(pos.x, gy + 0.12 + randf() * 0.01, pos.z))
-	(d.mat as ShaderMaterial).set_shader_parameter("color", c)
-	(d.mat as ShaderMaterial).set_shader_parameter("seed", randf() * 10.0)
-	(d.mat as ShaderMaterial).set_shader_parameter("mode", mode)
-	(d.mat as ShaderMaterial).set_shader_parameter("heat", 1.0 if mode == 2 else 0.0)
+	var yaw := randf() * TAU
+	var fl := Vector2(dir.x, dir.z)
+	if fl.length() > 0.01: # the quad's +x (the shader's throw) along the blow
+		yaw = atan2(-fl.y, fl.x)
+	mi.global_transform = Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(radius, 1.0, radius)) * Basis(Vector3.RIGHT, -PI / 2.0), Vector3(pos.x, gy + 0.12 + randf() * 0.01, pos.z))
+	var m := d.mat as ShaderMaterial
+	m.set_shader_parameter("color", c)
+	m.set_shader_parameter("seed", randf() * 10.0)
+	m.set_shader_parameter("mode", mode)
+	m.set_shader_parameter("heat", 1.0 if mode == 2 else 0.0)
+	m.set_shader_parameter("grow", 0.0 if mode == 3 else 1.0)
 	d.t = 0.0
 	d.life = life
 	d.a = c.a
 	d.c = c
 	d.mode = mode
 	mi.visible = true
+
+
+func _tick_decals(arr: Array, delta: float) -> void:
+	for d in arr:
+		var mi2: MeshInstance3D = d.mi
+		if not mi2.visible:
+			continue
+		d.t += delta
+		if d.t >= d.life:
+			mi2.visible = false
+			continue
+		var c2: Color = d.c
+		var m2 := d.mat as ShaderMaterial
+		m2.set_shader_parameter("color", Color(c2.r, c2.g, c2.b, d.a * (1.0 - smoothstep(d.life * 0.6, d.life, d.t))))
+		var md := int(d.get("mode", 0))
+		if md == 2: # a blast scorch cools: its embers die over the first ~2.5 s
+			m2.set_shader_parameter("heat", clampf(1.0 - d.t / 2.5, 0.0, 1.0))
+		elif md == 3: # a pool spreads out from the body, fast, then creeping
+			m2.set_shader_parameter("grow", 1.0 - exp(-d.t / 2.2))
 
 
 func _burst(preset: String, pos: Vector3, dir: Vector3, c: Color, spread := -1.0, vel := 1.0, flat := 0.0) -> CPUParticles3D:
@@ -917,18 +1043,8 @@ func _process(delta: float) -> void:
 			var fade := 1.0 - smoothstep(0.35 if not s.hold else 0.6, 1.0, f) if (kind != ARC or s.hold) else 1.0
 			var c: Color = s.c
 			m.set_shader_parameter("color", Color(c.r, c.g, c.b, s.a0 * fade))
-	for d in _decals:
-		var mi2: MeshInstance3D = d.mi
-		if not mi2.visible:
-			continue
-		d.t += delta
-		if d.t >= d.life:
-			mi2.visible = false
-			continue
-		var c2: Color = d.c
-		(d.mat as ShaderMaterial).set_shader_parameter("color", Color(c2.r, c2.g, c2.b, d.a * (1.0 - smoothstep(d.life * 0.6, d.life, d.t))))
-		if int(d.get("mode", 0)) == 2: # a blast scorch cools: its embers die over the first ~2.5 s
-			(d.mat as ShaderMaterial).set_shader_parameter("heat", clampf(1.0 - d.t / 2.5, 0.0, 1.0))
+	_tick_decals(_decals, delta)
+	_tick_decals(_drips, delta)
 	for p in _emit_off.keys():
 		if now >= float(_emit_off[p]):
 			(p as CPUParticles3D).visible = false
@@ -1040,7 +1156,8 @@ static func enemy_hit(m, pos: Vector3, dir: Vector3, amount: float, c := Color(1
 	if blood:
 		k._burst("mist", at + d * 0.25, d + Vector3.UP * 0.25, Color(0.45, 0.0, 0.02, 0.8), 30.0, 1.0 if heavy else 0.7)
 		if heavy or randf() < 0.6:
-			k._decal(pos + d * randf_range(0.6, 1.4), randf_range(0.35, 0.6) * (1.3 if heavy else 1.0), Color(0.2, 0.0, 0.01, 0.85), 7.0)
+			# the splash lands just past the body, its drops thrown on along the blow
+			k._decal(pos + d * randf_range(0.7, 1.1), randf_range(0.6, 0.85) * (1.3 if heavy else 1.0), Color(0.2, 0.0, 0.01, 0.9), 9.0, 0, d)
 	else:
 		k._burst("sparks", at, d + Vector3.UP * 0.3, Color(1.0, 0.8, 0.5), 60.0, 0.8)
 
@@ -1067,7 +1184,41 @@ static func player_hit(m, amount: float, dir := Vector3.ZERO) -> void:
 	k._burst("mist", at, d + Vector3.UP * 0.3, Color(0.5, 0.0, 0.03, 0.85), 40.0, 0.6 + dmg * 0.6)
 	preload("res://scripts/hunt/hunt_fx.gd").blood_spray(m, at, d, 12 if dmg < 0.5 else 18, 0.8 + dmg * 0.5)
 	if dmg >= 0.5:
-		k._decal(p.global_position + d * 0.8, 0.45, Color(0.2, 0.0, 0.01, 0.85), 6.0)
+		k._decal(p.global_position + d * 1.0, 0.7, Color(0.2, 0.0, 0.01, 0.9), 7.0, 0, d)
+
+
+## A body down: a pool of blood spreading out from under it over a few seconds, lingering
+## (enemy.gd _die). `size`: metres across at full spread.
+static func blood_pool(m, pos: Vector3, size := 1.6) -> void:
+	var k := kit(m)
+	if k == null:
+		return
+	_bump("blood_pool")
+	k._decal(pos, size * 0.5, Color(0.2, 0.0, 0.012, 0.95), 18.0, 3)
+
+
+## A drop of blood off a wounded or bitten enemy (its trail) or a bite.
+static func blood_drip(m, pos: Vector3, size := 0.11) -> void:
+	var k := kit(m)
+	if k == null:
+		return
+	_bump("blood_drip")
+	k._drip(pos + Vector3(randf_range(-0.12, 0.12), 0.0, randf_range(-0.12, 0.12)), size * randf_range(0.7, 1.3))
+
+
+## A bite (enemy.gd drain): blood off the throat, a spatter thrown away from Sol, drops at the feet.
+static func bite_blood(m, neck: Vector3, feet: Vector3, dir: Vector3) -> void:
+	var k := kit(m)
+	if k == null:
+		return
+	_bump("bite_blood")
+	var d := Vector3(dir.x, 0.0, dir.z)
+	d = d.normalized() if d.length() > 0.01 else Vector3.FORWARD
+	k._burst("mist", neck, d + Vector3.UP * 0.2, Color(0.45, 0.0, 0.02, 0.8), 35.0, 0.6)
+	preload("res://scripts/hunt/hunt_fx.gd").blood_spray(m, neck, d, 14, 0.6)
+	k._decal(feet + d * 0.5, 0.65, Color(0.2, 0.0, 0.01, 0.9), 10.0, 0, d)
+	for i in 3:
+		k._drip(feet + Vector3(randf_range(-0.3, 0.3), 0.0, randf_range(-0.3, 0.3)), randf_range(0.08, 0.14))
 
 
 ## A boot connects: a shockwave ring in the kick's line at the impact, dust kicked up off the street,
@@ -1507,7 +1658,7 @@ func live_draws() -> int:
 		for s in _sprites[kind]:
 			if (s.mi as MeshInstance3D).visible:
 				n += 1
-	for d in _decals:
+	for d in _decals + _drips:
 		if (d.mi as MeshInstance3D).visible:
 			n += 1
 	for preset in _emit:

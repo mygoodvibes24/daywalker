@@ -35,10 +35,13 @@ render_mode unshaded, BLEND, cull_disabled, depth_draw_never, shadows_disabled, 
 uniform vec4 hot : source_color = vec4(1.0, 0.4, 0.1, 1.0);
 uniform float progress = 0.0;
 uniform float seed = 0.0;
-uniform int mode = 0; // 0 circle, 1 line
+uniform int mode = 0; // 0 circle, 1 line, 2 a landing shadow (soot pass only)
 uniform vec2 size = vec2(2.0, 2.0); // metres: circle diameter twice / line width, length
 varying vec3 lp;
-float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7)) + seed * 13.7) * 43758.5453); }
+// a sin-free hash (Dave Hoskins): the old sine hash (fract of a huge sine) degenerates on phone GPUs (WebGL2 on iOS)
+float h(vec2 p) { vec3 p3 = fract(vec3(p.xyx + seed * 0.731) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+// a square, never pow(x, 2.0): pow of a negative base is undefined in GLSL (NaN on Apple GPUs)
+float sq(float x) { return x * x; }
 float n2(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y);
@@ -90,15 +93,31 @@ void fragment() {
 		float e = cell_edge(cw + seed);
 		float cracks = crack(e, 0.008 + 0.009 * heat) * stain * mix(0.35, 1.0, smoothstep(0.35, 0.6, n)) * (1.15 - r * 0.45);
 		soot = stain * (0.55 + 0.35 * n);
-		soot = max(soot, exp(-pow((r - rim + 0.12 / rad) * rad / 0.14, 2.0)) * 0.6 * smoothstep(0.0, 0.25, t) * inside);
-		float fl = exp(-pow((rr - front) * rad / 0.12, 2.0)) * (1.0 - smoothstep(0.8, 0.9, t)) * inside * stain;
+		soot = max(soot, exp(-sq((r - rim + 0.12 / rad) * rad / 0.14)) * 0.6 * smoothstep(0.0, 0.25, t) * inside);
+		float fl = exp(-sq((rr - front) * rad / 0.12)) * (1.0 - smoothstep(0.8, 0.9, t)) * inside * stain;
 		glow = cracks * (0.12 + 0.55 * heat) + fl * (0.12 + 0.25 * heat) * n;
 		white = cracks * smoothstep(0.8, 1.0, t) * 0.3;
 		glow += stain * smoothstep(0.9, 1.0, t) * 0.08 * n;
 		float flick = 0.75 + 0.25 * n2(vec2(ang * 7.0 + TIME * 1.5, TIME * 2.5));
-		float dm = (r - rim) * rad; // metres off the rim
+		// metres off the rim; the rim wavers a few cm (a scorched line, not a drawn circle)
+		float dm = (r - rim + (fbm(q / max(r, 0.001) * 2.6 + seed) - 0.5) * 0.06 / max(rad, 0.5)) * rad;
 		float edge = exp(-dm * dm / (0.035 * 0.035)) + exp(-dm * dm / (0.16 * 0.16)) * 0.22;
 		glow += edge * smoothstep(0.0, 0.1, t) * (0.7 + 0.5 * heat) * flick;
+	} else if (mode == 2) {
+		// a landing cue (the wolf's pounce): a scuffed, ragged shadow gathering on the street, grit
+		// darkest where it lands, torn streaks round it; no rim, no glow
+		vec2 q = lp.xz * 2.0;
+		float r = length(q);
+		float rad = size.x * 0.5;
+		vec2 m = q * rad;
+		float ang = atan(q.y, q.x);
+		float n = fbm(m * 1.4);
+		float edge = 0.62 + 0.2 * fbm(vec2(ang * 1.6, seed)) + 0.18 * (n - 0.5) + 0.25 * t;
+		float body = 1.0 - smoothstep(edge - 0.35, edge, r);
+		float streak = n2(vec2(ang * 7.0, seed * 3.0)) * n2(vec2(ang * 13.0, seed));
+		streak = smoothstep(0.35, 0.8, streak) * smoothstep(0.25, 0.6, r) * (1.0 - smoothstep(0.7, 1.0, r));
+		float grit = smoothstep(0.55, 0.9, n2(m * 9.0)) * (1.0 - smoothstep(0.2, 0.9, r));
+		soot = (body * (0.45 + 0.4 * n) + streak * 0.35 + grit * 0.25) * smoothstep(0.0, 0.6, t) * 0.6;
 	} else {
 		float x = lp.x * size.x; // metres across
 		float v = lp.z + 0.5; // 0 at the boss .. 1 at the lane's end
@@ -114,7 +133,7 @@ void fragment() {
 		vec2 lm = vec2(x, y);
 		vec2 cw = vec2(x * 1.6, y * 0.8) + (vec2(fbm(lm * 1.5), fbm(lm * 1.5 + 5.2)) - 0.5) * 0.7;
 		float cr = crack(cell_edge(cw + seed), 0.009 + 0.014 * heat) * sc * 0.8;
-		float seam = exp(-pow((x + (n - 0.5) * 0.35) / 0.035, 2.0)) * sc;
+		float seam = exp(-sq((x + (n - 0.5) * 0.35) / 0.035)) * sc;
 		soot = sc * (0.5 + 0.35 * n);
 		float dl = (v - front) * size.y;
 		float lead = exp(-dl * dl / (0.22 * 0.22)) * (body + 0.3) * (1.0 - smoothstep(0.62, 0.75, t)) * (0.45 + 0.7 * n2(vec2(x * 2.5, TIME * 3.0)));
@@ -150,8 +169,6 @@ static var _glint_mat: StandardMaterial3D
 static var _glint_mesh: QuadMesh
 static var _blood_mat: StandardMaterial3D
 static var _blood_mesh: QuadMesh
-static var _cue_plane: PlaneMesh
-static var _soft_mats := {}
 
 
 static func aura_mat(c: Color, strength := 1.0) -> ShaderMaterial:
@@ -491,48 +508,24 @@ static func puff(parent: Node, pos: Vector3, c := Color(0.8, 0.02, 0.05), count 
 
 # ---------------------------------------------------------------- body-language tells and impacts
 ## A soft, dark ground cue (a shadow, not a raid marker): only the big area attacks use it (the
-## wolf's pounce landing, a boss slam). Alpha-blended dark disc with a faint dim rim, fading in.
+## wolf's pounce landing, a boss slam). A ragged, scuffed shadow gathering on the street where it
+## lands (GROUND_SHADER mode 2, the soot pass only): no disc, no rim. `rim` is kept for callers.
 static func soft_ground_cue(parent: Node, pos: Vector3, radius: float, seconds: float, rim := Color(0.55, 0.06, 0.04)) -> Node3D:
 	var root := Node3D.new()
+	root.name = "GroundCue"
 	parent.add_child(root)
-	root.global_position = Vector3(pos.x, _gy(pos) + 0.06, pos.z) # TERRAIN HOOK
-	var key := "shadow"
-	if not _soft_mats.has(key):
-		var m := StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.albedo_color = Color(0.0, 0.0, 0.0, 0.0)
-		var g := Gradient.new()
-		g.set_color(0, Color(0, 0, 0, 0.55))
-		g.set_color(1, Color(0, 0, 0, 0.0))
-		var gt := GradientTexture2D.new()
-		gt.gradient = g
-		gt.fill = GradientTexture2D.FILL_RADIAL
-		gt.fill_from = Vector2(0.5, 0.5)
-		gt.fill_to = Vector2(1.0, 0.5)
-		gt.width = 64
-		gt.height = 64
-		m.albedo_texture = gt
-		_soft_mats[key] = m
-	if _cue_plane == null: # FIGHT LAG: one shared disc mesh (was a new PlaneMesh per pounce)
-		_cue_plane = PlaneMesh.new()
-		_cue_plane.size = Vector2(2.0, 2.0)
-	var disc := MeshInstance3D.new()
-	disc.mesh = _cue_plane
-	var dm := (_soft_mats[key] as StandardMaterial3D).duplicate() as StandardMaterial3D
-	disc.material_override = dm
-	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	disc.scale = Vector3(radius, 1.0, radius)
-	root.add_child(disc)
-	var edge := _mi(root, ring_mesh(), flat(Color(rim.r, rim.g, rim.b, 0.0)))
-	var em := (edge.material_override as StandardMaterial3D).duplicate() as StandardMaterial3D
-	edge.material_override = em
-	edge.scale = Vector3(radius, 0.4, radius)
-	var tw := root.create_tween().set_parallel(true)
-	dm.albedo_color = Color(1, 1, 1, 0.0)
-	tw.tween_property(dm, "albedo_color:a", 1.0, maxf(seconds * 0.8, 0.05)).set_ease(Tween.EASE_IN)
-	tw.tween_property(em, "albedo_color:a", 0.22, maxf(seconds, 0.05)).set_ease(Tween.EASE_IN)
-	tw.chain().tween_callback(root.queue_free)
+	root.global_position = Vector3(pos.x, _floor_y(parent, pos) + 0.1, pos.z) # TERRAIN HOOK
+	var mats := _ground_mats(rim, 2, Vector2(radius * 2.0, radius * 2.0))
+	var m: ShaderMaterial = mats[0] # the soot pass: a shadow does not glow
+	var mi := MeshInstance3D.new()
+	mi.mesh = _ground_plane()
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.scale = Vector3(radius * 2.0, 1.0, radius * 2.0)
+	root.add_child(mi)
+	var tw := root.create_tween()
+	tw.tween_property(m, "shader_parameter/progress", 1.0, maxf(seconds, 0.05)).set_ease(Tween.EASE_IN)
+	tw.tween_callback(root.queue_free)
 	return root
 
 

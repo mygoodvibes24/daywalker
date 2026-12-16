@@ -270,4 +270,135 @@ func _ground_fx(p, kit) -> bool:
 	ok = _ok("the blast scorch cools over seconds (heat %.2f at 2 s) and is still on the street" % heat, not probe.is_empty() and heat < 0.4 and (probe.mi as MeshInstance3D).visible) and ok
 	await _frames(400)
 	ok = _ok("and fades away by its life (8 s)", not (probe.mi as MeshInstance3D).visible) and ok
+	ok = await _effects_pass_2(at) and ok
+	return ok
+
+
+## REAL EFFECTS PASS 2: shaders safe on phone GPUs, real blood (splatter along the blow, pools that
+## spread, capped drips), no plain rings left (the pounce cue, the Curfew foot), RE-style loot.
+func _effects_pass_2(at: Vector3) -> bool:
+	var ok := true
+	var HFx = load("res://scripts/hunt/hunt_fx.gd")
+	var Loot = load("res://scripts/loot.gd")
+	var Ring = load("res://scripts/hunt/curfew_ring.gd")
+	var Search = load("res://scripts/world/searchable.gd")
+	var MobileMode = load("res://scripts/mobile_mode.gd")
+	var srcs := {"ground": HFx.GROUND_SHADER, "sprite": Vfx.SPRITE_SHADER, "decal": Vfx.DECAL_SHADER, "glint": Loot.GLINT_SHADER,
+		"haze": Ring.HAZE_SHADER, "tape": Ring.TAPE_SHADER, "search glow": Search.GLOW_SHADER}
+	var bad: Array = []
+	var rx := RegEx.create_from_string("pow\\(\\s*\\(")
+	for k in srcs:
+		var code: String = srcs[k]
+		if code.contains("fract(sin(") or rx.search(code) != null:
+			bad.append(k)
+	ok = _ok("effect shaders are phone-safe: no sin() hash, no pow() of a signed expression (NaN on iPhone GPUs) %s" % str(bad), bad.is_empty()) and ok
+	var kit = Vfx.kit(main)
+	# a heavy hit: the splatter lies along the blow
+	var dir := Vector3(1, 0, 1).normalized()
+	Vfx.enemy_hit(main, at + Vector3(0, 1.2, 0), dir, 40.0)
+	var splat := {}
+	for dd in kit._decals:
+		if (dd.mi as MeshInstance3D).visible and int(dd.get("mode", -1)) == 0 and float(dd.t) < 0.05:
+			splat = dd
+	var ax := Vector3.ZERO
+	if not splat.is_empty():
+		ax = (splat.mi as MeshInstance3D).global_transform.basis.x.normalized()
+	ok = _ok("a heavy hit throws its splatter along the blow (axis . dir = %.2f)" % ax.dot(dir), ax.dot(dir) > 0.95) and ok
+	# a kill: a pool that spreads out from the body over seconds
+	Vfx.blood_pool(main, at, 1.6)
+	var pool := {}
+	for dd in kit._decals:
+		if (dd.mi as MeshInstance3D).visible and int(dd.get("mode", -1)) == 3:
+			pool = dd
+	await _frames(6)
+	var g0 := float((pool.mat as ShaderMaterial).get_shader_parameter("grow")) if not pool.is_empty() else 1.0
+	await _frames(150)
+	var g1 := float((pool.mat as ShaderMaterial).get_shader_parameter("grow")) if not pool.is_empty() else 0.0
+	ok = _ok("a kill's pool spreads from the body (grow %.2f -> %.2f over 2.5 s) and lingers" % [g0, g1], g0 < 0.25 and g1 > 0.6 and (pool.mi as MeshInstance3D).visible) and ok
+	# drips: their own pool, capped (Mobile mode keeps fewer), never pushing a pool out
+	var vis_before := 0
+	for dd in kit._decals:
+		vis_before += 1 if (dd.mi as MeshInstance3D).visible else 0
+	var e = load("res://scripts/enemy.gd").new()
+	e.main = main
+	e.kind = 0
+	e.position = at + Vector3(2, 0, 0)
+	main.enemies_root.add_child(e)
+	await _frames(2)
+	e.process_mode = Node.PROCESS_MODE_DISABLED
+	e.hp = e.max_hp * 0.3
+	var f0 := int(Vfx.fired.get("blood_drip", 0))
+	for i in 60:
+		e.global_position += Vector3(0.1, 0, 0)
+		e._drip_tick(1.0 / 60.0)
+	var trail := int(Vfx.fired.get("blood_drip", 0)) - f0
+	for i in 30:
+		Vfx.blood_drip(main, at + Vector3(i * 0.2, 0, 0))
+	var drips := 0
+	for dd in kit._drips:
+		drips += 1 if (dd.mi as MeshInstance3D).visible else 0
+	var vis_after := 0
+	for dd in kit._decals:
+		vis_after += 1 if (dd.mi as MeshInstance3D).visible else 0
+	ok = _ok("a wounded enemy leaves a drip trail (%d drops over 6 m); drips are capped (%d <= %d, Mobile mode %d) and leave the decal pool alone (%d -> %d)" % [trail, drips, MobileMode.drips(Vfx.DRIPS), MobileMode.DRIPS, vis_before, vis_after],
+		trail >= 8 and trail <= 16 and drips <= MobileMode.drips(Vfx.DRIPS) and MobileMode.DRIPS < Vfx.DRIPS and vis_after == vis_before) and ok
+	main.enemies_root.remove_child(e)
+	e.free()
+	# the pounce cue: a scuffed shadow, no torus rim, no disc
+	var cue: Node3D = HFx.soft_ground_cue(main, at, 2.5, 0.5)
+	var rings := 0
+	var cue_mode := -1
+	for mi in cue.find_children("*", "MeshInstance3D", true, false):
+		if (mi as MeshInstance3D).mesh is TorusMesh or (mi as MeshInstance3D).mesh is CylinderMesh:
+			rings += 1
+		if (mi as MeshInstance3D).material_override is ShaderMaterial:
+			cue_mode = int(((mi as MeshInstance3D).material_override as ShaderMaterial).get_shader_parameter("mode"))
+	ok = _ok("the pounce cue is a ragged shadow (ground shader mode %d), no rings (%d)" % [cue_mode, rings], cue_mode == 2 and rings == 0) and ok
+	# the Curfew's foot: a floodlit haze curtain and a police line, not a torus
+	var ring = Ring.new()
+	ring.main = main
+	main.add_child(ring)
+	ring.set_center(at)
+	ring.set_radius(16.0)
+	await _frames(1)
+	var tor := 0
+	for mi in ring.find_children("*", "MeshInstance3D", true, false):
+		tor += 1 if (mi as MeshInstance3D).mesh is TorusMesh else 0
+	var posts: int = ring.posts_mm.visible_instance_count if ring.posts_mm != null else 0
+	ok = _ok("the Curfew wall's foot: haze curtain, police tape and %d posts, no torus line (%d)" % [posts, tor],
+		tor == 0 and posts >= 8 and ring.get_node_or_null("Haze") != null and ring.get_node_or_null("PoliceLine") != null) and ok
+	ring.queue_free()
+	# loot, RE-style: the item and a glint, no beam / disc / ring / sparkles
+	var ItemDB = load("res://scripts/items/item_db.gd")
+	var entry: Dictionary = main.loot.spawn_item(ItemDB.make("blood_vial", 0, 1), at + Vector3(0, 0, 3))
+	var cyl := 0
+	var parts := 0
+	var glints := 0
+	for n in (entry.node as Node).find_children("*", "", true, false):
+		if n is CPUParticles3D:
+			parts += 1
+		if n is MeshInstance3D and n.get_parent() == entry.node:
+			if n.name == "Glint":
+				glints += 1
+			elif (n as MeshInstance3D).mesh is CylinderMesh or (n as MeshInstance3D).mesh is TorusMesh:
+				cyl += 1
+	ok = _ok("a dropped item lies with a glint (%d), no beam / disc (%d), no sparkles (%d)" % [glints, cyl, parts], glints == 1 and cyl == 0 and parts == 0) and ok
+	main.loot._remove_item(entry)
+	if not main.loot.caches.is_empty():
+		var c: Dictionary = main.loot.caches[0]
+		var keep_open: bool = c.opened
+		c.opened = false
+		var n0: int = main.loot.ground_items.size()
+		main.loot.open_cache(c)
+		var inside := true
+		var got := 0
+		for i in range(n0, main.loot.ground_items.size()):
+			var gp: Vector3 = main.loot.ground_items[i].node.global_position
+			got += 1
+			inside = inside and Vector2(gp.x - c.pos.x, gp.z - c.pos.z).length() < 0.6 and gp.y > float(c.pos.y) + 0.1
+		ok = _ok("an opened coffin / crate holds what it gives (%d item(s) inside it, not on the street)" % got, got >= 1 and inside) and ok
+		for i in range(main.loot.ground_items.size() - 1, n0 - 1, -1):
+			main.loot._remove_item(main.loot.ground_items[i])
+		c.opened = keep_open
+	_clear() # nothing left to wander over to Sol during the checks after these
 	return ok

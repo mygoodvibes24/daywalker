@@ -26,6 +26,8 @@ const LIGHT_FADE := 14.0
 const DECALS := 4
 ## Droplets per blood spray (hunt_fx.gd; 18 normally).
 const BLOOD_DROPS := 8
+## Blood drips (a wounded enemy's trail) alive at once (vfx_kit.gd pools 10).
+const DRIPS := 4
 
 
 static func available() -> bool:
@@ -62,6 +64,10 @@ static func light_fade(normal: float) -> float:
 
 static func decals(pool: int) -> int:
 	return mini(pool, DECALS) if on() else pool
+
+
+static func drips(pool: int) -> int:
+	return mini(pool, DRIPS) if on() else pool
 
 
 static func blood_drops(n: int) -> int:

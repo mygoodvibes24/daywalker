@@ -127,8 +127,7 @@ static func warm_resources(main_) -> int:
 
 ## SMOOTHER GAMEPLAY 2: what play builds at runtime with its own materials, which the scene scan
 ## can't see yet: a street enemy of each kind as the game makes it (eye glow on the head bone, the
-## hit-rim / burn shader, the health bar; frozen, no collision), and a loot drop's beam, glow and
-## sparkles. (The bench's --bench-newmats run named these as first-use compiles in the first camp.)
+## hit-rim / burn shader, the health bar; frozen, no collision), and a loot drop's glow and glint. (The bench's --bench-newmats run named these as first-use compiles in the first camp.)
 static func play_items(main_) -> Array:
 	var out: Array = []
 	for kind in [0, 1]:
@@ -144,9 +143,7 @@ static func play_items(main_) -> Array:
 		var U = load("res://scripts/util.gd")
 		var Loot = load("res://scripts/loot.gd")
 		U.part(drop, U.box(Vector3(0.1, 0.1, 0.1)), U.glow(Color(0.7, 0.03, 0.06), 2.5), Vector3.ZERO)
-		U.part(drop, U.box(Vector3(0.05, 0.5, 0.05)), Loot.beam_mat(Color(0.9, 0.8, 0.6)), Vector3.ZERO)
-		if lt.has_method("_sparkles"):
-			lt._sparkles(drop, Color(0.9, 0.8, 0.6), 3)
+		Loot.glint(drop, Vector3.ZERO, Color(0.9, 0.8, 0.6), 0.05) # LOOT: the item glint (and the motes' fleck, the same shader)
 		out.append(drop)
 	return out
 

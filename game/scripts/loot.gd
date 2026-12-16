@@ -12,6 +12,8 @@ const Meta = preload("res://scripts/hunt/hunt_meta.gd")
 const CLOTH_CHANCE := {"cache": 0.05, "coffin": 0.08, "site": 0.18, "boss": 0.5}
 
 const PICK_RANGE := 2.0
+## How high a found item lies (its centre, above the floor or the container it sits in).
+const ITEM_LIE := 0.07
 const CACHE_RANGE := 2.3
 const LAIR_RANGE := 3.5
 const MAGNET := 6.0
@@ -35,7 +37,43 @@ var was_near_lair := true
 var clock := 0.0
 
 static var _mote_mesh: Mesh
-static var _mote_mat: StandardMaterial3D
+static var _mote_mat: ShaderMaterial
+static var _glint_shader: Shader
+static var _glint_mats := {}
+static var _glint_quad: QuadMesh
+## LOOT, RE-style (real effects pass 2): loot is the item itself, lying where it was found, with a
+## faint star glint now and then: no beams, no discs on the street, no glowing balls. One billboard
+## quad per item; the glint's timing comes from where it lies (no script per frame).
+##   rate: glints per second; steady: the faint light left between glints.
+const GLINT_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+uniform vec4 color : source_color = vec4(1.0, 0.85, 0.6, 1.0);
+uniform float rate = 0.45;
+uniform float steady = 0.12;
+void vertex() {
+	float s = length(MODEL_MATRIX[0].xyz);
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0] * s, INV_VIEW_MATRIX[1] * s, INV_VIEW_MATRIX[2] * s, MODEL_MATRIX[3]);
+}
+void fragment() {
+	vec2 q = UV * 2.0 - 1.0;
+	vec3 wp = NODE_POSITION_WORLD;
+	float ph = fract(wp.x * 0.37 + wp.y * 0.11 + wp.z * 0.71);
+	float t = fract(TIME * rate + ph);
+	float pulse = smoothstep(0.0, 0.06, t) * (1.0 - smoothstep(0.06, 0.3, t));
+	float ang = t * 0.9;
+	float c = cos(ang); float sn = sin(ang);
+	vec2 r = vec2(q.x * c - q.y * sn, q.x * sn + q.y * c);
+	float ax = abs(r.x); float ay = abs(r.y);
+	float rays = exp(-ax * 40.0) * max(1.0 - ay, 0.0) + exp(-ay * 40.0) * max(1.0 - ax, 0.0);
+	vec2 d = vec2(r.x + r.y, r.x - r.y) * 0.7071;
+	rays += 0.4 * (exp(-abs(d.x) * 55.0) * max(1.0 - abs(d.y) * 1.6, 0.0) + exp(-abs(d.y) * 55.0) * max(1.0 - abs(d.x) * 1.6, 0.0));
+	float l2 = dot(q, q);
+	float core = exp(-l2 * 50.0);
+	float a = core * (steady + pulse) * 1.2 + rays * pulse + exp(-l2 * 9.0) * steady * 0.4;
+	ALBEDO = color.rgb * clamp(a, 0.0, 1.5) * color.a;
+}
+"""
 static var _beam_mesh: Mesh
 static var _core_mesh: Mesh
 static var _beam_mats := {}
@@ -56,16 +94,10 @@ func _ready() -> void:
 static func _shared_resources() -> void:
 	if _mote_mesh != null:
 		return
-	var s := SphereMesh.new()
-	s.radius = 0.07
-	s.height = 0.14
-	s.radial_segments = 6
-	s.rings = 3
+	var s := QuadMesh.new() # a Tithe mote: a twinkling crimson fleck, not a glowing ball
+	s.size = Vector2(0.22, 0.22)
 	_mote_mesh = s
-	_mote_mat = StandardMaterial3D.new()
-	_mote_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_mote_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	_mote_mat.albedo_color = Color(1.0, 0.18, 0.12)
+	_mote_mat = glint_mat(Color(1.0, 0.22, 0.14), 2.2, 0.22)
 	var b := CylinderMesh.new()
 	b.top_radius = 0.2
 	b.bottom_radius = 0.2
@@ -94,6 +126,40 @@ static func _shared_resources() -> void:
 	_wood = U.mat(Color(0.16, 0.07, 0.05), 0.65)
 	_wood_dark = U.mat(Color(0.05, 0.025, 0.02), 0.5)
 	_silver = U.mat(Color(0.8, 0.8, 0.85), 0.25, 1.0)
+
+
+## The glint material for a colour (shared per colour / rate).
+static func glint_mat(c: Color, rate := 0.45, steady := 0.12) -> ShaderMaterial:
+	var key := "%s_%.2f_%.2f" % [c.to_html(), rate, steady]
+	if _glint_mats.has(key):
+		return _glint_mats[key]
+	if _glint_shader == null:
+		_glint_shader = Shader.new()
+		_glint_shader.code = GLINT_SHADER
+	var m := ShaderMaterial.new()
+	m.shader = _glint_shader
+	m.set_shader_parameter("color", c)
+	m.set_shader_parameter("rate", rate)
+	m.set_shader_parameter("steady", steady)
+	_glint_mats[key] = m
+	return m
+
+
+## A glint over a found item (a billboard quad `size` m across).
+static func glint(parent: Node3D, at: Vector3, c: Color, size := 0.32) -> MeshInstance3D:
+	if _glint_quad == null:
+		_glint_quad = QuadMesh.new()
+		_glint_quad.size = Vector2.ONE
+	var mi := MeshInstance3D.new()
+	mi.name = "Glint"
+	mi.mesh = _glint_quad
+	mi.material_override = glint_mat(c.lerp(Color(1.0, 0.92, 0.8), 0.55))
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = at
+	mi.scale = Vector3.ONE * size
+	mi.visibility_range_end = 40.0
+	parent.add_child(mi)
+	return mi
 
 
 ## Beam material for a colour: additive, fading toward the top (gradient on V).
@@ -230,14 +296,16 @@ func spawn_item(inst: Dictionary, pos: Vector3) -> Dictionary:
 	var root := Node3D.new()
 	root.name = "Drop_" + str(inst.id)
 	add_child(root)
-	root.global_position = Vector3(pos.x, _ground(pos) + 0.1, pos.z) # TERRAIN HOOK
+	root.global_position = Vector3(pos.x, _ground(pos), pos.z) # TERRAIN HOOK
 	var r := int(inst.get("r", 0))
-	_beam(root, ItemDB.RARITY_COLORS[r], ItemDB.RARITY_ACCENT[r] if r == ItemDB.LEGENDARY else ItemDB.RARITY_COLORS[r], r == ItemDB.LEGENDARY)
+	# RE-style: the item itself, lying where it fell or was found, with a faint glint (no beam,
+	# no disc, no sparkles); the rarity only tints the glint
 	var spin := Node3D.new()
-	spin.position.y = 0.75
+	spin.position.y = ITEM_LIE
+	spin.rotation = Vector3(0.0, rng.randf() * TAU, PI * 0.5) # on its side
 	root.add_child(spin)
-	_sparkles(root, ItemDB.RARITY_COLORS[r], 5 + 3 * r)
-	var glow := U.glow(ItemDB.RARITY_COLORS[r], 2.5)
+	glint(root, Vector3(0, ITEM_LIE + 0.12, 0), ItemDB.RARITY_COLORS[r], 0.34 + 0.05 * r)
+	var glow := _silver # a real object: worked metal, lit by the street (the glint carries the rarity)
 	var d := ItemDB.get_def(inst.id)
 	match d.kind:
 		"blade":
@@ -251,7 +319,6 @@ func spawn_item(inst: Dictionary, pos: Vector3) -> Dictionary:
 				holder.add_child(wv)
 				var tip: float = preload("res://scripts/items/weapon_visual.gd").tip_length(inst)
 				holder.scale = Vector3.ONE * clampf(1.1 / maxf(tip, 0.4), 0.6, 1.4)
-				U.part(spin, U.box(Vector3(0.02, 0.02, 0.5)), glow, Vector3(0, -0.6, 0), Vector3(0, 0, 0))
 			else:
 				U.part(spin, U.box(Vector3(0.03, 0.07, 0.8)), glow, Vector3(0, 0, 0.15), Vector3(0.6, 0, 0))
 				U.part(spin, U.box(Vector3(0.18, 0.04, 0.04)), _wood_dark, Vector3(0, -0.1, -0.18), Vector3(0.6, 0, 0))
@@ -265,19 +332,19 @@ func spawn_item(inst: Dictionary, pos: Vector3) -> Dictionary:
 			match String(d.get("family", "vial")):
 				"tablet": # a blister of three dark-red tablets
 					for k in 3:
-						U.part(spin, U.cyl(0.045, 0.045, 0.025), U.glow(Color(0.7, 0.03, 0.06), 2.5), Vector3(-0.1 + k * 0.1, 0, 0), Vector3(PI / 2.0, 0, 0))
+						U.part(spin, U.cyl(0.045, 0.045, 0.025), U.glow(Color(0.5, 0.02, 0.04), 0.35), Vector3(-0.1 + k * 0.1, 0, 0), Vector3(PI / 2.0, 0, 0))
 				"capsule": # a two-tone capsule, tilted
-					U.part(spin, U.capsule(0.045, 0.2), U.glow(Color(0.85, 0.04, 0.08), 3.0), Vector3.ZERO, Vector3(0, 0, 0.9))
-					U.part(spin, U.sphere(0.03), U.glow(Color(1.0, 0.8, 0.75), 1.5), Vector3(0.06, 0.04, 0))
+					U.part(spin, U.capsule(0.045, 0.2), U.glow(Color(0.6, 0.03, 0.06), 0.4), Vector3.ZERO, Vector3(0, 0, 0.9))
+					U.part(spin, U.sphere(0.03), U.mat(Color(0.85, 0.78, 0.72), 0.4), Vector3(0.06, 0.04, 0))
 				_:
-					U.part(spin, U.cyl(0.05, 0.06, 0.22), U.glow(Color(0.8, 0.02, 0.05), 3.0), Vector3.ZERO)
+					U.part(spin, U.cyl(0.05, 0.06, 0.22), U.glow(Color(0.45, 0.01, 0.03), 0.35), Vector3.ZERO)
 					U.part(spin, U.cyl(0.03, 0.03, 0.05), _wood, Vector3(0, 0.13, 0))
 		"flare":
-			U.part(spin, U.cyl(0.04, 0.04, 0.3), U.glow(Color(0.7, 0.5, 1.0), 3.0), Vector3.ZERO, Vector3(0, 0, 0.4))
+			U.part(spin, U.cyl(0.04, 0.04, 0.3), U.mat(Color(0.55, 0.12, 0.1), 0.6), Vector3.ZERO, Vector3(0, 0, 0.4))
 	for mi in spin.get_children():
 		if mi is GeometryInstance3D:
 			(mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var entry := {"node": root, "inst": inst.duplicate(), "spin": spin, "phase": rng.randf() * TAU}
+	var entry := {"node": root, "inst": inst.duplicate(), "spin": spin, "phase": rng.randf() * TAU, "spin_y": spin.position.y}
 	ground_items.append(entry)
 	Audio.on_loot_dropped(r, root.global_position) # AUDIO HOOK
 	return entry
@@ -322,8 +389,8 @@ func pick_up(entry: Dictionary) -> bool:
 	return true
 
 
-## Gear round: the pickup reads. The item flies into Sol's coat and shrinks, the beam collapses and a
-## rarity-coloured ring flashes on the street; the drop is gone from the list at once.
+## Gear round: the pickup reads. The item flies into Sol's coat and shrinks, its glint goes with a
+## small sparkle; the drop is gone from the list at once.
 func _collect(entry: Dictionary) -> void:
 	ground_items.erase(entry)
 	var root: Node3D = entry.node
@@ -335,52 +402,13 @@ func _collect(entry: Dictionary) -> void:
 	preload("res://scripts/vfx_kit.gd").pickup(main, root.global_position, c) # VFX: a sparkle on top of the beam collapse
 	var tw := root.create_tween().set_parallel(true)
 	for b in root.get_children():
-		if b is MeshInstance3D: # the beam, its core and the disc
+		if b is MeshInstance3D: # the glint
 			tw.tween_property(b, "scale", Vector3(0.05, b.scale.y * 0.1, 0.05), 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	if is_instance_valid(spin) and p != null:
 		var to: Vector3 = root.to_local(p.global_position + Vector3(0, 1.1, 0))
 		tw.tween_property(spin, "position", to, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		tw.tween_property(spin, "scale", Vector3.ONE * 0.15, 0.28)
-	var ring := MeshInstance3D.new()
-	var t := TorusMesh.new()
-	t.inner_radius = 0.4
-	t.outer_radius = 0.48
-	t.rings = 20
-	t.ring_segments = 4
-	ring.mesh = t
-	ring.material_override = beam_mat(c, 1.2)
-	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	ring.position.y = 0.08
-	root.add_child(ring)
-	tw.tween_property(ring, "scale", Vector3(2.4, 1.0, 2.4), 0.4).set_ease(Tween.EASE_OUT)
 	tw.chain().tween_callback(root.queue_free)
-
-
-## Sparks drifting up the beam (CPU particles: a handful, unshaded additive, no lights).
-func _sparkles(parent: Node3D, c: Color, n: int) -> void:
-	var sp := CPUParticles3D.new()
-	sp.amount = n
-	sp.lifetime = 1.8
-	sp.mesh = _mote_mesh
-	sp.material_override = beam_mat(c.lightened(0.3), 1.5)
-	sp.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	sp.emission_sphere_radius = 0.28
-	sp.direction = Vector3.UP
-	sp.spread = 12.0
-	sp.gravity = Vector3(0, 0.35, 0)
-	sp.initial_velocity_min = 0.35
-	sp.initial_velocity_max = 0.8
-	sp.scale_amount_min = 0.12
-	sp.scale_amount_max = 0.28
-	var curve := Curve.new()
-	curve.add_point(Vector2(0, 0))
-	curve.add_point(Vector2(0.2, 1))
-	curve.add_point(Vector2(1, 0))
-	sp.scale_amount_curve = curve
-	sp.position.y = 0.3
-	sp.visibility_range_end = 45.0
-	sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(sp)
 
 
 # ---------------------------------------------------------------- caches
@@ -449,13 +477,9 @@ func _build_caches() -> void:
 				U.part(root, U.box(Vector3(0.94, 0.07, 0.94)), _wood_dark, Vector3(0, y, 0))
 			lid.position = Vector3(0.45, 0.72, 0)
 			U.part(lid, U.box(Vector3(0.94, 0.06, 0.94)), _wood_dark, Vector3(-0.45, 0, 0))
-		var glow := MeshInstance3D.new()
-		glow.mesh = _mote_mesh
-		glow.material_override = _mote_mat
-		glow.position = Vector3(0, 1.2, 0)
-		glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var glow := glint(root, Vector3(0, 0.7, 0), Color(1.0, 0.55, 0.35), 0.45) # a glint on the lid, not a floating ball
+		glow.material_override = glint_mat(Color(1.0, 0.6, 0.4), 0.3, 0.1)
 		glow.visibility_range_end = 150.0
-		root.add_child(glow)
 		for mi in root.find_children("*", "MeshInstance3D", true, false):
 			if mi != glow:
 				(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -493,14 +517,31 @@ func open_cache(c: Dictionary) -> void:
 	var night: bool = not main.is_day()
 	spawn_motes(c.pos + Vector3(0, 0.8, 0), int(round(rng.randi_range(15, 35) * (1.0 + prog.stat("tithe_mult")) * (1.4 if night else 1.0))))
 	var n := 1 + (1 if rng.randf() < 0.3 + prog.stat("loot_luck") * 0.5 else 0)
+	# RE-style: what it holds lies in it (on the coffin's bed / in the chest), not out on the street
+	var top := _cache_top(c)
 	for k in n:
-		var side: Vector3 = c.node.global_transform.basis.x * (1.0 if k == 0 else -1.0)
-		var entry := spawn_item(ItemDB.random_item(rng, night, main.is_full_moon(), luck), c.pos + side * 1.1)
-		if c.get("high", false) and entry.has("node"):
-			entry.node.global_position.y = c.pos.y + 0.1 # LANDMARKS HOOK: on the tower floor, not the street
+		var along: Vector3 = (c.node.global_transform.basis.z * 0.38 if c.coffin else c.node.global_transform.basis.x * 0.17) * (0.0 if n == 1 else (1.0 if k == 0 else -1.0))
+		var entry := spawn_item(ItemDB.random_item(rng, night, main.is_full_moon(), luck), c.pos + along)
+		if entry.has("node"):
+			entry.node.global_position.y = top # LANDMARKS HOOK: also the tower's chest, off the street
 	main.hud.popup("THE " + ("COFFIN" if c.coffin else "CRATE") + " GIVES UP ITS SECRETS")
 	Audio.play("loot_pickup", 0.0, 0.0) # AUDIO HOOK
 	roll_clothing("cache")
+
+
+## Where a cache's contents lie: just under the top of its body (the lid left out), world y.
+func _cache_top(c: Dictionary) -> float:
+	var root: Node3D = c.node
+	var top := -INF
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		var g := mi as MeshInstance3D
+		if g == c.glow or g.mesh == null or c.lid.is_ancestor_of(g) or g.name == "Glint":
+			continue
+		var bb: AABB = g.global_transform * g.mesh.get_aabb()
+		top = maxf(top, bb.end.y)
+	if top == -INF:
+		return float(c.pos.y) + 0.1
+	return top - 0.02 # on the bed / the rim, the lid thrown back
 
 
 ## The chest's lid hinges on X at its back edge; the coffin's and the old crate's on Z.
@@ -582,12 +623,6 @@ func _physics_process(delta: float) -> void:
 	clock += delta
 	var p = main.player
 	_update_motes(delta, p)
-	for g in ground_items:
-		g.spin.rotation.y += delta * 1.6
-		g.spin.position.y = 0.75 + sin(clock * 2.2 + g.phase) * 0.12
-	for c in caches:
-		if not c.opened:
-			c.glow.position.y = 1.2 + sin(clock * 2.0 + c.pos.x) * 0.1
 	prompt_text = ""
 	if p == null or p.dead or not main.started:
 		return

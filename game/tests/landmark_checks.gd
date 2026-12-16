@@ -202,9 +202,10 @@ func _tower(p) -> bool:
 	await _frames(5)
 	var on_floor := 0
 	for g in main.loot.ground_items:
-		if absf(g.node.global_position.y - Tower.FLOORS[3] - 0.1) < 0.2 and Tower.INNER.has_point(Vector2(g.node.global_position.x, g.node.global_position.z)):
+		# effects pass 2: what a chest gives lies in it (on the tower floor, up to the chest's rim)
+		if g.node.global_position.y > Tower.FLOORS[3] - 0.1 and g.node.global_position.y < Tower.FLOORS[3] + 1.2 and Tower.INNER.has_point(Vector2(g.node.global_position.x, g.node.global_position.z)):
 			on_floor += 1
-	ok = _ok("the chest at the top gives loot, on the tower floor (cache %s, items %d -> %d, %d up here)" % [near == cache, items0, main.loot.ground_items.size(), on_floor],
+	ok = _ok("the chest at the top gives loot, in it on the tower floor (cache %s, items %d -> %d, %d up here)" % [near == cache, items0, main.loot.ground_items.size(), on_floor],
 		near != null and near == cache and cache.opened and main.loot.ground_items.size() > items0 and on_floor >= 1) and ok
 	for g in main.loot.ground_items.duplicate():
 		if Tower.INNER.has_point(Vector2(g.node.global_position.x, g.node.global_position.z)):
