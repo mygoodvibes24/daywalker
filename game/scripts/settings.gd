@@ -367,6 +367,13 @@ func _ready() -> void:
 	var url_tier := _url_value("tier")
 	if url_tier != "":
 		apply_tier_name(url_tier, false)
+	var url_mobile := _url_value("mobile") # MOBILE MODE: ?mobile=1 / ?mobile=0 for testing (not saved)
+	if url_mobile != "" and MobileMode.available():
+		mobile_mode = url_mobile in ["1", "on", "true"]
+		if not mobile_mode:
+			set_tier_values(detect_tier())
+	if MobileMode.available() and OS.has_feature("web"):
+		print("Daywalker: MOBILE_MODE ", "on" if mobile_mode else "off") # MOBILE MODE: the phone test reads this
 	_apply_engine_limits()
 	apply_all()
 	# re-apply the brightness/quality/rain to every scene we change to
