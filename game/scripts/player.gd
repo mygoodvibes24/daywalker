@@ -272,6 +272,12 @@ func _ready() -> void:
 	pivot = Node3D.new()
 	pivot.position.y = 1.8 # a touch higher: reads the street and the lights better
 	_pivot_y = pivot.position.y
+	var fc := FrameClock.new()
+	fc.name = "FrameClock"
+	fc.p = self
+	fc.process_priority = 1 << 30 # after every other node's _process
+	fc.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(fc)
 	add_child(pivot)
 	spring = SpringArm3D.new()
 	spring.spring_length = 4.8
@@ -731,10 +737,14 @@ func _camera_tick(delta: float, real_dt: float) -> void:
 		arm = minf(arm, arm_cap) # MANOR HOOK
 	if finisher_t > 0.0:
 		arm = minf(arm, 2.7)
-	_arm_cur = lerpf(_arm_cur, arm, minf((7.0 if finisher_t > 0.0 else 3.0) * delta, 1.0))
+	_arm_hold = maxf(_arm_hold - real_dt, 0.0)
+	if arm < _arm_cur or _arm_hold <= 0.0: # held a beat after a wall pulled it in: no creeping back into the wall every frame
+		_arm_cur = lerpf(_arm_cur, arm, minf((7.0 if finisher_t > 0.0 else 3.0) * delta, 1.0))
 	_shoulder_clear()
 	spring.spring_length = _arm_cur
 	_camera_obstruction() # may shorten spring_length (bodies, crowded lens, walls)
+	if spring.spring_length < _arm_cur - 0.005:
+		_arm_hold = ARM_HOLD
 	_arm_cur = minf(_arm_cur, spring.spring_length) # ease back out from wherever a wall held it
 	var final_len := maxf(spring.spring_length - 0.55 * pk, minf(spring.spring_length, CAM_MIN_ARM))
 	spring.spring_length = final_len
@@ -751,10 +761,13 @@ func _camera_tick(delta: float, real_dt: float) -> void:
 	var adir: Vector3 = spring.global_transform.basis.z.normalized()
 	var hard_len := _arm_cast(spring.global_position, adir, final_len, CAM_RADIUS)
 	var soft_len := _arm_cast(spring.global_position, adir, final_len, CAM_RADIUS + ARM_SOFT)
-	if _arm_ant < 0.0 or soft_len >= _arm_ant:
+	var la := _lookahead(spring.global_position)
+	if la != Vector3.ZERO:
+		soft_len = minf(soft_len, _arm_cast(spring.global_position + la, adir, final_len, CAM_RADIUS))
+	if _arm_ant < 0.0 or absf(_arm_ant - final_len) > 3.0:
 		_arm_ant = soft_len
 	else:
-		_arm_ant = move_toward(_arm_ant, soft_len, real_dt * ARM_EASE)
+		_arm_ant = move_toward(_arm_ant, soft_len, real_dt * (ARM_EASE if soft_len < _arm_ant else EASE_OUT))
 	var lens_z: float = minf(hard_len, maxf(_arm_ant, minf(hard_len, CAM_MIN_ARM)))
 	if _lens_q != null:
 		# the last check on the lens itself: the spring's cast can start against a collider (the close
@@ -774,6 +787,8 @@ func _camera_tick(delta: float, real_dt: float) -> void:
 					lens_z = _cam_search(pivot.global_position, dirv, lens_z, space)
 			spring.spring_length = lens_z # the spring's own physics tick places the lens no further out
 	if lens_z < final_len - 0.01:
+		if lens_z < _arm_cur - 0.005:
+			_arm_hold = ARM_HOLD
 		_arm_cur = minf(_arm_cur, lens_z)
 	var toe: float = -OTS_TOE * shoulder_side * clampf(spring.position.x / OTS_SHOULDER, 0.0, 1.0) if ots else 0.0
 	camera.transform = Transform3D(Basis(Vector3.UP, toe), Vector3(0.0, 0.0, lens_z))
@@ -782,6 +797,8 @@ func _camera_tick(delta: float, real_dt: float) -> void:
 
 var _arm_q: PhysicsShapeQueryParameters3D
 var _arm_ant := -1.0
+var _arm_hold := 0.0
+const ARM_HOLD := 0.35
 const ARM_SOFT := 0.25
 const ARM_EASE := 4.0
 
@@ -859,7 +876,7 @@ func _combat_foe():
 var _shoulder_q: PhysicsShapeQueryParameters3D
 
 
-const SHOULDER_SOFT := 0.25
+const SHOULDER_SOFT := 0.35
 
 
 func _shoulder_clear() -> void:
@@ -885,13 +902,19 @@ func _shoulder_clear() -> void:
 	var sph := _shoulder_q.shape as SphereShape3D
 	sph.radius = CAM_RADIUS + SHOULDER_SOFT
 	var rs := space.cast_motion(_shoulder_q)
+	var soft_k: float = rs[0] if rs.size() > 0 else 1.0
 	sph.radius = CAM_RADIUS
-	var want: float = minf(absf(hard), absf(full) * (rs[0] if rs.size() > 0 else 1.0)) * signf(full)
-	var dt := get_process_delta_time() / maxf(Engine.time_scale, 0.01)
+	var la := _lookahead(pivot.global_position) # and from where he is walking to
+	if la != Vector3.ZERO:
+		_shoulder_q.transform = Transform3D(Basis(), pivot.global_position + la)
+		var rl := space.cast_motion(_shoulder_q)
+		soft_k = minf(soft_k, rl[0] if rl.size() > 0 else 1.0)
+	var want: float = minf(absf(hard), absf(full) * soft_k) * signf(full)
+	var dt := _real_dt()
 	if absf(hard) < absf(spring.position.x) and signf(hard) == signf(spring.position.x):
 		spring.position.x = hard
 	elif absf(want) < absf(spring.position.x) and signf(want) == signf(spring.position.x):
-		spring.position.x = move_toward(spring.position.x, want, dt * 3.0)
+		spring.position.x = move_toward(spring.position.x, want, dt * 5.0)
 	else:
 		spring.position.x = move_toward(spring.position.x, want, dt * (4.0 if signf(want) != signf(spring.position.x) else 1.5))
 
@@ -952,12 +975,22 @@ func _camera_obstruction() -> void:
 	# sliding past, or its binary search stepping, no longer pops the lens. The hard checks below stay
 	# instant.
 	var comfort := _cam_clear_length(o, dirv, want)
-	if _clear_len < 0.0 or comfort >= _clear_len or absf(_clear_len - want) > 3.0:
+	if _clear_len < 0.0 or absf(_clear_len - want) > 3.0:
 		_clear_len = comfort
-	else:
-		_clear_len = move_toward(_clear_len, comfort, get_process_delta_time() / maxf(Engine.time_scale, 0.01) * CLEAR_EASE)
+	else: # (out again gently too: a binary search stepping up and down must not flicker the arm)
+		_clear_len = move_toward(_clear_len, comfort, _real_dt() * (CLEAR_EASE if comfort < _clear_len else EASE_OUT))
 	want = minf(want, _clear_len)
-	want = minf(want, _cam_safe_length(o, dirv, want))
+	# the hard lens check, and the same check from where he will be in a moment (LOOKAHEAD): a door
+	# frame or a corner he is walking into starts easing the arm in before it is needed (SAFE_EASE m/s),
+	# so the hard check rarely has to snap it
+	var safe := _cam_safe_length(o, dirv, want)
+	var ahead := _lookahead(o)
+	var pred := safe if ahead == Vector3.ZERO else minf(safe, _cam_safe_length(o + ahead, dirv, want))
+	if _safe_ant < 0.0 or absf(_safe_ant - want) > 3.0:
+		_safe_ant = pred
+	else:
+		_safe_ant = move_toward(_safe_ant, pred, _real_dt() * (SAFE_EASE if pred < _safe_ant else EASE_OUT))
+	want = minf(safe, maxf(minf(want, _safe_ant), minf(safe, CAM_MIN_ARM)))
 	if want < spring.spring_length:
 		spring.spring_length = want
 	# the last resort: pressed so tight that even the shoulder point is in the wall (a manor corner,
@@ -994,6 +1027,29 @@ func _cam_hide(e, on: bool) -> void:
 ## filled the frame). Binary search, only when the full length is crowded.
 const CAM_CLEAR := 0.6
 const CLEAR_EASE := 3.0
+const SAFE_EASE := 4.0
+const EASE_OUT := 1.5 # m/s the eased limits let the arm back out
+const LOOKAHEAD := 0.25 # s of his current velocity the camera looks ahead for walls (at most 0.8 m)
+var _safe_ant := -1.0
+
+
+## How far the camera's origin `o` will have moved in LOOKAHEAD s at his current ground speed (zero
+## when standing), stopping short of a wall in the way (walking up to a wall never pulls the arm in).
+func _lookahead(o: Vector3) -> Vector3:
+	var v := Vector3(velocity.x, 0.0, velocity.z)
+	if v.length() < 0.5 or not is_inside_tree():
+		return Vector3.ZERO
+	var la := (v * LOOKAHEAD).limit_length(0.8)
+	if _lens_ray == null:
+		return Vector3.ZERO
+	var q := PhysicsRayQueryParameters3D.create(o, o + la * (1.0 + 0.45 / la.length()), 1 | 512, [get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():
+		var room: float = o.distance_to(hit.position) - 0.45
+		if room <= 0.05:
+			return Vector3.ZERO
+		la = la.limit_length(room)
+	return la
 var _cam_probe: PhysicsShapeQueryParameters3D
 
 
@@ -1072,7 +1128,7 @@ func _cam_search(o: Vector3, dirv: Vector3, length: float, space: PhysicsDirectS
 	if not _lens_ok(o + dirv * lo, space):
 		lo = 0.0 # pressed into a corner: the lens sits at the (wall-clamped) shoulder
 	var hi := length
-	for i in 6:
+	for i in 8: # (fine steps: a coarse search flickers the arm by its step as he moves)
 		var mid := (lo + hi) * 0.5
 		if _lens_ok(o + dirv * mid, space):
 			lo = mid
@@ -2365,7 +2421,7 @@ func _die() -> void:
 
 func _process(delta: float) -> void:
 	# controller right stick camera (unscaled so it stays responsive in slow-mo)
-	var real_dt := delta / maxf(Engine.time_scale, 0.01)
+	var real_dt := delta / maxf(_ts_frame, 0.01)
 	var look := Input.get_vector("look_left", "look_right", "look_up", "look_down")
 	if lock_target != null and _lock_valid(lock_target):
 		_lock_camera(real_dt) # the stick flicks between targets instead (_lock_tick)
@@ -2466,6 +2522,22 @@ var _follow_last := Vector3.ZERO
 var _follow_init := false # a tick that moved him further than this was a teleport: no blend
 
 
+## The time scale this frame's delta was scaled by: the one in force when the frame began (a hit-stop
+## set during the frame's physics doesn't apply to its delta yet; dividing by it made one frame look
+## 16x longer and the camera springs jumped). FrameClock records it as the very last thing each frame.
+var _ts_frame := 1.0
+
+
+class FrameClock extends Node:
+	var p
+	func _process(_d: float) -> void:
+		p._ts_frame = Engine.time_scale
+
+
+func _real_dt() -> float:
+	return get_process_delta_time() / maxf(_ts_frame, 0.01)
+
+
 func _interp_reset() -> void:
 	_ip_ticks += 1
 	_ip_prev = global_position
@@ -2495,7 +2567,7 @@ func _interp_apply() -> void:
 	# the camera follows that point through a stiff critically damped spring: a lunge, a hit-react's
 	# shove, a foot-lock step or a stair riser starts and stops the view over a few frames, not in one
 	var target := cur + off
-	var h := minf(get_process_delta_time() / maxf(Engine.time_scale, 0.01), 0.05)
+	var h := minf(_real_dt(), 0.05)
 	if not interp_on or _follow_init == false or target.distance_to(_follow_last) > INTERP_SNAP or h <= 0.0:
 		_follow_pos = target
 		_follow_v = Vector3.ZERO

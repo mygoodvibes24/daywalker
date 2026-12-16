@@ -123,6 +123,7 @@ func _initialize() -> void:
 	ok = await _cemetery_checks(main) and ok
 	ok = await load("res://tests/landmark_checks.gd").new().run(self, main, _check) and ok # the office and the clock tower
 	ok = await load("res://tests/camera_checks.gd").new().run(self, main, _check) and ok # round 5 Group N: the camera, knockdowns, scabbards
+	ok = await load("res://tests/camera_smooth_checks.gd").new().run(self, main, _check) and ok # SMOOTHER GAMEPLAY 2: camera judder / jerk / pops at 144 fps
 	ok = await load("res://tests/scale_checks.gd").new().run(self, main, _check) and ok # WORLD SCALE: Sol, doors, storeys, streets, cars, props
 	ok = await load("res://tests/desktop_checks.gd").new().run(self, main, _check) and ok # round 5 Group M: desktop presets, renderer per platform, tiers, sparkle, the Descent, Sol's light
 	ok = await load("res://tests/mobile_mode_checks.gd").new().run(self, main, _check) and ok # MOBILE MODE (testing only): phone values beyond Very Low
