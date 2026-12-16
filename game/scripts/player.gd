@@ -1780,6 +1780,8 @@ func _lunge(dist: float, t: float) -> void:
 func _lunge_tick() -> void:
 	if lunge_t <= 0.0:
 		return
+	if _lunge_peak * lunge_len > 1.0:
+		return # a rush or a dash-in (over a metre): the flat glide it was built on (it reads as a rush)
 	var x := clampf(1.0 - lunge_t / lunge_len, 0.0, 1.0)
 	lunge_speed = _lunge_peak * 6.0 * x * (1.0 - x) + _lunge_peak * 0.05
 

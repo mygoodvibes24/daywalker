@@ -101,8 +101,13 @@ const CROUCH_RATE := 5.0 # per second (about 0.2 s down or up)
 ## and negated. player.gd moves the body by it, so that foot stays where it is on the street.
 const PLANT_H := 0.05 # m: a foot moving up or down more than a fifth of this in a tick is not planted
 const LIFT_H := 0.3 # m above its standing height: both feet off the ground (a jump kick)
-const HIT_ROOT_TIME := 0.75 # s after a hit the reaction's own steps carry him
+## s after a hit the reaction's own steps carry him. Off (0): the hit clip shuffles the same way every
+## time, so a run of blows walked him metres off his spot (the smoke test's hilltop siege); his hit
+## reaction keeps its feet-in-place slip (~35-65 cm/s) until the hit clip gets a stagger with real steps.
+const HIT_ROOT_TIME := 0.0
 const MOVE_TAIL := 0.2 # s after a move ends (its fade-out) the foot lock still holds
+const HIT_TRAVEL_MAX := 0.3 # m a hit reaction's steps may carry him (the clip shuffles ~0.7 m of foot travel)
+var _hit_travel := 0.0
 var _skel: Skeleton3D
 var _feet: Array[int] = []
 var _foot_prev: Array[Vector3] = []
@@ -133,9 +138,11 @@ func root_motion(delta: float) -> Vector3:
 	if _skel == null or _feet.size() < 2:
 		return Vector3.ZERO
 	_hit_root = maxf(_hit_root - delta, 0.0)
-	if move_playing():
+	var in_move := move_playing()
+	if in_move:
 		_hit_root = maxf(_hit_root, MOVE_TAIL) # and through the fade back to locomotion
-	var on := _hit_root > 0.0 and not dead
+		_hit_travel = 0.0
+	var on := _hit_root > 0.0 and not dead and (in_move or _hit_travel < HIT_TRAVEL_MAX)
 	var cur: Array[Vector3] = []
 	for i in 2:
 		var p := _skel.get_bone_global_pose(_feet[i]).origin
@@ -156,6 +163,8 @@ func root_motion(delta: float) -> Vector3:
 			out.y = 0.0
 			if out.length() > 0.4:
 				out = Vector3.ZERO # a pose jump, not a step
+			if not in_move:
+				_hit_travel += out.length() # a hit reaction's shuffle: capped, so blows taken don't walk him off
 			# (a move cutting in moves the feet a good way in a tick or two: the stance foot holds and
 			# the body follows it, which reads as a quick step into the cut)
 	_rm_on = on
@@ -443,6 +452,7 @@ func hit() -> void:
 	tree.set("parameters/hit/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
 	_hit_free = 0.45 # the hit reaction throws the off hand loose
 	_hit_root = HIT_ROOT_TIME
+	_hit_travel = 0.0
 
 
 func die() -> void:

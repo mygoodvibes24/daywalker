@@ -219,6 +219,8 @@ var _feet: Array[int] = []
 var _foot_prev: Array[Vector3] = []
 var _foot_floor: Array[float] = []
 var _rm_live := false
+var _lock_tail := 0.0
+const LOCK_TAIL := 0.3 # s the foot lock holds after an attack / hit clip hands back to locomotion
 
 
 func _ready() -> void:
@@ -521,7 +523,15 @@ func _process(delta: float) -> void:
 func _foot_lock() -> void:
 	if _feet.size() < 2:
 		return
-	var on: bool = not dead and special == "" and down_phase == "" and exec_t <= 0.0 and anim_state in ["attack", "hit", "stagger"]
+	# held through the cross-fade out of the clip too (LOCK_TAIL): the hit clip carries its stagger in
+	# the hips, and blending back to the idle slid both feet home under a body that stood still
+	if anim_state in ["attack", "hit", "stagger"]:
+		_lock_tail = LOCK_TAIL
+	elif move_v.length() > 0.3:
+		_lock_tail = 0.0 # off and running: the run's own pace takes over
+	else:
+		_lock_tail = maxf(_lock_tail - anim_accum, 0.0)
+	var on: bool = not dead and special == "" and down_phase == "" and exec_t <= 0.0 and _lock_tail > 0.0
 	var cur: Array[Vector3] = []
 	for i in 2:
 		var p := skel.get_bone_global_pose(_feet[i]).origin
