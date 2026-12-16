@@ -7,6 +7,11 @@ const U = preload("res://scripts/util.gd")
 const Vfx = preload("res://scripts/vfx_kit.gd")
 const HFx = preload("res://scripts/hunt/hunt_fx.gd") # glints, blood spray, the soft landing cue
 const EnemyPose = preload("res://scripts/enemy_pose.gd") # the relaxed idle arms, breathing, the head look
+const PATH_BUDGET := 2 # FIGHT LAG: path queries a physics frame, all chasers together (see _chase)
+const REPATH_MOVE := 0.75 # FIGHT LAG: a goal that moved less than this keeps its path
+static var path_queries := 0 # (tests/fight_probe.gd counts them)
+static var _pq_frame := -1
+static var _pq_used := 0
 const PATH_REACH := 24.0 # PERF (lag round): a far chaser paths to a waypoint this far towards Sol (see _chase)
 enum { VAMPIRE, WEREWOLF }
 
@@ -1284,6 +1289,18 @@ func _face(yaw: float, delta: float, _planted: bool) -> void:
 	visual.rotation.y = lerp_angle(visual.rotation.y, yaw, minf(10.0 * delta, 1.0))
 
 
+## FIGHT LAG: the shared per-physics-frame path query budget (see _chase).
+static func _path_budget_ok() -> bool:
+	var f := Engine.get_physics_frames()
+	if f != _pq_frame:
+		_pq_frame = f
+		_pq_used = 0
+	if _pq_used >= PATH_BUDGET:
+		return false
+	_pq_used += 1
+	return true
+
+
 func _chase(goal: Vector3, to: Vector3, dist: float, delta: float) -> Vector3:
 	if dist < 3.0 or agent == null:
 		return to / dist * speed
@@ -1302,7 +1319,20 @@ func _chase(goal: Vector3, to: Vector3, dist: float, delta: float) -> Vector3:
 		# PERF: path queries staggered (random phase) and rarer for a far chaser
 		repath_t = (0.25 if dist < 20.0 else 0.6) + randf() * 0.08
 		var step: Vector3 = goal - global_position
-		agent.target_position = global_position + step.limit_length(PATH_REACH) if step.length() > PATH_REACH else goal
+		var tgt: Vector3 = global_position + step.limit_length(PATH_REACH) if step.length() > PATH_REACH else goal
+		# FIGHT LAG: every path query costs ~0.6 ms natively however short (Godot 4.3 finds the start
+		# and end polygons by scanning all ~15k of the city's), several ms on a phone, and a pack
+		# closing in repathed 4x a second each, several landing on one frame. Now a goal that has
+		# barely moved keeps the path it has, and the street's chasers share a budget of
+		# PATH_BUDGET queries a physics frame (the rest try again on the next one).
+		var moved := tgt.distance_to(agent.target_position)
+		if moved < REPATH_MOVE and not agent.is_navigation_finished():
+			pass
+		elif _path_budget_ok():
+			agent.target_position = tgt
+			path_queries += 1
+		else:
+			repath_t = 0.0
 	var nxt := agent.get_next_path_position() - global_position
 	nxt.y = 0.0
 	if nxt.length() < 0.05:

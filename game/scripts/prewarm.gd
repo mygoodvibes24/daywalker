@@ -44,6 +44,10 @@ static func run(main_) -> Node:
 		var g = load("res://scripts/light_governor.gd").new()
 		g.main = main_
 		main_.add_child(g)
+	# FIGHT LAG: the VFX kit (every hit's arc, mist, sparks, light pop and splat pool) was built on the
+	# first hit of each world: 5.8 ms natively in one frame, several times that on a phone. Built here,
+	# with the world, it is also in the shader warm-up's material scan below.
+	load("res://scripts/vfx_kit.gd").kit(main_)
 	if DisplayServer.get_name() == "headless" and not force_phone_warm:
 		return null
 	if phone_web():

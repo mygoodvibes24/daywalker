@@ -150,6 +150,7 @@ static var _glint_mat: StandardMaterial3D
 static var _glint_mesh: QuadMesh
 static var _blood_mat: StandardMaterial3D
 static var _blood_mesh: QuadMesh
+static var _cue_plane: PlaneMesh
 static var _soft_mats := {}
 
 
@@ -513,10 +514,11 @@ static func soft_ground_cue(parent: Node, pos: Vector3, radius: float, seconds: 
 		gt.height = 64
 		m.albedo_texture = gt
 		_soft_mats[key] = m
-	var q := PlaneMesh.new()
-	q.size = Vector2(2.0, 2.0)
+	if _cue_plane == null: # FIGHT LAG: one shared disc mesh (was a new PlaneMesh per pounce)
+		_cue_plane = PlaneMesh.new()
+		_cue_plane.size = Vector2(2.0, 2.0)
 	var disc := MeshInstance3D.new()
-	disc.mesh = q
+	disc.mesh = _cue_plane
 	var dm := (_soft_mats[key] as StandardMaterial3D).duplicate() as StandardMaterial3D
 	disc.material_override = dm
 	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
