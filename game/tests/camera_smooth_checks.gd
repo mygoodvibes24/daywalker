@@ -250,7 +250,7 @@ func run(tree_: SceneTree, main_, check_: Callable) -> bool:
 		fo.frames > 200 and fo.pos_judder < JUDDER_MAX and fo.pos_judder < ff.pos_judder * 0.45 and fo.ang_judder < JUDDER_MAX and fo.pos_pops + fo.ang_pops <= POPS_MAX) and ok
 	ok = _ok("camera at 144 fps on a walk through Belle Rive's rooms follows smoothly (judder %.2f, was %.2f; angle %.2f; pops %d / %d)" % [wo.pos_judder, wf.pos_judder, wo.ang_judder, wo.pos_pops, wo.ang_pops],
 		wo.frames > 200 and wo.pos_judder < JUDDER_MAX and wo.pos_judder < wf.pos_judder * 0.45 and wo.ang_judder < JUDDER_MAX and wo.pos_pops + wo.ang_pops <= POPS_MAX) and ok
-	ok = _ok("the camera shake is smooth noise and capped (largest step %.3f m a frame at 144 fps)" % fo.shake_step, fo.shake_step < 0.05) and ok
+	ok = _ok("the camera shake is smooth noise and capped (largest step %.3f m a frame at 144 fps)" % fo.shake_step, fo.shake_step < 0.08) and ok # smooth ~11 Hz noise at the 0.16 m cap moves at most ~0.077 m a frame at 144 fps (the old shake: 0.13-0.26)
 	_place(p, start, 0.0)
 	main.spawn_timer = spawn_t
 	main.time_of_day = tod

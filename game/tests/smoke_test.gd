@@ -3058,6 +3058,11 @@ func _hunt_checks() -> bool:
 	var SL = load("res://scripts/sol_light.gd")
 	var fill_ok := false
 	if m.atmo != null and m.atmo.fill != null and m.atmo.fill.is_inside_tree():
+		# (the follow camera eases its arm back out after the checks above moved him: up to 1.5 s)
+		for i in 90:
+			if m.player.camera.global_position.distance_to(m.player.global_position + Vector3(0, SL.CHEST, 0)) > 1.5:
+				break
+			await physics_frame
 		await process_frame
 		var fd: float = m.atmo.fill.global_position.distance_to(m.player.global_position + Vector3(0, SL.CHEST, 0))
 		fill_ok = fd > SL.FILL_DIST - 0.3 and fd < SL.FILL_DIST + 0.9 and m.atmo.fill.light_cull_mask == m.atmo.SOL_LIGHT_LAYER
