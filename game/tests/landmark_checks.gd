@@ -164,11 +164,13 @@ func _tower(p) -> bool:
 	# (headless CI runs frames far faster than real time, so 40 frames can be under one tick)
 	var t0: float = tw._t
 	var guard := 0
+	var swing := 0.0 # the widest the pendulum strayed from where it was: a sample 1.3 s later can land back near the same phase
 	while tw._t - t0 < 1.3 and guard < 2000:
 		await _frames(1)
 		guard += 1
-	ok = _ok("the gears turn and the pendulum swings (gear %.3f -> %.3f, pendulum %.3f -> %.3f)" % [g0, tw.gears[0][0].rotation.z, pe0, tw.pendulum.rotation.z],
-		absf(tw.gears[0][0].rotation.z - g0) > 0.0001 and absf(tw.pendulum.rotation.z - pe0) > 0.01) and ok
+		swing = maxf(swing, absf(tw.pendulum.rotation.z - pe0))
+	ok = _ok("the gears turn and the pendulum swings (gear %.3f -> %.3f, pendulum %.3f, swung %.3f)" % [g0, tw.gears[0][0].rotation.z, pe0, swing],
+		absf(tw.gears[0][0].rotation.z - g0) > 0.0001 and swing > 0.01) and ok
 	# the stair is on the navmesh: a path from the hall to the top room
 	var nav: RID = main.get_world_3d().navigation_map
 	var path: PackedVector3Array = NavigationServer3D.map_get_path(nav, Vector3(50.0, 0.1, 72.0), Vector3(49.0, Tower.FLOORS[3], 71.0), true)
