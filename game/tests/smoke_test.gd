@@ -3061,6 +3061,8 @@ func _hunt_checks() -> bool:
 		await process_frame
 		var fd: float = m.atmo.fill.global_position.distance_to(m.player.global_position + Vector3(0, SL.CHEST, 0))
 		fill_ok = fd > SL.FILL_DIST - 0.3 and fd < SL.FILL_DIST + 0.9 and m.atmo.fill.light_cull_mask == m.atmo.SOL_LIGHT_LAYER
+		if not fill_ok:
+			print("  (fill at %.2f m: fill %s, Sol %s, camera %s)" % [fd, m.atmo.fill.global_position, m.player.global_position, m.player.camera.global_position])
 	var tc := Camera3D.new()
 	m.add_child(tc)
 	tc.look_at_from_position(Vector3(0, 2, 5), Vector3(0, 2, 0), Vector3.UP) # looking down -Z
