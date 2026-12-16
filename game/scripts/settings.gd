@@ -27,6 +27,7 @@ signal changed
 signal graphics_changed
 
 const Glyphs = preload("res://scripts/ui/glyphs.gd")
+const MobileMode = preload("res://scripts/mobile_mode.gd") # MOBILE MODE (testing only)
 const PATH := "user://settings.cfg"
 const WINDOW_MODES := ["Windowed", "Fullscreen", "Borderless"]
 const PRESETS := ["Very Low", "Low", "Medium", "High", "Custom"]
@@ -78,6 +79,9 @@ static var coat_quality := 2
 static var vfx_amount := 1.0
 static var light_quality := 2
 static var fps_cap := 2 # index into FPS_CAPS
+## MOBILE MODE (testing only, scripts/mobile_mode.gd): phone values beyond Very Low. Default On on
+## phone browsers (set on the first run / when the file lacks it), Off elsewhere, hidden on Steam.
+static var mobile_mode := false
 # ---------------------------------------------------------------- preferences
 static var mouse_sensitivity := 1.0 # 0.2..3.0
 static var pad_sensitivity := 1.0 # 0.2..3.0
@@ -130,6 +134,7 @@ const SPEC := {
 	"crowd_density": ["graphics", "f", 0.6, 1.0], "fog_quality": ["graphics", "i", 0, 2], "post_fx": ["graphics", "b"],
 	"ssao": ["graphics", "b"], "rain": ["video", "b"], "aa": ["graphics", "i", 0, 3], "coat_quality": ["graphics", "i", 0, 2],
 	"vfx_amount": ["graphics", "f", 0.2, 1.0], "light_quality": ["graphics", "i", 0, 2], "fps_cap": ["graphics", "i", 0, 2],
+	"mobile_mode": ["graphics", "b"],
 	"mouse_sensitivity": ["controls", "f", 0.2, 3.0], "pad_sensitivity": ["controls", "f", 0.2, 3.0],
 	"touch_sensitivity": ["controls", "f", 0.2, 3.0], "invert_y": ["controls", "b"], "camera_shake": ["controls", "f", 0.0, 1.0],
 	"camera_mode": ["controls", "i", 0, 1], "camera_distance": ["controls", "f", 0.75, 1.35],
@@ -357,10 +362,18 @@ func _ready() -> void:
 	ensure_buses()
 	if not load_settings():
 		first_run = true
+		mobile_mode = MobileMode.default_on() # MOBILE MODE
 		set_tier_values(detect_tier())
 	var url_tier := _url_value("tier")
 	if url_tier != "":
 		apply_tier_name(url_tier, false)
+	var url_mobile := _url_value("mobile") # MOBILE MODE: ?mobile=1 / ?mobile=0 for testing (not saved)
+	if url_mobile != "" and MobileMode.available():
+		mobile_mode = url_mobile in ["1", "on", "true"]
+		if not mobile_mode:
+			set_tier_values(detect_tier())
+	if MobileMode.available() and OS.has_feature("web"):
+		print("Daywalker: MOBILE_MODE ", "on" if mobile_mode else "off") # MOBILE MODE: the phone test reads this
 	_apply_engine_limits()
 	apply_all()
 	# re-apply the brightness/quality/rain to every scene we change to
@@ -543,6 +556,9 @@ static func load_settings(path: String = PATH) -> bool:
 			tier = 4
 	for b in BUSES:
 		volume[b] = clampf(float(cf.get_value("audio", b, volume[b])), 0.0, 1.0)
+	if not cf.has_section_key("graphics", "mobile_mode"):
+		mobile_mode = MobileMode.default_on() # MOBILE MODE
+	MobileMode.force(me) # MOBILE MODE
 	first_run = false
 	return true
 
@@ -568,6 +584,11 @@ func set_value(key: String, value) -> void:
 			dyn_scale = 1.0
 		else:
 			tier = PRESETS.size() - 1
+	elif key == "mobile_mode": # MOBILE MODE: switching it off goes back to this device's preset
+		mobile_mode = bool(value) and MobileMode.available()
+		if not mobile_mode:
+			set_tier_values(detect_tier())
+		dyn_scale = 1.0
 	elif SPEC.has(key):
 		var sp: Array = SPEC[key]
 		match sp[1]:
@@ -585,7 +606,7 @@ func set_value(key: String, value) -> void:
 	else:
 		return
 	apply_all()
-	if key == "tier" or key in GRAPHICS_KEYS:
+	if key == "tier" or key in GRAPHICS_KEYS or key == "mobile_mode":
 		apply_graphics()
 		graphics_changed.emit()
 	if key in ["ui_scale", "large_text"]:
@@ -618,6 +639,7 @@ func reset_defaults(section := "") -> void:
 	if section == "" or section == "audio":
 		volume = (defaults["volume"] as Dictionary).duplicate()
 	if section == "" or section == "graphics":
+		mobile_mode = MobileMode.default_on() # MOBILE MODE
 		set_tier_values(detect_tier())
 		dyn_scale = 1.0
 	apply_all()
@@ -630,6 +652,7 @@ func reset_defaults(section := "") -> void:
 
 # ---------------------------------------------------------------- apply
 func apply_all() -> void:
+	MobileMode.force(_me()) # MOBILE MODE: the phone values win while it is on
 	_apply_audio()
 	_apply_display()
 	for we in get_tree().root.find_children("*", "WorldEnvironment", true, false):
@@ -747,7 +770,7 @@ func _apply_viewport_aa() -> void:
 	elif cinematic():
 		vp.use_taa = false
 	vp.msaa_3d = msaa
-	vp.texture_mipmap_bias = mip_bias()
+	MobileMode.apply_viewport(vp, mip_bias()) # MOBILE MODE: texture mip bias, mesh LODs
 
 
 ## Group M (the sparkle): a positive texture LOD bias where nothing else resolves sub-pixel detail.
@@ -788,7 +811,7 @@ func _apply_light(l) -> void:
 	l.shadow_enabled = b[0] and shadow_quality >= 2
 	if _managed(l):
 		if light_quality < 2:
-			var cap := 22.0 if light_quality == 0 else 45.0
+			var cap := MobileMode.light_fade(22.0 if light_quality == 0 else 45.0) # MOBILE MODE
 			l.distance_fade_enabled = true
 			l.distance_fade_begin = minf(l.distance_fade_begin, cap) if l.distance_fade_begin > 0.0 else cap
 		return
@@ -797,7 +820,7 @@ func _apply_light(l) -> void:
 		l.distance_fade_begin = b[2]
 		l.distance_fade_length = b[3]
 	else:
-		var begin := 22.0 if light_quality == 0 else 45.0
+		var begin := MobileMode.light_fade(22.0 if light_quality == 0 else 45.0) # MOBILE MODE
 		l.distance_fade_enabled = true
 		l.distance_fade_begin = minf(begin, float(b[2])) if b[1] else begin
 		l.distance_fade_length = 8.0

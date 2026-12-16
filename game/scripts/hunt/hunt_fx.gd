@@ -694,7 +694,7 @@ static func blood_spray(parent: Node, pos: Vector3, dir: Vector3, amount := 12, 
 	if _sprays.size() < BLOOD_POOL:
 		p = CPUParticles3D.new()
 		p.mesh = _blood_mesh
-		p.amount = 18
+		p.amount = preload("res://scripts/mobile_mode.gd").blood_drops(18) # MOBILE MODE
 		p.one_shot = true
 		p.explosiveness = 0.92
 		p.lifetime = 0.55

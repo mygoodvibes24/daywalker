@@ -39,6 +39,8 @@ func run(t: SceneTree, m, c: Callable) -> bool:
 	f.hold_blink = -1.0
 	f.hold_jaw = -1.0
 	await _frames(12)
+	f._bt = -1.0 # start from open lids: a blink already under way would reopen without counting
+	f.blink = 0.0
 	var was: int = f.blinks
 	f._next = 0.05
 	var shut := 0.0

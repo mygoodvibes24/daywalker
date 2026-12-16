@@ -20,6 +20,7 @@ const CONFIRM_SECONDS := 12.0
 # "toggle"; a "?" prefix on the label hides the row where it does nothing (see _row_wanted)
 const ROWS := [
 	[ # Graphics
+		["mobile_mode", "Mobile mode (phone testing)", "toggle"], # MOBILE MODE (testing only)
 		["tier", "Quality preset", "choice", SettingsScript.PRESETS],
 		["resolution_scale", "Render scale", "slider", 0.5, 1.0, 0.05, "%d%%", 100.0],
 		["dynamic_res", "Dynamic resolution", "toggle"],
@@ -197,6 +198,8 @@ func _init() -> void:
 ## Rows that do nothing on this platform stay out: V-Sync in a browser, SSAO / SSR on the
 ## Compatibility renderer, touch rows without a touch screen... (kept in the headless tests).
 func _row_wanted(key: String) -> bool:
+	if key == "mobile_mode": # MOBILE MODE: never in Steam / desktop builds
+		return preload("res://scripts/mobile_mode.gd").available()
 	if DisplayServer.get_name() == "headless":
 		return true
 	match key:
