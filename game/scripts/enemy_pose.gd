@@ -20,7 +20,7 @@ const ARM := {
 	# upper arm dir (x: out, y: down, z: forward), forearm dir, hand dir; breath and sway amounts
 	"vampire": {"up": Vector3(0.16, -1.0, 0.05), "fore": Vector3(0.06, -1.0, 0.22), "hand": Vector3(0.02, -1.0, 0.3),
 		"hunch": 0.06, "chin": 0.1, "breath": 0.012, "sway": 0.025, "glance": 0.45},
-	"civilian": {"up": Vector3(0.24, -1.0, 0.08), "fore": Vector3(0.1, -1.0, 0.3), "hand": Vector3(0.05, -1.0, 0.38),
+	"civilian": {"up": Vector3(0.17, -1.0, 0.1), "fore": Vector3(0.05, -1.0, 0.34), "hand": Vector3(0.0, -1.0, 0.4),
 		"hunch": 0.04, "chin": 0.02, "breath": 0.016, "sway": 0.04, "glance": 0.6},
 	"werewolf": {"up": Vector3(0.3, -1.0, 0.35), "fore": Vector3(0.12, -1.0, 0.55), "hand": Vector3(0.05, -1.0, 0.6),
 		"hunch": 0.22, "chin": -0.18, "breath": 0.035, "sway": 0.03, "glance": 0.35},

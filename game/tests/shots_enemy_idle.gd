@@ -88,9 +88,13 @@ func _shoot(t: Array) -> void:
 			p.invuln_t = 999.0
 			p.hp = p.max_hp
 			e.attack_cd = 999.0
+			e.speed = 0.0 # (the change back to full stats)
+			e.special_cd = 999.0
 			main.attack_tokens.clear()
 			await physics_frame
 			waited += 1.0 / 60.0
+			if absf(waited - settle) < 0.5 / 60.0 and e.global_position.distance_to(spot) < 3.0:
+				e.global_position = spot + Vector3(0, 0.05, 3.6) # it pounced during the change: back to its mark
 		await _snap(e, "%s_%d" % [t[0], k])
 
 
@@ -101,8 +105,8 @@ func _snap(e, name: String) -> void:
 	var s: float = e.visual.scale.y if e.visual != null else 1.0
 	var h: float = (2.2 if e.model_name == "werewolf" else 1.7) * s
 	var f := Vector3(sin(e.visual.rotation.y), 0, cos(e.visual.rotation.y))
-	var c: Vector3 = e.global_position + Vector3(0, h * 0.55, 0)
-	cam.global_position = c + f * (2.6 * s) + Vector3(0, 0.15, 0)
+	var c: Vector3 = e.global_position + Vector3(0, h * 0.6, 0)
+	cam.global_position = c + f * (3.0 * s) + Vector3(0, 0.15, 0)
 	cam.look_at(c, Vector3.UP)
 	cam.make_current()
 	await RenderingServer.frame_post_draw

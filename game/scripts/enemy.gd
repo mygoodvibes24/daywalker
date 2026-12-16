@@ -206,7 +206,7 @@ var _rest_n := 0 # PERF: physics frames spent resting (idle and parked)
 ## and / 8.0 for every rig: a chasing vampire's sprint ran at half its ground speed, the feet skating).
 const PACE := {"vampire": [4.07, 3.59], "civilian": [3.59, 3.18], "werewolf": [4.85, 5.12]}
 const RATE_MIN := 0.35
-const RATE_MAX := 1.9 # past this the cadence reads as frantic; the last of a sprint keeps a little slip
+const RATE_MAX := 2.2 # past this the cadence reads as frantic (a vampire's 7.6 m/s sprint needs 2.1)
 const ACCEL := 22.0 # m/s2: a chaser winds up to speed over ~0.3 s (it was instant)
 const DECEL := 34.0 # m/s2: and pulls up quickly (a swing's wind-up still plants him at once)
 const STAND_TURN := 5.5 # rad/s: the most a standing enemy turns (it pivots on its planted foot)
