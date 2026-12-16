@@ -121,6 +121,39 @@ static func warm_resources(main_) -> int:
 	return n
 
 
+## SMOOTHER GAMEPLAY 2: what play builds at runtime with its own materials, which the scene scan
+## can't see yet: a street enemy of each kind as the game makes it (eye glow on the head bone, the
+## hit-rim / burn shader, the health bar; frozen, no collision), and a loot drop's beam, glow and
+## sparkles. (The bench's --bench-newmats run named these as first-use compiles in the first camp.)
+static func play_items(main_) -> Array:
+	var out: Array = []
+	for kind in [0, 1]:
+		var e = EnemyScript.new()
+		e.main = main_
+		e.kind = kind
+		e.process_mode = Node.PROCESS_MODE_DISABLED
+		e.set_meta("prewarm", true)
+		out.append(e)
+	var lt = main_.get("loot") if main_ is Node else null
+	if lt != null:
+		var drop := Node3D.new()
+		var U = load("res://scripts/util.gd")
+		var Loot = load("res://scripts/loot.gd")
+		U.part(drop, U.box(Vector3(0.1, 0.1, 0.1)), U.glow(Color(0.7, 0.03, 0.06), 2.5), Vector3.ZERO)
+		U.part(drop, U.box(Vector3(0.05, 0.5, 0.05)), Loot.beam_mat(Color(0.9, 0.8, 0.6)), Vector3.ZERO)
+		if lt.has_method("_sparkles"):
+			lt._sparkles(drop, Color(0.9, 0.8, 0.6), 3)
+		out.append(drop)
+	return out
+
+
+## Once a play item is in the tree: an enemy keeps out of every collision and query.
+static func settle_play_item(n: Node) -> void:
+	if n is CollisionObject3D:
+		(n as CollisionObject3D).collision_layer = 0
+		(n as CollisionObject3D).collision_mask = 0
+
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_card = CanvasLayer.new()
@@ -247,6 +280,10 @@ func _build() -> void:
 		items.append(bar)
 	e.free()
 	items.append(fx)
+	for it in play_items(main):
+		_holder.add_child(it)
+		settle_play_item(it)
+		items.append(it)
 	# PERF (lag round): on GL Compatibility a material lit by an omni or a spot light draws with its
 	# own additive-pass shader variants, compiled the first time; the interiors' lights (Sanguine's
 	# moving heads, Belle Rive's moon) and the hit flashes would compile them on the way in, so one
@@ -411,6 +448,7 @@ class PhoneWarm extends Node:
 		for k in ["vampire", "civilian"]:
 			queue.append(_body_item.bind(k))
 		queue.append(_fx_item)
+		queue.append(_play_items)
 		_report().merge({"phone_shaders": mats.size()}, true)
 
 	static func _report() -> Dictionary:
@@ -440,6 +478,15 @@ class PhoneWarm extends Node:
 		HFx2.shockwave(fx, Vector3.ZERO, 0.5)
 		HFx2.puff(fx, Vector3.ZERO, Color(0.55, 0.0, 0.03), 2)
 		return fx
+
+	func _play_items() -> Node3D:
+		var PW = load("res://scripts/prewarm.gd")
+		var holder := Node3D.new()
+		add_child(holder)
+		for it in PW.play_items(main):
+			holder.add_child(it)
+			PW.settle_play_item(it)
+		return holder
 
 	func _process(delta: float) -> void:
 		if main == null or not is_instance_valid(main):
