@@ -209,7 +209,6 @@ const RATE_MIN := 0.35
 const RATE_MAX := 2.2 # past this the cadence reads as frantic (a vampire's 7.6 m/s sprint needs 2.1)
 const ACCEL := 22.0 # m/s2: a chaser winds up to speed over ~0.3 s (it was instant)
 const DECEL := 34.0 # m/s2: and pulls up quickly (a swing's wind-up still plants him at once)
-const STAND_TURN := 5.5 # rad/s: the most a standing enemy turns (it pivots on its planted foot)
 const HIT_PUSH := 3.2 # m/s: a blade's shove (was 6 / 3 m/s gliding up to ~0.7 m): ~8 cm, the recoil and the clip sell the rest
 const HIT_PUSH_DECEL := 60.0
 var pose # enemy_pose.gd
@@ -1257,24 +1256,10 @@ func execution_death(fwd: Vector3) -> void:
 
 
 ## Path along the navmesh; straight in when close.
-## Turn the body to `yaw`. Standing (`planted`), the turn is capped at STAND_TURN and pivots on the
-## planted foot (the body shifts so that foot keeps its spot) instead of spinning both feet on the street.
-func _face(yaw: float, delta: float, planted: bool) -> void:
-	var y0 := visual.rotation.y
-	var step := wrapf(yaw - y0, -PI, PI) * minf(10.0 * delta, 1.0)
-	if not planted or _feet.size() < 2 or skel == null:
-		visual.rotation.y = y0 + step
-		return
-	step = clampf(step, -STAND_TURN * delta, STAND_TURN * delta)
-	if absf(step) < 1e-4:
-		return
-	var lo := 0 if skel.get_bone_global_pose(_feet[0]).origin.y <= skel.get_bone_global_pose(_feet[1]).origin.y else 1
-	var f := skel.global_transform * skel.get_bone_global_pose(_feet[lo]).origin
-	visual.rotation.y = y0 + step
-	var rel := f - global_position
-	rel.y = 0.0
-	var moved := rel.rotated(Vector3.UP, step)
-	global_position += rel - moved # the planted foot back on its spot
+## Turn the body to `yaw`. (Tried in the smoother-gameplay round: capping a standing turn and pivoting it on
+## the planted foot; measured, it slipped more than the plain quick turn, so the turn stays as it was.)
+func _face(yaw: float, delta: float, _planted: bool) -> void:
+	visual.rotation.y = lerp_angle(visual.rotation.y, yaw, minf(10.0 * delta, 1.0))
 
 
 func _chase(goal: Vector3, to: Vector3, dist: float, delta: float) -> Vector3:

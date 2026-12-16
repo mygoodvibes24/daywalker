@@ -23,6 +23,7 @@ var main
 var check: Callable
 var results := {} # scene -> {"mean": cm/s, "total": cm, "planted": ticks}
 var verbose := OS.get_environment("SLIDE_VERBOSE") != ""
+var fwd := Vector3.BACK # a clear way from home (spawns go along it: the start plaza has a lipped cover)
 var home := Vector3(10.0, 0.1, 10.0) # an open bit of street (each scene starts here)
 
 
@@ -63,7 +64,7 @@ func measure(skel: Skeleton3D, ticks: int, step := Callable()) -> Dictionary:
 		last = now
 		for k in feet.size():
 			var p: Vector3 = skel.global_transform * skel.get_bone_global_pose(feet[k]).origin
-			tracks[k].append([p, dt])
+			tracks[k].append([p, dt, skel.global_transform.origin])
 	var total := 0.0
 	var planted := 0
 	var spd_sum := 0.0
@@ -86,7 +87,8 @@ func measure(skel: Skeleton3D, ticks: int, step := Callable()) -> Dictionary:
 			continue
 		var d := Vector2(b.x - a.x, b.z - a.z).length()
 		if verbose and d > 0.02:
-			print("    tick %d foot %d slip %.3f m (%.3f, %.3f)" % [j, k, d, b.x - a.x, b.z - a.z])
+			var bo: Vector3 = tracks[k][j][2] - tracks[k][j - 1][2]
+			print("    tick %d foot %d slip %.3f m (%.3f, %.3f) body (%.3f, %.3f)" % [j, k, d, b.x - a.x, b.z - a.z, bo.x, bo.z])
 		total += d
 		spd_sum += d / dt
 		planted += 1
@@ -114,8 +116,8 @@ func _reset_sol(at := Vector3(10.0, 0.1, 10.0)) -> void:
 	p.velocity = Vector3.ZERO
 	p.walk_vel = Vector3.ZERO
 	p.global_position = at
-	p.facing = 0.0
-	p.visual.rotation.y = 0.0
+	p.facing = atan2(fwd.x, fwd.z)
+	p.visual.rotation.y = p.facing
 	p.attack_cd = 0.0
 	p.combo = 0
 	p.combo_t = 0.0
@@ -191,7 +193,8 @@ func run(t: SceneTree, m, c: Callable) -> bool:
 	_clear_enemies()
 	_reset_sol(home)
 	p.invuln_t = 99.0
-	var cdir := _clear_dir(home, 7.0)
+	fwd = _clear_dir(home, 7.0)
+	var cdir := fwd
 	var e = await _spawn(0, home + cdir * 7.0 + Vector3(0, 0.4, 0), false)
 	e.agent.avoidance_enabled = false
 	e.agent = null # straight in (the test spot's navmesh is not what is measured)
@@ -223,7 +226,7 @@ func run(t: SceneTree, m, c: Callable) -> bool:
 	_reset_sol(home)
 	await _frames(30)
 	# --- Sol: the light combo (three presses on the chain) against a parked dummy
-	var dummy = await _spawn(0, p.global_position + Vector3(0, 0.4, 2.2))
+	var dummy = await _spawn(0, p.global_position + fwd * 2.2 + Vector3(0, 0.4, 0))
 	_reset_sol(home)
 	await _frames(20)
 	_report("sol_light_combo", await measure(sskel, 90, func(i):
@@ -232,7 +235,7 @@ func run(t: SceneTree, m, c: Callable) -> bool:
 			p.attack_buffer_t = 0.2))
 	# --- Sol: the heavy (held charge)
 	_clear_enemies()
-	dummy = await _spawn(0, p.global_position + Vector3(0, 0.4, 2.2))
+	dummy = await _spawn(0, p.global_position + fwd * 2.2 + Vector3(0, 0.4, 0))
 	_reset_sol(home)
 	await _frames(30)
 	_report("sol_heavy", await measure(sskel, 80, func(i):
@@ -258,7 +261,7 @@ func run(t: SceneTree, m, c: Callable) -> bool:
 	# --- enemy: a hit reaction (the blade's knockback)
 	_clear_enemies()
 	_reset_sol(home)
-	e = await _spawn(0, p.global_position + Vector3(0, 0.4, 2.5))
+	e = await _spawn(0, p.global_position + fwd * 2.5 + Vector3(0, 0.4, 0))
 	await _frames(40)
 	_report("enemy_hit_react", await measure(e.skel, 45, func(i):
 		if i == 0:
@@ -267,7 +270,7 @@ func run(t: SceneTree, m, c: Callable) -> bool:
 	_clear_enemies()
 	_reset_sol(home)
 	var takers := [await _spawn(0, p.global_position + Vector3(30, 0.4, 0)), await _spawn(0, p.global_position + Vector3(-30, 0.4, 0))]
-	e = await _spawn(0, p.global_position + Vector3(0, 0.4, 4.0), false)
+	e = await _spawn(0, p.global_position + fwd * 4.0 + Vector3(0, 0.4, 0), false)
 	_report("enemy_turn", await measure(takers[0].skel, 60)) # it turns ~90 deg to face Sol
 	_report("enemy_idle", await measure(takers[1].skel, 60)) # (turned by now)
 	# the idle's arms hang (the owner: "I don't like how they hand is folded upwards"): each hand below
@@ -296,7 +299,7 @@ func run(t: SceneTree, m, c: Callable) -> bool:
 	_clear_enemies()
 	takers[0] = await _spawn(0, p.global_position + Vector3(30, 0.4, 0))
 	takers[1] = await _spawn(0, p.global_position + Vector3(-30, 0.4, 0))
-	e = await _spawn(1, p.global_position + Vector3(0, 0.4, 4.0), false)
+	e = await _spawn(1, p.global_position + fwd * 4.0 + Vector3(0, 0.4, 0), false)
 	e.special_cd = 99.0
 	for i in 150:
 		hold.call(i)
