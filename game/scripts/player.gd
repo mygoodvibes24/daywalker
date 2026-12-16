@@ -1044,6 +1044,7 @@ func _timers(delta: float) -> void:
 	combo_t = maxf(combo_t - delta, 0.0)
 	swing_t = maxf(swing_t - delta, 0.0)
 	_lunge_tick()
+	_track_tick(delta)
 	lunge_t = maxf(lunge_t - delta, 0.0)
 	bite_t = maxf(bite_t - delta, 0.0)
 	speed_boost_t = maxf(speed_boost_t - delta, 0.0)
@@ -1784,6 +1785,29 @@ func _lunge_tick() -> void:
 		return # a rush or a dash-in (over a metre): the flat glide it was built on (it reads as a rush)
 	var x := clampf(1.0 - lunge_t / lunge_len, 0.0, 1.0)
 	lunge_speed = _lunge_peak * 6.0 * x * (1.0 - x) + _lunge_peak * 0.05
+
+
+## SMOOTHER GAMEPLAY: through a swing's windup Sol keeps turning onto his target (a capped turn rate),
+## so a rooted swing still meets an enemy that steps or reels aside instead of cutting empty air.
+const TRACK_RATE := 5.0 # rad/s
+
+func _track_tick(delta: float) -> void:
+	var t = null
+	if pending.has("target") and float(pending.get("t", 0.0)) > 0.0:
+		t = pending.target
+	elif arsenal != null:
+		for ev in arsenal._events:
+			if ev.kind == "strike" and ev.get("target") != null:
+				t = ev.target
+				break
+	if t == null or not is_instance_valid(t) or t.dead:
+		return
+	var to: Vector3 = t.global_position - global_position
+	to.y = 0.0
+	if to.length() < 0.3:
+		return
+	var step := TRACK_RATE * delta
+	facing += clampf(wrapf(atan2(to.x, to.z) - facing, -PI, PI), -step, step)
 
 
 ## The light combo's lunge only closes on a target out of the step's reach (the clip's own step, the

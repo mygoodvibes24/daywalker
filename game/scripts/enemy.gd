@@ -552,6 +552,13 @@ func _foot_lock() -> void:
 				# applied now, with the pose (a physics-tick lag would let the foot slip a frame and snap back)
 				var w := skel.global_transform.basis * d
 				w.y = 0.0
+				if anim_state != "attack" and sol != null:
+					# a hit reaction reels away or aside, never into the blade that struck it
+					var ts: Vector3 = sol.global_position - global_position
+					ts.y = 0.0
+					if ts.length() > 0.01:
+						ts = ts.normalized()
+						w -= ts * maxf(w.dot(ts), 0.0)
 				global_position += w
 	_rm_live = on
 	_foot_prev = cur
