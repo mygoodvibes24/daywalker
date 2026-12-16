@@ -144,10 +144,11 @@ var ghost_tweens: Array = []
 var ghost_next := 0
 # ---- RE-STYLE INTERACTION (owner backlog #1) ----
 # Stagger-then-finish: a staggered enemy (heavy hit, kick, parry, guard break), one knocked flat, or a
-# boss in his big reel shows "[E] Finish"; a tap plays a contextual finisher (finisher_move: the blade
-# execution, the spinning heel, the two-handed chop, the stomp on a downed body), holding E feeds
-# instead (the bite). Attack on a staggered target finishes too. One unified path: _finisher().
-const BITE_HOLD := 0.3 # seconds E is held for the bite instead of the finisher
+# boss in his big reel shows "[E] Finish"; a tap of E bites what can be bitten, holding E (BITE_HOLD)
+# plays a contextual finisher (finisher_move: the blade execution, the spinning heel, the two-handed
+# chop, the stomp on a downed body); with nothing to bite a tap finishes. Attack on a staggered target
+# finishes too. One unified path: _finisher().
+const BITE_HOLD := 0.3 # seconds E is held for the finisher instead of the bite (a tap bites)
 const BOSS_FINISH := 0.09 # share of a boss's max blood one finisher takes in his big reel
 var finisher_move := "finisher" # the row (sol_moves.gd) the current finisher plays
 var finishers := 0 # finishers performed (variety; smoke test)
@@ -572,7 +573,7 @@ func _physics_process(delta: float) -> void:
 	prompt_text = ""
 	var ek := "[Y]" if main.hud.using_pad else "[E]"
 	if fin != null:
-		prompt_text = ek + "  Finish" + ("     hold  Bite" if bite_target != null and frenzy_t <= 0.0 else "")
+		prompt_text = (ek + "  Bite     hold  Finish") if bite_target != null and frenzy_t <= 0.0 else (ek + "  Finish")
 	elif bite_target != null:
 		prompt_text = ek + "  Bite"
 	elif near_lair:
@@ -737,6 +738,7 @@ func _camera_tick(delta: float, real_dt: float) -> void:
 		arm = minf(arm, arm_cap) # MANOR HOOK
 	if finisher_t > 0.0:
 		arm = minf(arm, 2.7)
+	_arm_goal = arm # the eased limits below aim at this, never at the arm as it is now (that would only ever ratchet in)
 	_arm_hold = maxf(_arm_hold - real_dt, 0.0)
 	if arm < _arm_cur or _arm_hold <= 0.0: # held a beat after a wall pulled it in: no creeping back into the wall every frame
 		_arm_cur = lerpf(_arm_cur, arm, minf((7.0 if finisher_t > 0.0 else 3.0) * delta, 1.0))
@@ -760,11 +762,12 @@ func _camera_tick(delta: float, real_dt: float) -> void:
 	# eases back out through _arm_cur
 	var adir: Vector3 = spring.global_transform.basis.z.normalized()
 	var hard_len := _arm_cast(spring.global_position, adir, final_len, CAM_RADIUS)
-	var soft_len := _arm_cast(spring.global_position, adir, final_len, CAM_RADIUS + ARM_SOFT)
+	var goal := maxf(_arm_goal, final_len)
+	var soft_len := _arm_cast(spring.global_position, adir, goal, CAM_RADIUS + ARM_SOFT)
 	var la := _lookahead(spring.global_position)
 	if la != Vector3.ZERO:
-		soft_len = minf(soft_len, _arm_cast(spring.global_position + la, adir, final_len, CAM_RADIUS))
-	if _arm_ant < 0.0 or absf(_arm_ant - final_len) > 3.0:
+		soft_len = minf(soft_len, _arm_cast(spring.global_position + la, adir, goal, CAM_RADIUS))
+	if _arm_ant < 0.0 or absf(_arm_ant - soft_len) > 3.0:
 		_arm_ant = soft_len
 	else:
 		_arm_ant = move_toward(_arm_ant, soft_len, real_dt * (ARM_EASE if soft_len < _arm_ant else EASE_OUT))
@@ -798,6 +801,7 @@ func _camera_tick(delta: float, real_dt: float) -> void:
 var _arm_q: PhysicsShapeQueryParameters3D
 var _arm_ant := -1.0
 var _arm_hold := 0.0
+var _arm_goal := 4.8
 const ARM_HOLD := 0.35
 const ARM_SOFT := 0.25
 const ARM_EASE := 4.0
@@ -974,8 +978,9 @@ func _camera_obstruction() -> void:
 	# it eases the arm in (CLEAR_EASE m/s) instead of snapping it, so a post or a gallery column
 	# sliding past, or its binary search stepping, no longer pops the lens. The hard checks below stay
 	# instant.
-	var comfort := _cam_clear_length(o, dirv, want)
-	if _clear_len < 0.0 or absf(_clear_len - want) > 3.0:
+	var goal := maxf(_arm_goal, want)
+	var comfort := _cam_clear_length(o, dirv, goal)
+	if _clear_len < 0.0 or absf(_clear_len - comfort) > 3.0:
 		_clear_len = comfort
 	else: # (out again gently too: a binary search stepping up and down must not flicker the arm)
 		_clear_len = move_toward(_clear_len, comfort, _real_dt() * (CLEAR_EASE if comfort < _clear_len else EASE_OUT))
@@ -985,8 +990,10 @@ func _camera_obstruction() -> void:
 	# so the hard check rarely has to snap it
 	var safe := _cam_safe_length(o, dirv, want)
 	var ahead := _lookahead(o)
-	var pred := safe if ahead == Vector3.ZERO else minf(safe, _cam_safe_length(o + ahead, dirv, want))
-	if _safe_ant < 0.0 or absf(_safe_ant - want) > 3.0:
+	var pred := _cam_safe_length(o, dirv, goal) if goal > want + 0.01 else safe
+	if ahead != Vector3.ZERO:
+		pred = minf(pred, _cam_safe_length(o + ahead, dirv, goal))
+	if _safe_ant < 0.0 or absf(_safe_ant - pred) > 3.0:
 		_safe_ant = pred
 	else:
 		_safe_ant = move_toward(_safe_ant, pred, _real_dt() * (SAFE_EASE if pred < _safe_ant else EASE_OUT))
@@ -2030,13 +2037,19 @@ func _finisher_target(downed := false):
 	return best
 
 
-## Tap E: the finisher; hold E: the bite (when the target can be bitten). With no finisher in reach a
-## tap still bites a staggered enemy, as before.
+## Tap E: the bite (owner, playtest: the bite is the normal press again); hold E for BITE_HOLD: the
+## finisher. With nothing to bite (a boss, a body on the ground, or Sol in a frenzy) a tap finishes.
 func _finish_input(fin, bite_target, delta: float) -> void:
 	if fin == null and bite_target == null:
 		_e_hold = 0.0
 		return
+	var can_bite: bool = bite_target != null and bite_t <= 0.0 and frenzy_t <= 0.0 and finisher_t <= 0.0
 	if Input.is_action_just_pressed("bite"):
+		if fin == null:
+			_e_hold = 0.0
+			if can_bite:
+				_bite(bite_target) # nothing to finish: no reason to wait for the release
+			return
 		_e_hold = 0.0001
 	if _e_hold <= 0.0:
 		return
@@ -2044,18 +2057,16 @@ func _finish_input(fin, bite_target, delta: float) -> void:
 		_e_hold += delta
 		if _e_hold >= BITE_HOLD:
 			_e_hold = 0.0
-			if bite_target != null and bite_t <= 0.0 and frenzy_t <= 0.0 and finisher_t <= 0.0:
-				_bite(bite_target)
-			elif fin != null and finisher_t <= 0.0:
+			if fin != null and bite_t <= 0.0 and finisher_t <= 0.0:
 				draw_sword()
-				_finisher(fin) # nothing to bite (a boss, a body on the ground): the hold finishes
+				_finisher(fin)
 		return
-	_e_hold = 0.0
-	if fin != null and bite_t <= 0.0 and finisher_t <= 0.0:
+	_e_hold = 0.0 # released before BITE_HOLD: a tap
+	if can_bite:
+		_bite(bite_target)
+	elif fin != null and bite_t <= 0.0 and finisher_t <= 0.0:
 		draw_sword()
 		_finisher(fin)
-	elif bite_target != null and bite_t <= 0.0 and frenzy_t <= 0.0:
-		_bite(bite_target)
 
 
 ## Which finisher fits: the stomp on a body on the ground, the two-handed chop for the great weapons
