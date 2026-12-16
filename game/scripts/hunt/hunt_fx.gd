@@ -117,7 +117,7 @@ void fragment() {
 		float streak = n2(vec2(ang * 7.0, seed * 3.0)) * n2(vec2(ang * 13.0, seed));
 		streak = smoothstep(0.35, 0.8, streak) * smoothstep(0.25, 0.6, r) * (1.0 - smoothstep(0.7, 1.0, r));
 		float grit = smoothstep(0.55, 0.9, n2(m * 9.0)) * (1.0 - smoothstep(0.2, 0.9, r));
-		soot = (body * (0.45 + 0.4 * n) + streak * 0.35 + grit * 0.25) * smoothstep(0.0, 0.6, t) * 0.85;
+		soot = (body * (0.45 + 0.4 * n) + streak * 0.35 + grit * 0.25) * smoothstep(0.0, 0.6, t) * 0.6;
 	} else {
 		float x = lp.x * size.x; // metres across
 		float v = lp.z + 0.5; // 0 at the boss .. 1 at the lane's end
