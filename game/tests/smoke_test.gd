@@ -1155,6 +1155,7 @@ func _move_checks(main) -> bool:
 	for i in 3: await physics_frame
 	e.max_hp = 1e6
 	e.hp = 1e6
+	e.flip_cd = 99.0 # this checks the cut, not the vampire's random backflip out of it (checked on its own above)
 	p.attack_cd = 0.0
 	p.combo_t = 0.0
 	p.attack_block_until = 0
