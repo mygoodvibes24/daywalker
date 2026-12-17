@@ -662,7 +662,14 @@ func _warm_next_drop(delta: float, p: Node3D) -> void:
 			if e is Node3D and e.get("dead") == false and (e as Node3D).global_position.distance_squared_to(p.global_position) < 400.0:
 				return # a fight on: not now
 	var vis: Node3D = preload("res://scripts/items/weapon_visual.gd").build(nd.inst, 0.014, true, false)
-	if vis != null:
+	var cam := get_viewport().get_camera_3d()
+	if vis != null and cam != null:
+		# drawn a moment ~1 px across, right in front of the lens: its material compiles now too
+		cam.add_child(vis)
+		vis.position = Vector3(0, 0, -0.4)
+		vis.scale = Vector3.ONE * 0.0005
+		get_tree().create_timer(0.12, true, false, true).timeout.connect(vis.queue_free)
+	elif vis != null:
 		vis.free()
 	nd.warm = true
 

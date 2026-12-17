@@ -5,7 +5,7 @@ extends RefCounted
 ## - The phone's warm-up (prewarm.gd PhoneWarm) covers what a street fight draws: a short fight
 ##   (several enemies, hits, kills, a bite, reinforcements, a boss waking, a telegraph and a blast)
 ##   draws no shader variant the warm-up and the world hadn't drawn already (the dropped weapons
-##   included: the warm-up builds them).
+##   included: the warm-up builds them; a modelled Arsenal blade loot.gd loads in a calm on a phone).
 ## - A dropped weapon is built once per look and instanced after (weapon_visual.gd), not rebuilt
 ##   (scene load + fist fit, 13-60 ms natively) on every kill.
 ## - Fight SFX are IMA-ADPCM WAV (each Ogg play() cost ~0.36 ms natively to start its decoder).
@@ -31,7 +31,7 @@ func run(t: SceneTree, m, c: Callable) -> bool:
 	var ok := true
 	var p = main.player
 	var keep := {"hp": p.hp, "max_hp": p.max_hp, "pos": p.global_position, "tod": main.time_of_day,
-		"night": main.night_count, "spawn": main.spawn_timer}
+		"night": main.night_count, "spawn": main.spawn_timer, "hunger": p.hunger, "borrowed": p.borrowed.duplicate()}
 
 	# --- dropped weapons: built once per look
 	var inst := {"id": "marrow_silver", "r": 0}
@@ -81,8 +81,31 @@ func run(t: SceneTree, m, c: Callable) -> bool:
 		pw.queue_free()
 	await tree.process_frame
 	ok = _ok("fight: the phone warm-up runs through (%d drawn)" % PW.PhoneWarm.warmed.size(), drained and PW.PhoneWarm.warmed.size() > 20) and ok
+	# a kill's loot: every code-built Arsenal blade at every rarity is drawn with a warmed variant
+	var miss: Array = []
+	for id in ["levee_halberd", "riverboat_pike", "mooring_chain", "censer_chain", "foundry_maul", "foundry_cleaver", "dock_machete"]:
+		for rr in 4:
+			var vis: Node3D = WV.build(ItemDB.make(id, rr), 0.014, true, false)
+			if vis == null:
+				continue
+			for g in [vis] + vis.find_children("*", "GeometryInstance3D", true, false):
+				for k in PW.drawn_keys(g):
+					if not PW.PhoneWarm.warmed.has(k):
+						miss.append("%s r%d %s" % [id, rr, k.get_slice(",", 0)])
+			vis.free()
+	ok = _ok("fight: the phone warm-up drew every street-drop blade's variants (%d missed %s)" % [miss.size(), miss.slice(0, 4)], miss.is_empty()) and ok
 	var r: Dictionary = await load("res://tests/fight_bench_core.gd").new().run(tree, true, 12.0, true, main)
-	var news: Array = r.get("new_shaders", [])
+	# (an Arsenal blade with a model to load drops mid-fight now and then: on a phone loot.gd builds and
+	# draws the next one while nothing fights Sol; here, without the calm, it may still be new)
+	var news: Array = []
+	for s in r.get("new_shaders", []):
+		var at := String(s).find("/Loot/Drop_")
+		if at >= 0:
+			var id := String(s).substr(at + 11).get_slice("/", 0)
+			if load("res://scripts/items/weapon_forge.gd").MODELS.has(String(ItemDB.get_def(id).get("family", ""))) and id != "railspike_hammer":
+				print("  fight: (a model blade's first drop, loaded in a calm on a phone) %s" % s)
+				continue
+		news.append(s)
 	for s in news:
 		print("  fight: first drawn mid-fight: %s" % s)
 	ok = _ok("fight: the short street fight ran (kills %d, bites %d, spawns %d, blasts %d)" % [r.get("kills", 0), r.get("bites", 0), r.get("spawns", 0), r.get("explosions", 0)],
@@ -127,9 +150,25 @@ func run(t: SceneTree, m, c: Callable) -> bool:
 	p.hp = keep.hp
 	p.global_position = keep.pos
 	p.velocity = Vector3.ZERO
+	# the fight's after-effects on Sol: a werewolf bite's rage and burn, a vampire's speed, the bite
+	# lean, the slow-motion, a borrowed weapon he walked over, the lock-on
+	for k in ["rage_t", "burn_t", "bite_t", "speed_boost_t", "frenzy_t", "shake"]:
+		if p.get(k) != null:
+			p.set(k, 0.0)
+	p.hunger = keep.hunger
+	if (keep.borrowed as Dictionary).is_empty() and not p.borrowed.is_empty():
+		p._break_borrowed(false) # his own blade back in hand
+	for d in main.search.drops.duplicate(): # the weapons the fight let fall
+		main.search.drops.erase(d)
+		if is_instance_valid(d.node):
+			d.node.queue_free()
+	p.lock_target = null
+	main.clear_slowmo()
 	main.time_of_day = keep.tod
 	main.night_count = keep.night
 	main.spawn_timer = keep.spawn
 	if main.get("attack_tokens") != null:
 		main.attack_tokens.clear()
+	for i in 60: # his swing / flinch / bite blends run out
+		await tree.physics_frame
 	return ok

@@ -569,7 +569,13 @@ class PhoneWarm extends Node:
 		# several times that on a phone) and compiled its material mid-fight. Built now, one a frame;
 		# weapon_visual.gd keeps the build, so every drop after is an instance.
 		for w in load("res://scripts/world/searchable.gd").DROPS:
-			queue.append(_drop_item.bind(String(w.id)))
+			queue.append(_drop_item.bind(String(w.id), 0))
+		# and the Arsenal's code-built steel at each rarity (the glow is a shader variant): the
+		# procedural families (halberd, whip: no maps to load) and the hammer's model (loaded above).
+		# The other models' blades load with the drop (loot.gd builds and draws the next one in a calm).
+		for id in ["riverboat_pike", "censer_chain", "railspike_hammer"]:
+			for r in 4:
+				queue.append(_drop_item.bind(id, r))
 		_report().merge({"phone_shaders": mats.size()}, true)
 
 	static func _report() -> Dictionary:
@@ -629,8 +635,8 @@ class PhoneWarm extends Node:
 		HFx2.glint(fx, Vector3.ZERO)
 		return fx
 
-	func _drop_item(id: String) -> Node3D:
-		var vis: Node3D = load("res://scripts/items/weapon_visual.gd").build(load("res://scripts/items/item_db.gd").make(id), 0.014, true, false)
+	func _drop_item(id: String, r: int) -> Node3D:
+		var vis: Node3D = load("res://scripts/items/weapon_visual.gd").build(load("res://scripts/items/item_db.gd").make(id, r), 0.014, true, false)
 		if vis != null:
 			add_child(vis)
 		return vis
