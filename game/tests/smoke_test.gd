@@ -2747,8 +2747,20 @@ func _micro_checks(m) -> bool:
 	ok = _check("...once: a used find offers nothing", fr.interaction(fr.global_position).is_empty() and not fr.use()) and ok
 	var sh = types.shrine
 	var mh0: float = p.max_hp
+	# the Moon Shrine is a modelled set: no primitive meshes (the old capsule-and-ball statue, the
+	# disc halo, the ball offerings), no beacon floating over it, everything standing on the ground
+	var prims: Array = []
+	var floating := false
+	for mi in sh.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh is PrimitiveMesh:
+			prims.append(mi.mesh.get_class())
+		if mi.name == "Stone" and mi.mesh.get_aabb().position.y > 0.0:
+			floating = true # the stone foot is sunk into the ground
+	var unlit: bool = sh.new_flame != null and not sh.new_flame.visible
+	ok = _check("the Moon Shrine is a grounded modelled set (primitives %s, beacon %s, floating %s)" % [prims, sh.beacon != null, floating], prims.is_empty() and sh.beacon == null and not floating and sh.shrine != null and unlit) and ok
 	sh.use()
 	ok = _check("a shrine adds %d max blood for the run (%.0f -> %.0f)" % [int(Cfg.SHRINE_HP), mh0, p.max_hp], is_equal_approx(p.max_hp, mh0 + Cfg.SHRINE_HP)) and ok
+	ok = _check("...and [E] lights its fresh candle", sh.new_flame.visible) and ok
 	var items0: int = m.loot.get_child_count()
 	types.captive.use()
 	types.cache.use()
