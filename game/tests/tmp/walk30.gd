@@ -21,6 +21,16 @@ func _initialize() -> void:
 	p.velocity = Vector3.ZERO
 	for i in 5: await physics_frame
 	print("HZ ", Engine.physics_ticks_per_second)
+	var ma = p.mod_anim
+	ma.arm_pose.record = true
+	for rep in 3:
+		p.sheath.sheathe(true)
+		for i in 40:
+			await physics_frame
+			await process_frame
+		print("SHEATH drop %.2f relax %.2f" % [ma.arm_pose.last_drop, ma.relax])
+		p.sheath.draw(true)
+		for i in 20: await physics_frame
 	p.walk_mode = true
 	Input.action_press("move_forward")
 	for i in 60:
