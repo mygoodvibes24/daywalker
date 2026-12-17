@@ -135,6 +135,7 @@ func _initialize() -> void:
 	ok = await load("res://tests/face_checks.gd").new().run(self, main, _check) and ok # round 5 Group L: blinks, the voice-driven jaw, Sol's neck seam
 	ok = await load("res://tests/grip_checks.gd").new().run(self, main, _check) and ok # Sol's sword hand: the grip through the fist, the guard above it
 	ok = await load("res://tests/slide_checks.gd").new().run(self, main, _check) and ok # SMOOTHER GAMEPLAY: foot slip in fights, the enemies' relaxed idle
+	ok = await load("res://tests/slide_checks.gd").new().run_30hz(self, main, _check) and ok # PHONE FPS 4b: the enemies' slip at Mobile mode's 30 Hz physics
 	ok = await load("res://tests/fight_checks.gd").new().run(self, main, _check) and ok # FIGHT SMOOTH 3: the phone warm-up covers a fight, drops built once, ADPCM SFX
 	ok = await _locomotion_checks(main) and ok
 	ok = await _menu_checks(main) and ok
@@ -883,10 +884,10 @@ func _combat_r3_checks(main) -> bool:
 	var rim: float = 0.0
 	if w.body_mesh != null and w.body_mesh.material_overlay == w.fx_mat:
 		rim = float(w.fx_mat.get_shader_parameter("rim"))
-	await physics_frame
-	await physics_frame
-	if w.body_mesh != null and w.body_mesh.material_overlay == w.fx_mat:
-		rim = maxf(rim, float(w.fx_mat.get_shader_parameter("rim")))
+	for i in 2: # (each tick: at Mobile mode's 30 Hz the 60 ms pulse is gone by the second)
+		await physics_frame
+		if w.body_mesh != null and w.body_mesh.material_overlay == w.fx_mat:
+			rim = maxf(rim, float(w.fx_mat.get_shader_parameter("rim")))
 	ok = _check("hit feedback: rim %.2f, hit-stop %.2f s, recoil %.2f" % [rim, w.HITSTOP, w.recoil_v.length() + w.recoil.length()], (w.body_mesh == null or rim > 0.3) and w.hitstop_t >= 0.0 and (w.recoil.length() + w.recoil_v.length()) > 0.05) and ok
 	# pooled VFX: a flurry of hits reuses the blood emitters and glints (no node per hit)
 	var s0_sprays: int = HFx.sprays

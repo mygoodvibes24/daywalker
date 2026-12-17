@@ -25,6 +25,10 @@ var results := {} # scene -> {"mean": cm/s, "total": cm, "planted": ticks}
 var verbose := OS.get_environment("SLIDE_VERBOSE") != ""
 var fwd := Vector3.BACK # a clear way from home (spawns go along it: the start plaza has a lipped cover)
 var home := Vector3(10.0, 0.1, 10.0) # an open bit of street (each scene starts here)
+## PHONE FPS 4b: the feet as DRAWN (read after every node's _process, each frame, over its game time).
+## At Mobile mode's 30 Hz physics the enemies' model is drawn between ticks (enemy.gd _interp_visual),
+## so a read right after the tick (before that) sees the body a whole tick ahead of its clip.
+var drawn := false
 
 
 func _ok(name: String, cond: bool) -> bool:
@@ -35,6 +39,17 @@ func _frames(n: int) -> void:
 	for i in n:
 		main.clear_slowmo()
 		await tree.physics_frame
+
+
+class Sampler extends Node:
+	signal sampled
+	var dt := 0.0
+	func _ready() -> void:
+		process_priority = 1 << 30 # after every other node's _process: the pose that is drawn
+		process_mode = Node.PROCESS_MODE_ALWAYS
+	func _process(d: float) -> void:
+		dt = d
+		sampled.emit()
 
 
 static func _feet(skel: Skeleton3D) -> Array:
@@ -54,17 +69,33 @@ func measure(skel: Skeleton3D, ticks: int, step := Callable()) -> Dictionary:
 	for f in feet:
 		tracks.append([])
 	var last := Engine.get_physics_frames()
-	for i in ticks:
+	var smp_node: Sampler = null
+	if drawn:
+		smp_node = Sampler.new()
+		tree.root.add_child(smp_node)
+	var sim_t := 0.0
+	var i := 0
+	# (drawn: `ticks` 60 Hz ticks of game time, however many frames that is)
+	while (sim_t < ticks * TICK - 0.0001) if drawn else (i < ticks):
 		main.clear_slowmo()
 		if step.is_valid():
 			step.call(i)
-		await tree.process_frame # physics, then the anim (enemies advance theirs in _process)
-		var now := Engine.get_physics_frames()
-		var dt := float(now - last) * TICK
-		last = now
+		i += 1
+		var dt := 0.0
+		if drawn:
+			await smp_node.sampled
+			dt = smp_node.dt
+			sim_t += dt
+		else:
+			await tree.process_frame # physics, then the anim (enemies advance theirs in _process)
+			var now := Engine.get_physics_frames()
+			dt = float(now - last) * TICK
+			last = now
 		for k in feet.size():
 			var p: Vector3 = skel.global_transform * skel.get_bone_global_pose(feet[k]).origin
 			tracks[k].append([p, dt, skel.global_transform.origin])
+	if smp_node != null:
+		smp_node.queue_free()
 	var total := 0.0
 	var planted := 0
 	var spd_sum := 0.0
@@ -93,7 +124,7 @@ func measure(skel: Skeleton3D, ticks: int, step := Callable()) -> Dictionary:
 		spd_sum += d / dt
 		planted += 1
 	return {"mean": 100.0 * spd_sum / maxf(planted, 1), "total": 100.0 * total, "planted": planted,
-		"rate": 100.0 * total / maxf(ticks * TICK, 0.01)}
+		"rate": 100.0 * total / maxf(sim_t if drawn else ticks * TICK, 0.01)}
 
 
 func _report(name: String, r: Dictionary) -> void:
@@ -194,30 +225,7 @@ func run(t: SceneTree, m, c: Callable) -> bool:
 	await _frames(2)
 	p.draw_sword()
 	await _frames(60)
-	# --- enemy: a vampire chases in from 11 m and swipes
-	_clear_enemies()
-	_reset_sol(home)
-	p.invuln_t = 99.0
-	fwd = _clear_dir(home, 7.0)
-	var cdir := fwd
-	var e = await _spawn(0, home + cdir * 7.0 + Vector3(0, 0.4, 0), false)
-	e.agent.avoidance_enabled = false
-	e.agent = null # straight in (the test spot's navmesh is not what is measured)
-	e.special_cd = 99.0
-	e.claw_cd = 99.0
-	e.flip_cd = 99.0
-	e.attack_cd = 0.0
-	var chase := await measure(e.skel, 150, func(_i):
-		for k in main.attack_tokens.keys():
-			if k != e:
-				main.attack_tokens.erase(k) # this one's turn (no other enemy's token in the way)
-		p.invuln_t = 99.0
-		p.hp = p.max_hp)
-	_report("enemy_chase_attack", chase)
-	var swung: bool = e.glints > 0
-	print("  slide: the chaser reached Sol and swung (%d tells, %.1f m off: %s / %s, %s, v %s, circling %s, tokens %s)" % [e.glints, e.global_position.distance_to(p.global_position),
-		e.global_position, p.global_position, e.anim_state, e.get_real_velocity(), cdir,
-		(e.get_last_slide_collision().get_collider().get_path() if e.get_last_slide_collision() != null else "no contact")])
+	var swung: bool = await _scene_chase()
 	_clear_enemies()
 	_reset_sol(home)
 	p.invuln_t = 0.0
@@ -263,19 +271,12 @@ func run(t: SceneTree, m, c: Callable) -> bool:
 		if i == 0:
 			Input.action_release("move_forward")))
 	Input.action_release("move_forward")
-	# --- enemy: a hit reaction (the blade's knockback)
-	_clear_enemies()
-	_reset_sol(home)
-	e = await _spawn(0, p.global_position + fwd * 2.5 + Vector3(0, 0.4, 0))
-	await _frames(40)
-	_report("enemy_hit_react", await measure(e.skel, 45, func(i):
-		if i == 0:
-			e.take_hit(10.0, Vector3(0, 0, 1))))
+	await _scene_enemy_hit()
 	# --- enemy: circling while the attack tokens are taken
 	_clear_enemies()
 	_reset_sol(home)
 	var takers := [await _spawn(0, p.global_position + Vector3(30, 0.4, 0)), await _spawn(0, p.global_position + Vector3(-30, 0.4, 0))]
-	e = await _spawn(0, p.global_position + fwd * 4.0 + Vector3(0, 0.4, 0), false)
+	var e = await _spawn(0, p.global_position + fwd * 4.0 + Vector3(0, 0.4, 0), false)
 	_report("enemy_turn", await measure(takers[0].skel, 60)) # it turns ~90 deg to face Sol
 	_report("enemy_idle", await measure(takers[1].skel, 60)) # (turned by now)
 	# the idle's arms hang (the owner: "I don't like how they hand is folded upwards"): each hand below
@@ -325,4 +326,93 @@ func run(t: SceneTree, m, c: Callable) -> bool:
 	# stay put (it read ~35 cm/s when the clip's foot shuffle played on them, ~0.3 after)
 	ok = _ok("slide: Sol's hit react leaves his feet planted (%.1f cm/s < 10)" % results.sol_hit_react.rate, results.sol_hit_react.rate < 10.0) and ok
 	PS.interp_on = interp0
+	return ok
+
+
+## A vampire chases in from 7 m and swipes. True if it got to Sol and swung.
+func _scene_chase(suffix := "") -> bool:
+	var p = main.player
+	# --- enemy: a vampire chases in from 11 m and swipes
+	_clear_enemies()
+	_reset_sol(home)
+	p.invuln_t = 99.0
+	fwd = _clear_dir(home, 7.0)
+	var cdir := fwd
+	var e = await _spawn(0, home + cdir * 7.0 + Vector3(0, 0.4, 0), false)
+	e.agent.avoidance_enabled = false
+	e.agent = null # straight in (the test spot's navmesh is not what is measured)
+	e.special_cd = 99.0
+	e.claw_cd = 99.0
+	e.flip_cd = 99.0
+	e.attack_cd = 0.0
+	var chase := await measure(e.skel, 150, func(_i):
+		for k in main.attack_tokens.keys():
+			if k != e:
+				main.attack_tokens.erase(k) # this one's turn (no other enemy's token in the way)
+		p.invuln_t = 99.0
+		p.hp = p.max_hp)
+	_report("enemy_chase_attack" + suffix, chase)
+	print("  slide: the chaser reached Sol and swung (%d tells, %.1f m off: %s / %s, %s, v %s, circling %s, tokens %s)" % [e.glints, e.global_position.distance_to(p.global_position),
+		e.global_position, p.global_position, e.anim_state, e.get_real_velocity(), cdir,
+		(e.get_last_slide_collision().get_collider().get_path() if e.get_last_slide_collision() != null else "no contact")])
+	return e.glints > 0
+
+
+## An enemy taking a hit (the blade's knockback).
+func _scene_enemy_hit(suffix := "") -> void:
+	var p = main.player
+	# --- enemy: a hit reaction (the blade's knockback)
+	_clear_enemies()
+	_reset_sol(home)
+	var e = await _spawn(0, p.global_position + fwd * 2.5 + Vector3(0, 0.4, 0))
+	await _frames(40)
+	_report("enemy_hit_react" + suffix, await measure(e.skel, 45, func(i):
+		if i == 0:
+			e.take_hit(10.0, Vector3(0, 0, 1))))
+
+
+## PHONE FPS 4b: the enemies' slip at Mobile mode's 30 Hz physics, as drawn (the model between
+## ticks), each scene read at 60 Hz and then at 30 Hz with the same drawn-pose metric (it reads more
+## than run()'s per-tick one, which skips frames with no tick): the hit's knockback under the bar, and
+## the chase into the swipe no worse at 30 Hz than at 60 (its run stride slips at both rates).
+func run_30hz(t: SceneTree, m, c: Callable) -> bool:
+	tree = t
+	main = m
+	check = c
+	var p = main.player
+	if p.mod_anim == null:
+		return _ok("slide 30 Hz: Sol's modular body is loaded", false)
+	var hz0 := Engine.physics_ticks_per_second
+	var S = load("res://scripts/settings.gd")
+	var test_hz0: int = S.test_physics_hz
+	var was_day: float = main.time_of_day
+	main.time_of_day = 0.9
+	home = p.global_position
+	drawn = true
+	var swung := {}
+	for hz in [60, 30]:
+		S.test_physics_hz = hz
+		Engine.physics_ticks_per_second = hz
+		_clear_enemies()
+		_reset_sol(home)
+		await _frames(10)
+		swung[hz] = await _scene_chase("_%dhz" % hz)
+		_clear_enemies()
+		_reset_sol(home)
+		p.invuln_t = 0.0
+		await _frames(10)
+		await _scene_enemy_hit("_%dhz" % hz)
+	_clear_enemies()
+	_reset_sol(home)
+	drawn = false
+	S.test_physics_hz = test_hz0
+	Engine.physics_ticks_per_second = hz0
+	main.time_of_day = was_day
+	var ok := true
+	var hr: float = results.enemy_hit_react_30hz.rate
+	ok = _ok("slide 30 Hz: an enemy's hit react keeps its feet, as drawn (%.1f cm/s of slip < %.0f; %.1f at 60 Hz)" % [hr, BAR, results.enemy_hit_react_60hz.rate], hr < BAR) and ok
+	if swung[30] and swung[60]:
+		var c30: float = results.enemy_chase_attack_30hz.rate
+		var c60: float = results.enemy_chase_attack_60hz.rate
+		ok = _ok("slide 30 Hz: the chase into the swipe slips no more than at 60 Hz, as drawn (%.1f cm/s vs %.1f + 5; ~104 with no drawing between ticks)" % [c30, c60], c30 < c60 + 5.0) and ok
 	return ok

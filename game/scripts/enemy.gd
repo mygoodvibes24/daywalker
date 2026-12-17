@@ -135,6 +135,7 @@ var _ip_prev := Vector3.ZERO # where the body was when this tick began
 var _ip_cur := Vector3.ZERO # where the tick left it
 var _ip_tick := -1
 var _ip_seen := -1
+var _ip_t := 0.0 # game time since the tick (its own clock: the engine's fraction reads 0 under --fixed-fps)
 var body_mat: StandardMaterial3D
 var skin_mat: StandardMaterial3D
 var eye_mat: StandardMaterial3D
@@ -568,17 +569,19 @@ func _process(delta: float) -> void:
 
 
 ## MOBILE MODE: the model drawn where the body was a share of the way through the last tick (the
-## tick's start lerped to its end by the physics interpolation fraction). Snaps on a jump > 1 m.
+## tick's start lerped to its end by the time since the tick). Snaps on a jump > 1 m.
 func _interp_visual() -> void:
 	if model == null or visual == null:
 		return
 	if _ip_seen != _ip_tick:
 		_ip_seen = _ip_tick
 		_ip_cur = global_position
+	_ip_t += get_process_delta_time()
 	var d := _ip_cur - _ip_prev
 	var off := Vector3.ZERO
 	if d.length() < 1.0 and not dead:
-		off = -d * (1.0 - clampf(Engine.get_physics_interpolation_fraction(), 0.0, 1.0))
+		var f := clampf(_ip_t / maxf(get_physics_process_delta_time(), 0.001), 0.0, 1.0)
+		off = -d * (1.0 - f)
 	model.position = visual.global_basis.inverse() * off
 
 
@@ -783,6 +786,7 @@ func _physics_process(delta: float) -> void:
 	if Engine.physics_ticks_per_second < 60: # MOBILE MODE: 30 Hz physics, the model drawn between ticks
 		_ip_prev = global_position
 		_ip_tick = Engine.get_physics_frames()
+		_ip_t = 0.0
 	elif _ip_tick >= 0:
 		_ip_tick = -1
 		if model != null:
@@ -1446,12 +1450,26 @@ func _on_safe_velocity(safe: Vector3) -> void:
 
 
 func _apply_velocity(hvel: Vector3, delta: float) -> void:
-	hvel += knockback + hit_push
+	# PHONE FPS 4b: the shoves move him by their mean speed over the tick (not the tick's start speed),
+	# so a hit carries him the same ~8 cm at Mobile mode's 30 Hz as at 60 (it was ~15 cm at 30 Hz, ~11 at 60)
+	var kb0 := knockback
+	var hp0 := hit_push
 	knockback = knockback.move_toward(Vector3.ZERO, 25.0 * delta)
 	hit_push = hit_push.move_toward(Vector3.ZERO, HIT_PUSH_DECEL * delta)
+	hvel += _mean_v(kb0, knockback, 25.0, delta) + _mean_v(hp0, hit_push, HIT_PUSH_DECEL, delta)
 	velocity.x = hvel.x
 	velocity.z = hvel.z
 	move_and_slide()
+
+
+## The mean velocity over a tick of a shove decaying from `v0` to `v1` at `decel` m/s^2 (it may stop
+## part-way through the tick).
+static func _mean_v(v0: Vector3, v1: Vector3, decel: float, delta: float) -> Vector3:
+	if v0 == Vector3.ZERO:
+		return v0
+	if v1 != Vector3.ZERO or delta <= 0.0:
+		return (v0 + v1) * 0.5
+	return v0 * (v0.length() / (2.0 * decel * delta)) # stopped in the tick: v0^2 / 2a of travel
 
 
 func _animate(delta: float, spd: float) -> void:
@@ -1485,6 +1503,10 @@ func _animate(delta: float, spd: float) -> void:
 	if not burning:
 		visual.rotation.z = recoil.y
 	var rim := clampf(flash_t / RIM_TIME, 0.0, 1.0)
+	if flash_t > 0.0 and Engine.physics_ticks_per_second < 60:
+		# MOBILE MODE (30 Hz): read at the middle of the tick it is drawn for, so the 60 ms pulse
+		# opens bright (~0.7, as at 60 Hz) instead of at the tick's end (0.45, its first frame lost)
+		rim = clampf((flash_t + 0.5 * delta) / RIM_TIME, 0.0, 1.0)
 	if rim > 0.0 and _soft_flash:
 		rim *= 0.45 # settings: reduced flashing
 	if transform_t <= 0.0:
