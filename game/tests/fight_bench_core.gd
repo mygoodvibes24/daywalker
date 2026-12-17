@@ -3,7 +3,7 @@ extends RefCounted
 ## tests/fight_checks.gd a short one inside the smoke test).
 
 const Bench = preload("res://scripts/bench.gd")
-const PW = preload("res://scripts/prewarm.gd")
+var PWd = load("res://scripts/prewarm.gd") # (untyped: the bench also runs on older commits)
 
 var main
 var p
@@ -12,6 +12,7 @@ var f := 0
 var ev_ms := {} # event -> its slowest call (ms)
 var boss = null
 var light_names := {} # --census: light -> samples it was on near Sol
+var wall_out := Vector3.ZERO # --wall: from the ring's centre toward the wall
 var light_passes := {} # --census: light -> object passes it added, summed over the samples
 
 
@@ -63,18 +64,20 @@ class Split extends Node:
 		frame = {}
 
 
-func run(tree: SceneTree, mobile: bool, seconds: float, matscan: bool, main_ = null, split := false, census := false) -> Dictionary:
+func run(tree: SceneTree, mobile: bool, seconds: float, matscan: bool, main_ = null, split := false, census := false, hunt := false, wall := false) -> Dictionary:
 	seed(1234)
 	var St = load("res://scripts/settings.gd")
 	var st = tree.root.get_node_or_null("Settings")
 	var own := main_ == null
 	if own:
 		load("res://scripts/progression.gd").save_path = "user://fight_bench_save.json"
-		load("res://scripts/hunt/hunt_director.gd").force_freeroam = true
+		load("res://scripts/hunt/hunt_director.gd").force_freeroam = not hunt # --hunt: a Hunt night (the curfew wall round it)
 		St.uncapped = true
 		if mobile:
-			PW.force_phone = true
-			PW.force_phone_warm = true
+			if PWd.source_code.contains("static var force_phone "): # (older commits: no phone path)
+				PWd.force_phone = true
+			if PWd.source_code.contains("static var force_phone_warm"):
+				PWd.force_phone_warm = true
 		await tree.process_frame # the Settings autoload is in the tree from here
 		if st != null:
 			st.set_value("mobile_mode", mobile)
@@ -103,8 +106,29 @@ func run(tree: SceneTree, mobile: bool, seconds: float, matscan: bool, main_ = n
 	var seen_keys := {}
 	var new_keys := {}
 	if matscan:
-		seen_keys = PW.PhoneWarm.warmed.duplicate() if mobile else {}
+		seen_keys = PWd.PhoneWarm.warmed.duplicate() if mobile else {}
 		_scan(seen_keys, {}, false)
+	if wall and main.get("hunt") != null and main.hunt.get("ring") != null:
+		# --wall: the fight a few metres inside the curfew wall (its haze and floodlights in view)
+		var ring = main.hunt.ring
+		var out: Vector3 = p.global_position - ring.center
+		out.y = 0.0
+		out = out.normalized() if out.length() > 1.0 else Vector3.FORWARD
+		p.global_position = main.safe_ground(ring.center + out * (ring.radius - 9.0)) + Vector3(0, 0.2, 0)
+		p.velocity = Vector3.ZERO
+		wall_out = out
+		if OS.get_environment("FB_NOHAZE") != "": # (experiment: what the haze curtain costs)
+			for k in ["base_ring", "tape"]:
+				if ring.get(k) is Node3D:
+					ring.get(k).visible = false
+		if OS.get_environment("FB_NOWALL") != "":
+			ring.wall.visible = false
+		for i in 10: await tree.physics_frame
+	if OS.get_environment("FB_NOSOLLIGHT") != "": # (experiment: what Sol's rim and fill lights cost)
+		for n in ["SolRim", "SolFill"]:
+			var l := p.find_child(n, true, false) as Light3D
+			if l != null:
+				l.visible = false
 	var at: Vector3 = p.global_position
 	# the night's field boss waits, dormant, down the street (as a landmark guardian does)
 	var Cfg = load("res://scripts/hunt/hunt_config.gd")
@@ -124,7 +148,7 @@ func run(tree: SceneTree, mobile: bool, seconds: float, matscan: bool, main_ = n
 	var b = Bench.new()
 	b.main = main
 	b.route = [["fight", 1e9]]
-	b.keep_last = true
+	b.set("keep_last", true)
 	tree.root.add_child(b)
 	var sp: Split = null
 	if split:
@@ -150,6 +174,16 @@ func run(tree: SceneTree, mobile: bool, seconds: float, matscan: bool, main_ = n
 	var cen_sum := {}
 	var cen_max := {}
 	var cen_n := 0
+	# a rendered run (not --headless): the GPU's and the render thread's time, draw calls, primitives
+	var vp := tree.root.get_viewport_rid()
+	var rendered := DisplayServer.get_name() != "headless"
+	var gpu := PackedFloat32Array()
+	var rcpu := PackedFloat32Array()
+	var draws := 0.0
+	var prims := 0.0
+	var objs := 0.0
+	if rendered:
+		RenderingServer.viewport_set_measure_render_time(vp, true)
 	for fr in frames:
 		f = fr
 		await tree.process_frame
@@ -158,8 +192,14 @@ func run(tree: SceneTree, mobile: bool, seconds: float, matscan: bool, main_ = n
 		t_last = now
 		if fr > 0:
 			ft.append(ms)
+			if rendered:
+				gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(vp))
+				rcpu.append(RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu())
+				draws += RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+				prims += RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
+				objs += RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME)
 			var ev: Array = events.get(fr - 1, []) + events.get(fr - 2, [])
-			recs.append([ms, fr - 1, b.last_fb, ev, int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))])
+			recs.append([ms, fr - 1, b.get("last_fb"), ev, int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))])
 		nodes_max = maxi(nodes_max, int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)))
 		if matscan and fr % 15 == 0:
 			_scan(seen_keys, new_keys, true)
@@ -236,6 +276,12 @@ func run(tree: SceneTree, mobile: bool, seconds: float, matscan: bool, main_ = n
 	Input.action_release("kick")
 	Input.action_release("move_forward")
 	var r := stats(ft)
+	if rendered and gpu.size() > 0:
+		var n := float(gpu.size())
+		var g := stats(gpu)
+		var c := stats(rcpu)
+		r.render = {"gpu_mean": g.mean, "gpu_p95": g.p95, "gpu_max": g.max, "rcpu_mean": c.mean, "rcpu_p95": c.p95,
+			"draws": snappedf(draws / n, 0.1), "prims": int(prims / n), "objects": snappedf(objs / n, 0.1)}
 	r.mobile = mobile
 	r.seconds = seconds
 	r.kills = kills
@@ -290,6 +336,9 @@ func _ev(s: String, t0 := 0) -> void:
 
 func _spawn(i: int, n: int, dist: float) -> void:
 	var a := TAU * float(i) / float(n) + 0.3
+	if wall_out != Vector3.ZERO: # in a fan toward the wall, so the camera faces it
+		a = atan2(wall_out.z, wall_out.x) + (float(i) / maxf(float(n - 1), 1.0) - 0.5) * 1.6
+		dist = minf(dist, 6.0)
 	var e = load("res://scripts/enemy.gd").new()
 	e.main = main
 	e.kind = i % 2
@@ -325,7 +374,7 @@ func _scan(seen: Dictionary, news: Dictionary, report: bool) -> void:
 	for g in main.find_children("*", "GeometryInstance3D", true, false):
 		if not (g as Node3D).is_visible_in_tree():
 			continue
-		for key in PW.drawn_keys(g):
+		for key in PWd.drawn_keys(g):
 			if not seen.has(key):
 				seen[key] = true
 				if report:
@@ -401,7 +450,7 @@ static func _shader_note(g: Node, key: String) -> String:
 		for k in (g as MeshInstance3D).mesh.get_surface_count():
 			ms.append((g as MeshInstance3D).get_active_material(k))
 	for m in ms:
-		if m is ShaderMaterial and (m as ShaderMaterial).shader != null and key.begins_with(PW.shader_key(m)):
+		if m is ShaderMaterial and (m as ShaderMaterial).shader != null and key.begins_with(load("res://scripts/prewarm.gd").shader_key(m)):
 			var code: String = (m as ShaderMaterial).shader.code
 			return " [%s, %d chars, face %s hole %s]" % ["overlay" if m == g.get("material_overlay") else "surface", code.length(), code.contains("face_on"), code.contains("FACE_HOLE")]
 	return ""
@@ -444,6 +493,8 @@ static func print_report(r: Dictionary, n_worst := 12) -> void:
 		print("FIGHTBENCH:   worst %6.2f ms  frame %4d  %s  %s" % [w.ms, w.frame, str(w.events), str(w.top)])
 	for l in r.get("split", []):
 		print("FIGHTBENCH:   split ", l)
+	if r.has("render"):
+		print("FIGHTBENCH:   rendered: %s" % str(r.render))
 	if r.has("census"):
 		print("FIGHTBENCH:   census (within 40 m): %s" % str(r.census))
 		print("FIGHTBENCH:   lights on near Sol (samples): %s" % str(r.get("census_lights", {})))
