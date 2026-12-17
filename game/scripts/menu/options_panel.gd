@@ -56,6 +56,8 @@ const ROWS := [
 		["invert_y", "Invert Y look", "toggle"],
 		["camera_mode", "Camera", "choice", SettingsScript.CAMERA_MODES],
 		["camera_distance", "Camera distance", "slider", 0.75, 1.35, 0.05, "%d%%", 100.0],
+		["camera_follow", "Camera follows movement", "toggle"],
+		["camera_follow_strength", "Camera follow strength", "slider", 0.25, 2.0, 0.05, "%d%%", 100.0],
 		["camera_shake", "Camera shake", "slider", 0.0, 1.0, 0.05, "%d%%", 100.0],
 		["aim_assist", "Aim assist (soft lock)", "toggle"],
 		["hint_mode", "Control hints", "choice", SettingsScript.HINT_MODES],

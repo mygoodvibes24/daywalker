@@ -192,6 +192,8 @@ func _input(event: InputEvent) -> void:
 			if pl.get("lock_target") != null:
 				pl.lock_flick(d.relative.x * 1.5) # locked on: a swipe switches target
 				return
+			if pl.has_method("manual_look"):
+				pl.manual_look() # CAMERA FOLLOW: a drag takes the camera back at once
 			pl.cam_yaw -= d.relative.x * LOOK_SPEED * Settings.touch_sensitivity
 			pl.cam_pitch = clampf(pl.cam_pitch - d.relative.y * LOOK_SPEED * Settings.touch_sensitivity * Settings.y_sign(), -1.1, 0.35)
 

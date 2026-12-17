@@ -225,6 +225,145 @@ func _shake_hitch(p, s: Sampler) -> float:
 	return step
 
 
+## CAMERA FOLLOW: the clearest heading from `from` (a 24 m run each way, at chest height): the yaw a
+## walk would take there.
+func _open_yaw(p, from: Vector3, want_back := false) -> float:
+	var space: PhysicsDirectSpaceState3D = p.get_world_3d().direct_space_state
+	var best := 0.0
+	var best_len := -1.0
+	for i in 16:
+		var y := TAU * i / 16.0
+		var fwd := Vector3(-sin(y), 0.0, -cos(y))
+		var l := 0.0
+		for dirv in ([fwd, -fwd] if want_back else [fwd]):
+			var q := PhysicsRayQueryParameters3D.create(from + Vector3(0, 1.0, 0), from + Vector3(0, 1.0, 0) + dirv * 24.0)
+			q.exclude = [p.get_rid()]
+			var hit := space.intersect_ray(q)
+			var d: float = 24.0 if hit.is_empty() else from.distance_to(hit.position)
+			l = d if l == 0.0 else minf(l, d)
+		if l > best_len:
+			best_len = l
+			best = y
+	return best
+
+
+## Holds `keys` for `secs` of presentation time, sampling: [time, cam yaw, his heading (NAN standing)].
+func _hold(p, s: Sampler, keys: Array, secs: float, each := Callable()) -> Array:
+	for k in keys:
+		Input.action_press(k)
+	var c0: float = s.clock
+	var out := []
+	while s.clock - c0 < secs:
+		await tree.process_frame
+		if each.is_valid():
+			each.call(s.clock - c0)
+		var hv := Vector2(p.walk_vel.x, p.walk_vel.z)
+		out.append([s.clock - c0, p.cam_yaw, atan2(-hv.x, -hv.y) if hv.length() > 1.0 else NAN])
+		if verbose and out.size() % 16 == 0:
+			print("CF t %.2f yaw %.1f head %.1f spd %.2f gain %.2f v %.2f ck %.2f idle %.2f ext %.2f" % [out[-1][0], rad_to_deg(p.cam_yaw), rad_to_deg(out[-1][2]), hv.length(), p._fol_gain, p._fol_v, p.combat_k, p._look_idle, p._fol_ext_t])
+	for k in keys:
+		Input.action_release(k)
+	return out
+
+
+func _settle(p, at: Vector3, yaw: float) -> void:
+	_place(p, at + Vector3(0, 0.2, 0), yaw)
+	p.walk_vel = Vector3.ZERO
+	p.cam_pitch = -0.25
+	for i in 70: await tree.physics_frame # past FOLLOW_DELAY since the placement set the yaw
+	var n := 0
+	while p.combat_k > 0.0 and n < 400: # the fight's framing (the follow waits it out) has eased off
+		await tree.physics_frame
+		n += 1
+
+
+func _follow(p, at: Vector3, s: Sampler) -> bool:
+	var ok := true
+	var St = load("res://scripts/settings.gd")
+	var was_on: bool = St.camera_follow
+	var was_k: float = St.camera_follow_strength
+	St.camera_follow = true
+	St.camera_follow_strength = 1.0
+	var go := _open_yaw(p, at)
+	# 1. a sustained walk to his right: the camera comes round behind him within ~1.5 s, smoothly, and
+	# he keeps walking the same way in the world (no circling a fixed point, no spiral)
+	await _settle(p, at, go + PI * 0.5) # the camera looks 90 degrees left of the open street
+	s.pos.clear(); s.ang.clear(); s.t.clear(); s.shake.clear()
+	var tr := await _hold(p, s, ["move_right"], 2.4)
+	var side := summarize(s)
+	var t_behind := INF
+	var h0 := NAN
+	var drift := 0.0
+	for r in tr:
+		if is_nan(r[2]):
+			continue
+		if is_nan(h0) and r[0] > 0.3:
+			h0 = r[2]
+		if not is_nan(h0):
+			drift = maxf(drift, absf(wrapf(r[2] - h0, -PI, PI)))
+		if t_behind == INF and absf(wrapf(r[1] - r[2], -PI, PI)) < deg_to_rad(15.0):
+			t_behind = r[0]
+	var end_err: float = absf(wrapf(tr[-1][1] - tr[-1][2], -PI, PI)) if not is_nan(tr[-1][2]) else PI
+	print("CAMERA FOLLOW sideways: behind him (15 deg) at %.2f s, %.1f deg off at %.1f s, heading drift %.1f deg; %s" % [t_behind, rad_to_deg(end_err), tr[-1][0], rad_to_deg(drift), fmt(side)])
+	ok = _ok("walking sideways, the camera comes round behind Sol in %.2f s (<= 1.5; %.1f deg off at the end)" % [t_behind, rad_to_deg(end_err)],
+		t_behind <= 1.5 and end_err < deg_to_rad(6.0)) and ok
+	ok = _ok("the camera follow is smooth and he walks a straight line while it turns (angle judder %.2f, pops %d, heading drift %.1f deg)" % [side.ang_judder, side.ang_pops, rad_to_deg(drift)],
+		side.ang_judder < JUDDER_MAX and side.ang_pops == 0 and side.pos_pops <= POPS_MAX and drift < deg_to_rad(8.0)) and ok
+	# 1b. the same walk at 30 fps (a phone): the same curve on real time
+	Engine.max_fps = 30
+	await _settle(p, at, _open_yaw(p, at) + PI * 0.5)
+	var tr30 := await _hold(p, s, ["move_right"], 2.4)
+	Engine.max_fps = FPS
+	var t30 := INF
+	for r in tr30:
+		if not is_nan(r[2]) and absf(wrapf(r[1] - r[2], -PI, PI)) < deg_to_rad(15.0):
+			t30 = r[0]
+			break
+	ok = _ok("the follow is frame-rate independent (behind him at %.2f s at 30 fps, %.2f s at 144)" % [t30, t_behind], absf(t30 - t_behind) < 0.15) and ok
+	# 2. backing up (straight at the lens): the camera holds still
+	go = _open_yaw(p, at, true)
+	await _settle(p, at, go + PI) # the camera faces back along the open line: S walks him down it
+	var yaw0: float = p.cam_yaw
+	var tb := await _hold(p, s, ["move_back"], 1.6)
+	var turned := absf(wrapf(tb[-1][1] - yaw0, -PI, PI))
+	ok = _ok("backing up toward the camera, it holds still (turned %.2f deg)" % rad_to_deg(turned), turned < deg_to_rad(2.0)) and ok
+	# 3. manual look (the right stick) overrides at once and holds the follow off for the delay
+	go = _open_yaw(p, at)
+	await _settle(p, at, go + PI * 0.5)
+	var f_mid := [0.0, 0.0, 0.0]
+	var cb := func(t: float) -> void:
+		if t >= 0.6 and t < 0.8:
+			Input.action_press("look_right", 0.35)
+		elif t >= 0.8 and f_mid[0] == 0.0:
+			Input.action_release("look_right")
+			f_mid[0] = p.follow_turned
+		if t >= 1.2 and f_mid[1] == 0.0:
+			f_mid[1] = p.follow_turned # 0.4 s after the stick let go: still held off
+		if t >= 2.8 and f_mid[2] == 0.0:
+			f_mid[2] = p.follow_turned
+	var ft0: float = p.follow_turned
+	var turned_before := [0.0]
+	var cb2 := func(t: float) -> void:
+		if t < 0.6:
+			turned_before[0] = p.follow_turned - ft0
+		cb.call(t)
+	await _hold(p, s, ["move_right"], 3.0, cb2)
+	Input.action_release("look_right")
+	print("CAMERA FOLLOW manual: follow turned %.1f deg before the stick, %.2f deg in the 0.4 s after it, %.1f deg after the delay" % [rad_to_deg(turned_before[0]), rad_to_deg(f_mid[1] - f_mid[0]), rad_to_deg(f_mid[2] - f_mid[1])])
+	ok = _ok("manual look overrides the follow at once and holds it off for the delay (%.2f deg in the 0.4 s after), then it resumes (%.1f deg)" % [rad_to_deg(f_mid[1] - f_mid[0]), rad_to_deg(f_mid[2] - f_mid[1])],
+		turned_before[0] > deg_to_rad(5.0) and absf(f_mid[1] - f_mid[0]) < 1e-4 and f_mid[2] - f_mid[1] > deg_to_rad(10.0)) and ok
+	# 4. Options: off means off
+	St.camera_follow = false
+	await _settle(p, at, _open_yaw(p, at) + PI * 0.5)
+	var ft1: float = p.follow_turned
+	await _hold(p, s, ["move_right"], 1.2)
+	ok = _ok("Camera follows movement off: the camera stays put (%.2f deg)" % rad_to_deg(p.follow_turned - ft1), p.follow_turned - ft1 < 1e-4) and ok
+	St.camera_follow = was_on
+	St.camera_follow_strength = was_k
+	for i in 30: await tree.physics_frame
+	return ok
+
+
 func run(tree_: SceneTree, main_, check_: Callable) -> bool:
 	tree = tree_
 	main = main_
@@ -258,6 +397,7 @@ func run(tree_: SceneTree, main_, check_: Callable) -> bool:
 		await _walk(p, s)
 		results["walk_" + ("on" if on else "off")] = summarize(s)
 	_set_interp(p, true)
+	ok = await _follow(p, at, s) and ok
 	var hitch := await _shake_hitch(p, s)
 	s.queue_free()
 	Engine.max_fps = fps0
