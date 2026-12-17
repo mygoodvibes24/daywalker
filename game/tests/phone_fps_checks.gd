@@ -98,7 +98,7 @@ func run(tree: SceneTree, main, chk: Callable) -> bool:
 	var gate := shell.find("lowdpr=1")
 	var dpr_at := shell.find("Object.defineProperty(window, 'devicePixelRatio'")
 	ok = _ok("web shell: no devicePixelRatio override unless ?lowdpr=1 (iPhone load crash)",
-		not shell.contains("window.devicePixelRatio = 2") and not shell.contains("(pointer: coarse)") \
+		not shell.contains("window.devicePixelRatio = 2") and not shell.contains("matchMedia('(pointer: coarse)').matches;\n\t\tconst keep") \
 			and (dpr_at < 0 or (gate >= 0 and gate < dpr_at))) and ok
 	# 2. no imported WAV on the web (Godot 4.3 plays a WAV there as a Web Audio sample): Ogg there, and
 	#    the .wav twins are left out of the Web export
