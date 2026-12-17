@@ -334,6 +334,7 @@ var jaw_node: Node3D # its lower half, turned with the jaw
 var mouth_mat: ShaderMaterial
 var mirrors: Array = [] # overlay materials that carry the face code too (they get the same values)
 var _ov: Material
+var _pushed := Vector4(-1, -1, -1, -1) # the state last sent to the materials
 var _rest := Transform3D.IDENTITY
 var _next := 0.0
 var _bt := -1.0 # time into the blink in progress (-1: none)
@@ -451,6 +452,7 @@ func _bind_material() -> void:
 		mat.set_shader_parameter("face_neck_col", data.neck_col)
 	_apply_hole()
 	_push_pose()
+	_pushed = Vector4(-1, -1, -1, -1)
 	_push_state()
 
 
@@ -775,6 +777,10 @@ func _push_state() -> void:
 	if mat == null:
 		return
 	var on := 1.0 if active else 0.0
+	var st := Vector4(on, blink, jaw, lip)
+	if st == _pushed:
+		return # nothing moved (most frames of a face at rest): no parameter traffic
+	_pushed = st
 	var drop := drop_of(jaw)
 	mat.set_shader_parameter("face_on", on)
 	mat.set_shader_parameter("face_blink", blink)
@@ -851,6 +857,7 @@ func _bind_overlay() -> void:
 		_set_mouth_params(sm)
 		mirrors.append(sm)
 		_push_pose()
+		_pushed = Vector4(-1, -1, -1, -1)
 
 
 func _apply_hole() -> void:
@@ -863,6 +870,7 @@ func _apply_hole() -> void:
 		_build_mouth()
 	if mouth_node != null and not hole:
 		mouth_node.visible = false
+	_pushed = Vector4(-1, -1, -1, -1)
 
 
 func _tick_blink(delta: float) -> void:
@@ -1032,13 +1040,13 @@ static func mouth_set(rig_: String) -> Array:
 ## The dental arch: x across, z back from the incisors (z0), at arc length `a` from the centre.
 static func _arch(a: float, s: float) -> Vector2:
 	var k := 42.0 / s # z = -k x^2 (back from the front teeth)
-	var x := 0.0
-	var acc := 0.0
-	var step := 0.0005 * s
-	while acc < a and x < 0.06:
-		var slope := 2.0 * k * (x + step * 0.5)
-		acc += step * sqrt(1.0 + slope * slope)
-		x += step
+	# the parabola's arc length from the centre, inverted by Newton's method (a few steps)
+	var x := a
+	for i in 6:
+		var u := 2.0 * k * x
+		var r := sqrt(1.0 + u * u)
+		var length := (u * r + log(u + r)) / (4.0 * k)
+		x = maxf(x - (length - a) / r, 0.0)
 	return Vector2(x, -k * x * x)
 
 
