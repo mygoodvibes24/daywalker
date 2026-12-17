@@ -129,6 +129,12 @@ var wolf_parts: Array[Node3D] = []
 var human_stats := {}
 
 var visual: Node3D
+# MOBILE MODE: drawn between physics ticks when they come slower than frames (30 Hz on a phone):
+# the model is offset back toward the last tick's spot by the share of the tick still to come
+var _ip_prev := Vector3.ZERO # where the body was when this tick began
+var _ip_cur := Vector3.ZERO # where the tick left it
+var _ip_tick := -1
+var _ip_seen := -1
 var body_mat: StandardMaterial3D
 var skin_mat: StandardMaterial3D
 var eye_mat: StandardMaterial3D
@@ -533,6 +539,8 @@ func _anim_update(delta: float, spd: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if _ip_tick >= 0:
+		_interp_visual()
 	if anim == null or not is_instance_valid(anim):
 		return
 	anim_accum += delta
@@ -556,6 +564,21 @@ func _process(delta: float) -> void:
 		pose.apply(anim_accum, free and anim_state == "idle", free and not (anim_state in ["attack", "hit", "stagger", "knock"]))
 	_foot_lock()
 	anim_accum = 0.0
+
+
+## MOBILE MODE: the model drawn where the body was a share of the way through the last tick (the
+## tick's start lerped to its end by the physics interpolation fraction). Snaps on a jump > 1 m.
+func _interp_visual() -> void:
+	if model == null or visual == null:
+		return
+	if _ip_seen != _ip_tick:
+		_ip_seen = _ip_tick
+		_ip_cur = global_position
+	var d := _ip_cur - _ip_prev
+	var off := Vector3.ZERO
+	if d.length() < 1.0 and not dead:
+		off = -d * (1.0 - clampf(Engine.get_physics_interpolation_fraction(), 0.0, 1.0))
+	model.position = visual.global_basis.inverse() * off
 
 
 ## SMOOTHER GAMEPLAY: the foot lock. The swipe and hit clips step (the vampire's swipe ~1 m forward) but
@@ -756,6 +779,13 @@ func _clear_combat_state() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if Engine.physics_ticks_per_second < 60: # MOBILE MODE: 30 Hz physics, the model drawn between ticks
+		_ip_prev = global_position
+		_ip_tick = Engine.get_physics_frames()
+	elif _ip_tick >= 0:
+		_ip_tick = -1
+		if model != null:
+			model.position = Vector3.ZERO
 	if dead:
 		return
 	var player = main.player

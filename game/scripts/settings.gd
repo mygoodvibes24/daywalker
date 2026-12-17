@@ -383,6 +383,9 @@ func _ready() -> void:
 	get_tree().root.focus_entered.connect(_on_focus.bind(true))
 	apply_ui_scale()
 	_build_fps_label()
+	# PHONE PERF READOUT (testing only): ?perf=1 shows the frame's cost in a corner (perf_readout.gd)
+	if load("res://scripts/perf_readout.gd").wanted(_url_value("perf")):
+		add_child(load("res://scripts/perf_readout.gd").new())
 
 
 static func _url_value(name: String) -> String:
@@ -402,11 +405,15 @@ static func _url_value(name: String) -> String:
 ## The web is single-threaded: logic, physics and drawing share one thread, so a slow frame makes
 ## the physics catch up with several steps next frame, which makes the frame slower still. Cap the
 ## catch-up at 3 steps there (the game slows down a touch on a very slow frame instead of stuttering).
+## MOBILE MODE: physics at 30 Hz on a phone (mobile_mode.gd engine_limits): half the physics work a
+## frame, and the catch-up cap then only slows the game below 7.5 fps instead of below 20.
 func _apply_engine_limits() -> void:
 	if OS.has_feature("web") or OS.has_feature("mobile"):
 		Engine.max_physics_steps_per_frame = 3
 	else:
 		Engine.max_physics_steps_per_frame = 6
+	Engine.physics_ticks_per_second = 60
+	MobileMode.engine_limits() # MOBILE MODE
 
 
 ## Phones: the 1280x720 layout squeezed onto a ~400 CSS-pixel-tall screen leaves 6-8 px text.
@@ -653,6 +660,7 @@ func reset_defaults(section := "") -> void:
 # ---------------------------------------------------------------- apply
 func apply_all() -> void:
 	MobileMode.force(_me()) # MOBILE MODE: the phone values win while it is on
+	_apply_engine_limits()
 	_apply_audio()
 	_apply_display()
 	for we in get_tree().root.find_children("*", "WorldEnvironment", true, false):

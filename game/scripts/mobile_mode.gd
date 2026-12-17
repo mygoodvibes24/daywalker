@@ -58,6 +58,21 @@ static func apply_viewport(vp: Viewport, base_mip_bias: float) -> void:
 	vp.mesh_lod_threshold = MESH_LOD_THRESHOLD if on() else 1.0
 
 
+## Physics ticks a second on a phone (60 elsewhere), and the catch-up cap (3 elsewhere on the web).
+## At 60 Hz a phone under 20 fps ran the game in slow motion (3 steps a frame cap) and a 30 fps frame
+## cap ran 2 physics steps every frame; at 30 Hz it is one step a frame and slow motion starts below
+## 7.5 fps. Sol's body and camera are drawn between ticks (player.gd _interp_apply), enemies too
+## (enemy.gd _interp_visual), so movement stays smooth at any frame rate.
+const PHYSICS_HZ := 30
+const MAX_STEPS := 4
+
+
+static func engine_limits() -> void:
+	if on():
+		Engine.physics_ticks_per_second = PHYSICS_HZ
+		Engine.max_physics_steps_per_frame = MAX_STEPS
+
+
 static func light_fade(normal: float) -> float:
 	return minf(normal, LIGHT_FADE) if on() else normal
 
