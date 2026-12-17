@@ -8,7 +8,8 @@ extends Node3D
 ##   fridge  - a humming cooler of bagged blood: heal 50 and ease the hunger
 ##   shrine  - a street shrine: +8 max blood for the rest of the Hunt
 ## The props are a handful of primitives merged into one draw per material, faded out by
-## visibility range, so fourteen of them cost almost nothing on the web build.
+## visibility range, so fourteen of them cost almost nothing on the web build. The shrine is its
+## own modelled set (shrine_kit.gd: five draws and one candle light).
 
 const Cfg = preload("res://scripts/hunt/hunt_config.gd")
 const Spawner = preload("res://scripts/hunt/poi_spawner.gd")
@@ -16,6 +17,7 @@ const Dressing = preload("res://scripts/hunt/poi_dressing.gd")
 const ItemDB = preload("res://scripts/items/item_db.gd")
 const HFx = preload("res://scripts/hunt/hunt_fx.gd")
 const U = preload("res://scripts/util.gd")
+const ShrineKit = preload("res://scripts/hunt/shrine_kit.gd")
 
 const REACH := 2.6 # flat metres for the [E] prompt
 const DRAW_RANGE := 90.0 # meshes fade out beyond this
@@ -30,6 +32,9 @@ var rng := RandomNumberGenerator.new()
 var marker: Label3D
 var beacon: MeshInstance3D
 var lid: Node3D # cache lid / fridge door / the captive's body
+var shrine: Node3D # the shrine's set (shrine_kit.gd)
+var new_flame: MeshInstance3D # the shrine candle the player lights
+var candle_light: OmniLight3D
 
 
 ## [{type, pos, yaw, seed}] for one Hunt: on the map's road points, away from the plaza, the
@@ -143,19 +148,19 @@ func _ready() -> void:
 			U.part(lid, U.box(Vector3(0.6, 0.22, 0.01)), U.mat(Color(0.75, 0.1, 0.1)), Vector3(-0.42, 1.45, 0.035)) # a red-cross sticker
 			_p(U.box(Vector3(0.12, 0.05, 0.6)), U.mat(Color(0.1, 0.1, 0.1)), Vector3(0.0, 0.03, -0.55)) # the cord
 		"shrine":
-			_p(U.box(Vector3(0.9, 0.8, 0.6)), m.stone, Vector3(0, 0.4, 0))
-			_p(U.box(Vector3(1.0, 0.08, 0.7)), m.stone, Vector3(0, 0.84, 0))
-			_p(U.capsule(0.13, 0.62), U.mat(Color(0.85, 0.83, 0.8), 0.7), Vector3(0, 1.2, -0.1))
-			_p(U.sphere(0.1), U.mat(Color(0.85, 0.83, 0.8), 0.7), Vector3(0, 1.58, -0.1))
-			_p(U.cyl(0.16, 0.16, 0.02), m.gold, Vector3(0, 1.7, -0.14), Vector3(PI / 2, 0, 0)) # the halo
-			Dressing.candle_cluster(self, Vector3(-0.28, 0.88, 0.12))
-			Dressing.candle_cluster(self, Vector3(0.3, 0.88, 0.14))
-			for i in 4:
-				_p(U.sphere(0.06), U.mat(Color(0.75, 0.1, 0.25), 0.8), Vector3(-0.35 + i * 0.23, 0.05, 0.45))
-	Dressing.merge_parts(self, [lid] if lid != null else [])
-	# a small glowing shard over it so it reads at night and from down the street
-	beacon = _p(U.sphere(0.12), U.glow(c, 4.0), Vector3(0, 2.3, 0))
-	beacon.scale = Vector3(1.0, 1.8, 1.0)
+			# a real street shrine, not primitives: the old one was a capsule-and-ball statue with a
+			# gold disc halo, red balls on the ground and a glowing shard floating over it
+			shrine = Node3D.new()
+			shrine.name = "ShrineSet"
+			add_child(shrine)
+			var built := ShrineKit.build(shrine, m.stone, rng.seed)
+			new_flame = built.flame
+			candle_light = built.light
+	Dressing.merge_parts(self, ([lid] if lid != null else []) + ([shrine] if shrine != null else []))
+	if type != "shrine": # the shrine's candles carry it at night; nothing hangs in the air over it
+		# a small glowing shard over it so it reads at night and from down the street
+		beacon = _p(U.sphere(0.12), U.glow(c, 4.0), Vector3(0, 2.3, 0))
+		beacon.scale = Vector3(1.0, 1.8, 1.0)
 	for mi in find_children("*", "MeshInstance3D", true, false):
 		var g := mi as MeshInstance3D
 		g.visibility_range_end = DRAW_RANGE
@@ -215,14 +220,26 @@ func use() -> bool:
 			prog.add_run_mod("max_hp", Cfg.SHRINE_HP)
 			p.heal(Cfg.SHRINE_HP)
 			main.hud.popup("THE SHRINE ANSWERS  ·  +%d MAX BLOOD" % int(Cfg.SHRINE_HP))
-			HFx.shockwave(main, pos, 2.5, Color(0.85, 0.8, 1.0), 0.5)
+			_light_candle()
 			Audio.play("level_up", -10.0) # AUDIO HOOK
-	HFx.puff(main, pos + Vector3(0, 1.2, 0), def.color, 8, 0.12, 1.4)
+	if type == "shrine": # a thread of match smoke off the new candle, no glow
+		HFx.puff(main, to_global(ShrineKit.NEW_CANDLE + Vector3(0, 0.3, 0)), Color(0.45, 0.44, 0.42), 4, 0.06, 0.4)
+	else:
+		HFx.puff(main, pos + Vector3(0, 1.2, 0), def.color, 8, 0.12, 1.4)
 	if beacon != null:
 		beacon.visible = false
 	marker.text = String(def.label).to_upper() + "\nTAKEN"
 	marker.modulate = Color(0.55, 0.55, 0.55)
 	return true
+
+
+## The shrine: the fresh candle takes a flame and the candlelight warms.
+func _light_candle() -> void:
+	if new_flame != null:
+		new_flame.visible = true
+	if candle_light != null:
+		var tw := create_tween()
+		tw.tween_property(candle_light, "light_energy", candle_light.light_energy * 1.5, 0.6)
 
 
 func _swing(to: float, prop: String) -> void:
