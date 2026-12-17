@@ -233,6 +233,26 @@ body {
 	window.dwAudioContexts = contexts; // for debugging / the CI audio check
 }());
 		</script>
+		<script>
+// Phones: the canvas is sized in device pixels (CSS size x devicePixelRatio). An iPhone's 3x made a
+// 2532x1170 canvas: every frame's 3D upscale, HUD and compositing ran at 3.2 million pixels. Capped
+// at 2x on touch-first screens (the engine reads window.devicePixelRatio for the canvas size, the
+// touch positions and the UI scale alike, so they stay in step). ?hidpi=1 keeps the full ratio.
+(function () {
+	try {
+		const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+		const keep = /[?&]hidpi=1/.test(window.location.search);
+		const real = window.devicePixelRatio || 1;
+		if (coarse && !keep && real > 2) {
+			window.devicePixelRatio = 2;
+			if (window.devicePixelRatio !== 2) {
+				Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: function () { return 2; } });
+			}
+			console.log('Daywalker: canvas pixel ratio ' + real + ' -> 2 (phone)');
+		}
+	} catch (e) { /* leave it */ }
+}());
+		</script>
 		<script src="$GODOT_URL"></script>
 		<script>
 const GODOT_CONFIG = $GODOT_CONFIG;

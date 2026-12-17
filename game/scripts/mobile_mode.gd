@@ -73,6 +73,21 @@ static func engine_limits() -> void:
 		Engine.max_physics_steps_per_frame = MAX_STEPS
 
 
+## The camera's far plane on a phone (300 m otherwise at this view distance): the backdrop hills,
+## tree cards and distant landmarks past it were ~15-30 draw calls a frame. A cheap depth fog
+## (FOG_DENSITY, ~95 % at the far plane) fades the world into the night before the cut.
+const FAR := 150.0
+const FOG_DENSITY := 0.02
+
+
+static func far(normal: float) -> float:
+	return minf(normal, FAR) if on() else normal
+
+
+static func fog_density(normal: float) -> float:
+	return maxf(normal, FOG_DENSITY) if on() else normal
+
+
 static func light_fade(normal: float) -> float:
 	return minf(normal, LIGHT_FADE) if on() else normal
 
@@ -87,3 +102,49 @@ static func drips(pool: int) -> int:
 
 static func blood_drops(n: int) -> int:
 	return BLOOD_DROPS if on() else n
+
+
+## Draw calls: the static meshes directly under `parent` (no skin, no children, no script) merged
+## into one mesh with a surface per material (each surface is one draw). Sol's glasses (7 pieces)
+## and scabbard (5) were 12 draws for a few hundred triangles. Returns the merged MeshInstance3D.
+static func merge_meshes(parent: Node3D) -> MeshInstance3D:
+	if not on() or parent == null:
+		return null
+	var by_mat := {} # material -> [SurfaceTool]
+	var merged: Array = []
+	for c in parent.get_children():
+		var mi := c as MeshInstance3D
+		if mi == null or mi.is_queued_for_deletion() or mi.get_child_count() > 0 or mi.get_script() != null or mi.skin != null \
+				or mi.mesh == null or not mi.visible or mi.material_overlay != null:
+			continue
+		var ok := true
+		for s in mi.mesh.get_surface_count():
+			if mi.mesh is ArrayMesh and (mi.mesh as ArrayMesh).surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES:
+				ok = false
+		if not ok:
+			continue
+		for s in mi.mesh.get_surface_count():
+			var mat: Material = mi.get_active_material(s)
+			if not by_mat.has(mat):
+				var st := SurfaceTool.new()
+				st.begin(Mesh.PRIMITIVE_TRIANGLES)
+				by_mat[mat] = st
+			(by_mat[mat] as SurfaceTool).append_from(mi.mesh, s, mi.transform)
+		merged.append(mi)
+	if merged.size() < 2:
+		return null
+	var am := ArrayMesh.new()
+	for mat in by_mat:
+		var st: SurfaceTool = by_mat[mat]
+		st.commit(am)
+		am.surface_set_material(am.get_surface_count() - 1, mat)
+	var out := MeshInstance3D.new()
+	out.name = "MergedMeshes"
+	out.mesh = am
+	out.cast_shadow = (merged[0] as MeshInstance3D).cast_shadow
+	out.layers = (merged[0] as MeshInstance3D).layers
+	parent.add_child(out)
+	for mi in merged:
+		parent.remove_child(mi)
+		mi.queue_free()
+	return out

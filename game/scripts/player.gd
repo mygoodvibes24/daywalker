@@ -322,6 +322,7 @@ func _build_modular() -> bool:
 		return false
 	visual.add_child(model)
 	model_root = model
+	load("res://scripts/mobile_mode.gd").merge_meshes(model.find_child("Glasses", true, false) as Node3D) # MOBILE MODE: 7 draws -> 1-2
 	var ma := SolModularAnim.new()
 	if not ma.setup(model):
 		model.queue_free()

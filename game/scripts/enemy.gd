@@ -370,6 +370,7 @@ func _set_model(n: String) -> bool:
 		var e := U.part(att, _eye_meshes[r], eye_mat, off)
 		e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		eye_mid += off * 0.5
+	load("res://scripts/mobile_mode.gd").merge_meshes(att) # MOBILE MODE: both eyes one draw
 	# the mouth (face_anim.gd): hisses bare the teeth, blows make him grimace, the dead hang slack-jawed
 	face = Face.attach(model, n) if n == "vampire" or n == "civilian" else null
 	return true

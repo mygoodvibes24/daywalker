@@ -86,6 +86,8 @@ func _initialize() -> void:
 		if a.begins_with("--scale="):
 			st.dynamic_res = false
 			root.scaling_3d_scale = float(a.substr(8))
+		if a.begins_with("--far="):
+			root.get_camera_3d().far = float(a.substr(6))
 		if a.begins_with("--lod="):
 			root.mesh_lod_threshold = float(a.substr(6))
 	if "--only" in args:

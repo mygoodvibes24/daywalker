@@ -301,6 +301,7 @@ func fit_scabbard() -> void:
 	_fit = {"length": body_len, "blade_len": blade_len, "mouth": mouth, "width": _prof(zm)[1].y * 2.0,
 		"blade_width": (bw_hi - bw_lo) if bw_hi > bw_lo else 0.0, "tip_width": _prof(mouth + body_len * 0.95)[1].y * 2.0,
 		"parts": scabbard.get_child_count() - 0}
+	load("res://scripts/mobile_mode.gd").merge_meshes(scabbard) # MOBILE MODE: one draw per material
 
 
 ## How the scabbard fits its blade (metres): body length from the mouth, the blade's length, the

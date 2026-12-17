@@ -227,7 +227,7 @@ func apply_quality() -> void:
 
 ## Nothing past the fog is worth sending to the GPU (the backdrop and landmarks included).
 func _set_far(cam: Camera3D) -> void:
-	cam.far = clampf(WQ.view_distance() * 5.5, 300.0, 900.0)
+	cam.far = load("res://scripts/mobile_mode.gd").far(clampf(WQ.view_distance() * 5.5, 300.0, 900.0)) # MOBILE MODE
 
 
 func _setup_viewport() -> void:
@@ -364,7 +364,7 @@ func update_lighting(d: float, night: float, full_moon: bool) -> void:
 		env.volumetric_fog_emission = glow * night
 		env.volumetric_fog_emission_energy = 1.0
 	else:
-		env.fog_density = lerpf(0.009, 0.016, night) * fog_scale * fog_quality
+		env.fog_density = load("res://scripts/mobile_mode.gd").fog_density(lerpf(0.009, 0.016, night) * fog_scale * fog_quality) # MOBILE MODE
 	# ambient: cool and present at night so the city never goes pitch black; a little more
 	# moon-blue out in the wilds (V8), where the only light is the sky
 	if main != null and main.player != null:
