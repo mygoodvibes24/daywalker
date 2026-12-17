@@ -209,9 +209,14 @@ func _web_context_running() -> bool:
 
 
 # ---------------------------------------------------------------- streams
+## FIGHT SMOOTH 3: the fight's short one-shots (swings, hits, grunts, steps) also ship as IMA-ADPCM
+## .wav (tools/sfx_to_wav.sh): every play() of an Ogg Vorbis clip set up a new decoder (its codebooks
+## parsed again: 0.36 ms natively, a few ms on a phone, two or three times a hit). A .wav next to the
+## .ogg wins.
 func stream(path: String) -> AudioStream:
 	if not _streams.has(path):
-		var s = load(DIR + path + ".ogg")
+		var wav := DIR + path + ".wav"
+		var s = load(wav) if ResourceLoader.exists(wav) else load(DIR + path + ".ogg")
 		_streams[path] = s
 	return _streams[path]
 

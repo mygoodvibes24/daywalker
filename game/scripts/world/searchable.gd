@@ -1073,7 +1073,7 @@ func drop_weapon(at: Vector3, w: Dictionary) -> Dictionary:
 	var n := Node3D.new()
 	n.name = "DroppedWeapon"
 	add_child(n)
-	var vis: Node3D = preload("res://scripts/items/weapon_visual.gd").build(ItemDB.make(String(w.id)), 0.014, true)
+	var vis: Node3D = preload("res://scripts/items/weapon_visual.gd").build(ItemDB.make(String(w.id)), 0.014, true, false)
 	n.add_child(vis)
 	var flat := at + Vector3(rng.randf_range(-0.5, 0.5), 0.0, rng.randf_range(-0.5, 0.5))
 	if main != null and main.is_inside_tree():

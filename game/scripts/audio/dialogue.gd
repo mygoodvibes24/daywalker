@@ -94,6 +94,10 @@ func envelope(path: String) -> PackedByteArray:
 	return _env.get(path, PackedByteArray())
 
 
+var _mix_pos := -1.0 # mouth(): the playback position at the last mix, and when it moved (usec)
+var _mix_at := 0
+
+
 ## How open `speaker`'s mouth is right now, 0..1 (face_anim.gd): 0 unless the line playing is theirs.
 ## A voiced line follows its clip's envelope; a subtitle-only line gets a syllable rhythm from its text.
 func mouth(speaker: String) -> float:
@@ -101,7 +105,16 @@ func mouth(speaker: String) -> float:
 		return 0.0
 	var t := (Time.get_ticks_msec() - _started) / 1000.0
 	if _has_audio and _player.playing:
-		t = _player.get_playback_position() + AudioServer.get_time_since_last_mix()
+		# FIGHT SMOOTH 3: AudioServer.get_time_since_last_mix() takes the audio driver's lock, which the
+		# mix thread holds while it fills a buffer: the main thread waited up to ~6 ms for it, every frame
+		# a voiced line played (Sol's barks mid-fight). The playback position steps once a mix; our own
+		# clock fills in between.
+		var pos := _player.get_playback_position()
+		var now := Time.get_ticks_usec()
+		if pos != _mix_pos:
+			_mix_pos = pos
+			_mix_at = now
+		t = pos + minf((now - _mix_at) / 1000000.0, 0.1)
 	var env: PackedByteArray = _env.get(String(current.get("audio", "")), PackedByteArray())
 	if _has_audio and not env.is_empty():
 		var x := t * _env_rate

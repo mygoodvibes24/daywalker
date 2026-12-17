@@ -43,12 +43,13 @@ const ZMAX := 1.1
 static var _slim_cache := {}
 static var _fist_cache := {}
 static var _fit_cache := {}
+static var suspended := false # weapon_visual.gd build(fit = false): a blade on the ground, not in the fist
 
 
 ## Fit a built weapon (weapon_visual.gd / weapon_forge.gd: a Node3D whose parent is the grip socket)
 ## to the fist. Returns the fit (also stored as the node's "grip_fit" meta). `shaft`: a pole or haft.
 static func fit_weapon(node: Node3D, shaft := false) -> Dictionary:
-	if node == null:
+	if node == null or suspended:
 		return {}
 	if node.has_meta("grip_fit"):
 		return node.get_meta("grip_fit")

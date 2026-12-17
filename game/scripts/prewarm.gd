@@ -109,7 +109,13 @@ static func warm_resources(main_) -> int:
 	# each model into cross-sections once, 20-60 ms) is cached now rather than on the pick-up
 	var WV = load("res://scripts/items/weapon_visual.gd")
 	var IDB = load("res://scripts/items/item_db.gd")
-	for path in [WV.SWORD_DIR + "sol_sword_cleaver.scn", "res://assets/gear/weapon_hammer.scn"]:
+	# FIGHT SMOOTH 3: every weapon model a kill can drop (the four swords, the Arsenal's five), so the
+	# first drop of each is an instance, not a 25 ms disk load on the kill's frame
+	var wpaths: Array = []
+	for sw in ["silver", "sabre", "cleaver", "rapier"]:
+		wpaths.append(WV.SWORD_DIR + "sol_sword_%s.scn" % sw)
+	wpaths.append_array(load("res://scripts/items/weapon_forge.gd").MODELS.values())
+	for path in wpaths:
 		if ResourceLoader.exists(path):
 			_keep.append(load(path)) # the cache is keyed by the scene's own meshes: keep them loaded
 	for id in ["foundry_cleaver", "railspike_hammer"]:

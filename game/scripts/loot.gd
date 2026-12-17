@@ -310,7 +310,7 @@ func spawn_item(inst: Dictionary, pos: Vector3) -> Dictionary:
 	match d.kind:
 		"blade":
 			# the Arsenal: the real weapon, standing point-up in the beam (a glow bar under it reads at range)
-			var wv: Node3D = preload("res://scripts/items/weapon_visual.gd").build(inst, 0.014, true)
+			var wv: Node3D = preload("res://scripts/items/weapon_visual.gd").build(inst, 0.014, true, false)
 			if wv != null:
 				var holder := Node3D.new()
 				holder.rotation = Vector3(-PI / 2.0, 0, 0.35)

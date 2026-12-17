@@ -237,7 +237,47 @@ static func _steel(c: Color, rarity: int) -> StandardMaterial3D:
 
 ## `thickness` is the original blade's flat-axis size, so it matches the hand it sits in.
 ## `modelled`: use the sword models (the modular hero holds them by the grip).
-static func build(inst: Dictionary, thickness: float = 0.014, modelled: bool = false) -> Node3D:
+##
+## `fit` false (a blade lying on the street: loot.gd, searchable.gd drops) skips the fist fit, which
+## only matters in Sol's hand and cost 25 ms natively the first time a model was seen (picked up, it is
+## built again with it).
+static func build(inst: Dictionary, thickness: float = 0.014, modelled: bool = false, fit := true) -> Node3D:
+	# FIGHT SMOOTH 3: a kill's dropped blade (loot.gd, searchable.gd) built its weapon from scratch every
+	# time: the sword scene loaded again (nothing held it, so the grip fit's cache, keyed by its meshes,
+	# missed too) and the fist fit sliced the model anew, 13-60 ms natively on the kill's frame (several
+	# times that on a phone). Each look is built once and packed; later copies are instanced from it.
+	var key := "%s|%d|%.4f|%s|%s" % [inst.get("id", "marrow_silver"), int(inst.get("r", 0)), thickness, modelled, fit]
+	var ps: PackedScene = _built.get(key)
+	if ps == null:
+		HandGrip.suspended = not fit
+		var fresh := _build_fresh(inst, thickness, modelled)
+		HandGrip.suspended = false
+		if fresh == null:
+			return null
+		_own(fresh, fresh)
+		ps = PackedScene.new()
+		if ps.pack(fresh) != OK:
+			return fresh
+		_built[key] = ps
+		fresh.free()
+		built_fresh += 1
+	var n := ps.instantiate() as Node3D
+	if n != null and n.has_meta("grip_fit"):
+		n.set_meta("grip_fit", (n.get_meta("grip_fit") as Dictionary).duplicate()) # each copy its own
+	return n
+
+
+static var _built := {} # item look -> its built weapon, packed
+static var built_fresh := 0 # (tests: how many were built from scratch)
+
+
+static func _own(n: Node, owner_: Node) -> void:
+	for c in n.get_children():
+		c.owner = owner_
+		_own(c, owner_)
+
+
+static func _build_fresh(inst: Dictionary, thickness: float, modelled: bool) -> Node3D:
 	if is_procedural(inst):
 		return build_procedural(inst)
 	if modelled:

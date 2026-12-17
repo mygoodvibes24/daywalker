@@ -46,6 +46,8 @@ var _hits := 0
 var _started := false
 var _t_start := 0
 var _cats_seen := {}
+var keep_last := false # tests/fight_bench_core.gd: last_fb holds the last frame's buckets
+var last_fb := {}
 
 
 class Marker extends Node:
@@ -253,6 +255,8 @@ func _end_frame(now: int) -> void:
 		_fb["mon_phys"] = int(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1e6)
 		for k in _fb:
 			_sum[k] = int(_sum.get(k, 0)) + _fb[k]
+		if keep_last:
+			last_fb = _fb
 		if _worst.size() < 5 or ms > _worst[-1][0]:
 			var fb := _fb.duplicate()
 			fb["mon_nav"] = int(Performance.get_monitor(Performance.TIME_NAVIGATION_PROCESS) * 1e6)
