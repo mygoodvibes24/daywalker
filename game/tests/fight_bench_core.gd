@@ -95,7 +95,12 @@ func run(tree: SceneTree, mobile: bool, seconds: float, matscan: bool, main_ = n
 	p.hp = 1e9
 	for e in main.enemies_root.get_children():
 		e.queue_free()
-	for i in 80: await tree.physics_frame # (a calm second: on a phone, loot.gd loads the next drop's model)
+	if hunt and OS.get_environment("FB_KEEP_DEPLOY") == "": # the Descent's fly-in is skipped, as a player does: the fight is on the street
+		for i in 30: await tree.process_frame
+		var h = main.get("hunt")
+		if h != null and h.get("deploy") != null and is_instance_valid(h.deploy) and h.deploy.has_method("finish"):
+			h.deploy.finish()
+		for i in 80: await tree.physics_frame # (a calm second: on a phone, loot.gd loads the next drop's model)
 	if own and mobile:
 		for i in 900: # the phone's warm-up (prewarm.gd PhoneWarm) runs out before the fight
 			await tree.process_frame
@@ -201,6 +206,8 @@ func run(tree: SceneTree, mobile: bool, seconds: float, matscan: bool, main_ = n
 			var ev: Array = events.get(fr - 1, []) + events.get(fr - 2, [])
 			recs.append([ms, fr - 1, b.get("last_fb"), ev, int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))])
 		nodes_max = maxi(nodes_max, int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)))
+		if rendered and OS.get_environment("FB_SHOT") != "" and fr in [300, 900]: # (screenshots: FB_SHOT=/path/prefix)
+			tree.root.get_texture().get_image().save_png("%s_%d.png" % [OS.get_environment("FB_SHOT"), fr])
 		if matscan and fr % 15 == 0:
 			_scan(seen_keys, new_keys, true)
 		if census and fr % 20 == 0:
