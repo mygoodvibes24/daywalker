@@ -2560,10 +2560,16 @@ func _process(delta: float) -> void:
 	# SMOOTHER GAMEPLAY 2: the shake is smooth noise (a few incommensurate sines at ~6-11 Hz) instead of
 	# a fresh random offset each frame, which buzzed at the frame rate (worse the higher it ran); and
 	# shake + punch together are capped so stacked hits never throw the lens off Sol
+	# SMOOTH SHAKE: everything here runs on a clamped step (sdt), and the lens moves toward the shake's
+	# target at most SHAKE_SPEED m/s and never more than SHAKE_STEP m in one frame, so a slow frame
+	# (a phone hitching mid-fight) never turns into one big jump of the lens: the noise and the punch
+	# just carry on from where the lens is. At normal frame rates the cap sits above the shake's own
+	# speed and it looks as before.
+	var sdt := minf(real_dt, SHAKE_DT_MAX)
 	var off := Vector2.ZERO
 	if shake > 0.0:
-		_shake_t += real_dt
-		_shake_amp = move_toward(_shake_amp, shake * 0.25 * HFx.shake_scale(), real_dt * 1.5) # settings: reduced camera shake
+		_shake_t += sdt
+		_shake_amp = move_toward(_shake_amp, shake * 0.25 * HFx.shake_scale(), sdt * 1.5) # settings: reduced camera shake
 		var sk := _shake_amp # eased in: a hit's shake starts from where the lens is
 		var t := _shake_t * TAU
 		off = Vector2(sin(t * 7.1) * 0.6 + sin(t * 11.3 + 1.3) * 0.4, sin(t * 5.9 + 0.7) * 0.6 + sin(t * 9.7 + 2.1) * 0.4) * sk
@@ -2572,15 +2578,16 @@ func _process(delta: float) -> void:
 		_shake_amp = 0.0
 	if punch != Vector2.ZERO: # the VFX kit's camera punch, on top of the shake (real time: it lands in hit-stop)
 		punch = punch.limit_length(SHAKE_MAX) # vfx_kit.gd punch adds up: a flurry of hits no longer stacks it
-		_punch_cur = _punch_cur.lerp(punch, minf(real_dt * 30.0, 1.0)) # the kick lands over a few frames, not 1
-		punch = punch.lerp(Vector2.ZERO, minf(real_dt * 18.0, 1.0))
+		_punch_cur = _punch_cur.lerp(punch, minf(sdt * 30.0, 1.0)) # the kick lands over a few frames, not 1
+		punch = punch.lerp(Vector2.ZERO, minf(sdt * 18.0, 1.0))
 		if punch.length() < 0.002:
 			punch = Vector2.ZERO
 	else:
-		_punch_cur = _punch_cur.lerp(Vector2.ZERO, minf(real_dt * 30.0, 1.0))
+		_punch_cur = _punch_cur.lerp(Vector2.ZERO, minf(sdt * 30.0, 1.0))
 	off += _punch_cur * HFx.shake_scale()
-	camera.h_offset = off.limit_length(SHAKE_MAX).x
-	camera.v_offset = off.limit_length(SHAKE_MAX).y
+	_shake_lens = _shake_lens.move_toward(off.limit_length(SHAKE_MAX), minf(SHAKE_SPEED * sdt, SHAKE_STEP))
+	camera.h_offset = _shake_lens.x
+	camera.v_offset = _shake_lens.y
 	_camera_tick(delta, real_dt)
 	if dead:
 		return
@@ -2599,7 +2606,7 @@ func _process(delta: float) -> void:
 			var side := 1.0 if combo == 1 else -1.0
 			arm_pivot.rotation = Vector3(-1.45, lerpf(1.4 * side, -1.4 * side, k), 0.0)
 	else:
-		arm_pivot.rotation = arm_pivot.rotation.lerp(Vector3(-0.35, 0.0, 0.08), 12.0 * delta)
+		arm_pivot.rotation = arm_pivot.rotation.lerp(Vector3(-0.35, 0.0, 0.08), minf(12.0 * delta, 1.0))
 
 	var lean := flare * 0.12
 	if bite_t > 0.0:
@@ -2614,7 +2621,7 @@ func _process(delta: float) -> void:
 		mod_anim.grip_ready = sheath == null or sheath.in_hand() # the two-handed grip waits for the weapon in the fist
 		mod_anim.in_combat = mod_anim.armed and _nearest_enemy(COMBAT_RANGE, 0) != null # the sword stance needs the sword
 		mod_anim.update(delta, {"speed": hs, "on_floor": is_on_floor()})
-	visual.rotation.x = lerpf(visual.rotation.x, lean, 12.0 * delta)
+	visual.rotation.x = lerpf(visual.rotation.x, lean, minf(12.0 * delta, 1.0)) # a hitch never overshoots
 
 	if dash_t > 0.0 or (frenzy_t > 0.0 and hs > 3.0):
 		ghost_t -= delta
@@ -2627,6 +2634,10 @@ func _process(delta: float) -> void:
 const LOCK_W := 9.0 # the lock-on swing's spring (rad/s): settles in ~0.4 s
 var _lock_yaw_v := 0.0
 const SHAKE_MAX := 0.16 # metres: the most the shake and the punch together move the lens
+const SHAKE_DT_MAX := 1.0 / 30.0 # s: the longest step the shake's clocks take in one frame
+const SHAKE_SPEED := 7.0 # m/s: the fastest the lens follows the shake (a hard hit's noise peaks ~4-5)
+const SHAKE_STEP := 0.05 # metres: the most the lens moves for the shake in any one frame, however long
+var _shake_lens := Vector2.ZERO # the shake + punch offset as the lens shows it
 const INTERP_SNAP := 1.0
 const FOLLOW_W := 18.0 # rad/s: the camera's follow spring (settles in ~0.25 s, lags a sprint ~0.3 m)
 const FOLLOW_MAX := 0.45 # metres: never further behind than this

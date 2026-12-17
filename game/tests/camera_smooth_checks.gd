@@ -205,6 +205,24 @@ func _walk(p, s: Sampler) -> void:
 	s.dbg = false
 
 
+## A hard hit's shake and punch, with the frames now and then stalled 60-120 ms (a phone hitching in
+## a fight): the largest frame-to-frame step of the lens offset.
+func _shake_hitch(p, s: Sampler) -> float:
+	for i in 5: await tree.process_frame
+	s.shake.clear()
+	var step := 0.0
+	for f in 120:
+		if f % 30 == 0:
+			p.shake = maxf(p.shake, 0.6)
+			p.punch += Vector2(0.12, -0.08) if f % 60 == 0 else Vector2(-0.1, 0.1)
+		if f % 7 == 3:
+			OS.delay_msec(60 + (f * 13) % 61) # this frame runs long: the next one's delta is
+		await tree.process_frame
+	for i in range(1, s.shake.size()):
+		step = maxf(step, (s.shake[i] - s.shake[i - 1]).length())
+	return step
+
+
 func run(tree_: SceneTree, main_, check_: Callable) -> bool:
 	tree = tree_
 	main = main_
@@ -238,6 +256,7 @@ func run(tree_: SceneTree, main_, check_: Callable) -> bool:
 		await _walk(p, s)
 		results["walk_" + ("on" if on else "off")] = summarize(s)
 	_set_interp(p, true)
+	var hitch := await _shake_hitch(p, s)
 	s.queue_free()
 	Engine.max_fps = fps0
 	for k in results:
@@ -251,6 +270,7 @@ func run(tree_: SceneTree, main_, check_: Callable) -> bool:
 	ok = _ok("camera at 144 fps on a walk through Belle Rive's rooms follows smoothly (judder %.2f, was %.2f; angle %.2f; pops %d / %d)" % [wo.pos_judder, wf.pos_judder, wo.ang_judder, wo.pos_pops, wo.ang_pops],
 		wo.frames > 200 and wo.pos_judder < JUDDER_MAX and wo.pos_judder < wf.pos_judder * 0.45 and wo.ang_judder < JUDDER_MAX and wo.pos_pops + wo.ang_pops <= POPS_MAX) and ok
 	ok = _ok("the camera shake is smooth noise and capped (largest step %.3f m a frame at 144 fps)" % fo.shake_step, fo.shake_step < 0.08) and ok # smooth ~11 Hz noise at the 0.16 m cap moves at most ~0.077 m a frame at 144 fps (the old shake: 0.13-0.26)
+	ok = _ok("a slow frame mid-shake never jumps the lens (largest step %.3f m a frame with 60-120 ms hitches)" % hitch, hitch < 0.08) and ok
 	_place(p, start, 0.0)
 	main.spawn_timer = spawn_t
 	main.time_of_day = tod
