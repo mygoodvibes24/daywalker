@@ -32,7 +32,7 @@ func _initialize() -> void:
 			n_worst = int(a.substr(8))
 		elif a.begins_with("--out="):
 			out_path = a.substr(6)
-	var r: Dictionary = await load("res://tests/fight_bench_core.gd").new().run(self, mobile, seconds, "--matscan" in args, null, "--split" in args)
+	var r: Dictionary = await load("res://tests/fight_bench_core.gd").new().run(self, mobile, seconds, "--matscan" in args, null, "--split" in args, "--census" in args)
 	load("res://tests/fight_bench_core.gd").print_report(r, n_worst)
 	if out_path != "":
 		var fa := FileAccess.open(out_path, FileAccess.WRITE)

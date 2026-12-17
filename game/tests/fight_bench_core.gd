@@ -11,6 +11,8 @@ var events := {} # frame -> [labels]
 var f := 0
 var ev_ms := {} # event -> its slowest call (ms)
 var boss = null
+var light_names := {} # --census: light -> samples it was on near Sol
+var light_passes := {} # --census: light -> object passes it added, summed over the samples
 
 
 ## Build a free-roam night city, run the fight, return the numbers. Also used by fight_checks.gd
@@ -61,7 +63,7 @@ class Split extends Node:
 		frame = {}
 
 
-func run(tree: SceneTree, mobile: bool, seconds: float, matscan: bool, main_ = null, split := false) -> Dictionary:
+func run(tree: SceneTree, mobile: bool, seconds: float, matscan: bool, main_ = null, split := false, census := false) -> Dictionary:
 	seed(1234)
 	var St = load("res://scripts/settings.gd")
 	var st = tree.root.get_node_or_null("Settings")
@@ -90,7 +92,7 @@ func run(tree: SceneTree, mobile: bool, seconds: float, matscan: bool, main_ = n
 	p.hp = 1e9
 	for e in main.enemies_root.get_children():
 		e.queue_free()
-	for i in 30: await tree.physics_frame
+	for i in 80: await tree.physics_frame # (a calm second: on a phone, loot.gd loads the next drop's model)
 	if own and mobile:
 		for i in 900: # the phone's warm-up (prewarm.gd PhoneWarm) runs out before the fight
 			await tree.process_frame
@@ -145,6 +147,9 @@ func run(tree: SceneTree, mobile: bool, seconds: float, matscan: bool, main_ = n
 	var booms := 0
 	var pending_kill = null
 	var tele_at := Vector3.ZERO
+	var cen_sum := {}
+	var cen_max := {}
+	var cen_n := 0
 	for fr in frames:
 		f = fr
 		await tree.process_frame
@@ -158,6 +163,12 @@ func run(tree: SceneTree, mobile: bool, seconds: float, matscan: bool, main_ = n
 		nodes_max = maxi(nodes_max, int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)))
 		if matscan and fr % 15 == 0:
 			_scan(seen_keys, new_keys, true)
+		if census and fr % 20 == 0:
+			var c := _census()
+			for k in c:
+				cen_sum[k] = float(cen_sum.get(k, 0.0)) + c[k]
+				cen_max[k] = maxf(float(cen_max.get(k, 0.0)), c[k])
+			cen_n += 1
 		p.hp = 1e9
 		# Sol: face the nearest, close in, swing (every 4th a kick)
 		var tgt = _nearest()
@@ -253,6 +264,13 @@ func run(tree: SceneTree, mobile: bool, seconds: float, matscan: bool, main_ = n
 		sp.queue_free()
 	if matscan:
 		r.new_shaders = new_keys.values()
+	if census and cen_n > 0:
+		var cs := {}
+		for k in cen_sum:
+			cs[k] = "mean %.1f max %d" % [cen_sum[k] / cen_n, int(cen_max[k])]
+		r.census = cs
+		r.census_lights = light_names
+		r.census_passes = light_passes
 	# leave the world as it was
 	for e in main.enemies_root.get_children():
 		e.queue_free()
@@ -314,6 +332,66 @@ func _scan(seen: Dictionary, news: Dictionary, report: bool) -> void:
 					news[key] = "%s on %s at frame %d%s" % [key.get_slice(",", 0).left(48), String(g.get_path()).trim_prefix("/root/").left(90), f, _shader_note(g, key)]
 
 
+## --census: what the GPU is asked to draw near Sol (the phone's cost the headless frame times can't
+## show): visible geometry within 40 m by kind, the transparent ones, real lights, particles, decals.
+func _census() -> Dictionary:
+	var c := {"geom": 0.0, "skinned": 0.0, "transparent": 0.0, "lights": 0.0, "shadow_lights": 0.0, "particles": 0.0, "particle_count": 0.0, "decals": 0.0, "overlays": 0.0, "enemy_geom": 0.0, "sol_geom": 0.0}
+	var at: Vector3 = p.global_position
+	var lit: Array = []
+	var geo: Array = []
+	for n in main.find_children("*", "VisualInstance3D", true, false):
+		var v := n as VisualInstance3D
+		if not v.is_visible_in_tree() or v.global_position.distance_to(at) > 40.0:
+			continue
+		if v is Light3D:
+			if (v as Light3D).light_energy > 0.0 and (v as Light3D).light_cull_mask != 0 and not (v is DirectionalLight3D):
+				c.lights += 1
+				lit.append(v)
+				var key := String(v.name) if not String(v.name).begins_with("@") else String(v.get_parent().name) + "/" + v.get_class()
+				light_names[key] = int(light_names.get(key, 0)) + 1
+				if (v as Light3D).shadow_enabled:
+					c.shadow_lights += 1
+		elif v is Decal:
+			c.decals += 1
+		elif v is CPUParticles3D or v is GPUParticles3D:
+			if v.get("emitting"):
+				c.particles += 1
+				c.particle_count += float(v.get("amount"))
+		elif v is GeometryInstance3D:
+			c.geom += 1
+			geo.append(v)
+			if main.enemies_root.is_ancestor_of(v):
+				c.enemy_geom += 1
+			elif p.is_ancestor_of(v):
+				c.sol_geom += 1
+			if v is MeshInstance3D and ((v as MeshInstance3D).skin != null or v.get_parent() is Skeleton3D):
+				c.skinned += 1
+			if (v as GeometryInstance3D).material_overlay != null:
+				c.overlays += 1
+			var m = (v as GeometryInstance3D).material_override
+			if m == null and v is MeshInstance3D and (v as MeshInstance3D).mesh != null and (v as MeshInstance3D).mesh.get_surface_count() > 0:
+				m = (v as MeshInstance3D).get_active_material(0)
+			if (m is BaseMaterial3D and (m as BaseMaterial3D).transparency != BaseMaterial3D.TRANSPARENCY_DISABLED) or (m is ShaderMaterial and (m as ShaderMaterial).shader != null and (m as ShaderMaterial).shader.code.contains("ALPHA")):
+				c.transparent += 1
+	# each real light draws every object it reaches once more (GL Compatibility: a pass per light)
+	c["light_passes"] = 0.0
+	for l in lit:
+		var r: float = (l as Light3D).get("omni_range") if l is OmniLight3D else (l as Light3D).get("spot_range")
+		var lp: Vector3 = (l as Node3D).global_position
+		for g in geo:
+			if ((g as VisualInstance3D).layers & (l as Light3D).light_cull_mask) == 0:
+				continue
+			var ab: AABB = (g as VisualInstance3D).get_aabb()
+			var gx: Transform3D = (g as Node3D).global_transform
+			var ctr: Vector3 = gx * ab.get_center()
+			var rad: float = (ab.size * gx.basis.get_scale()).length() * 0.5
+			if ctr.distance_to(lp) < r + rad:
+				c.light_passes += 1
+				var key: String = String(l.name) if not String(l.name).begins_with("@") else String(l.get_parent().name).left(12) + "/" + l.get_class()
+				light_passes[key] = int(light_passes.get(key, 0)) + 1
+	return c
+
+
 ## Which material of `g` a ShaderMaterial key is, and the first lines of its shader (what to warm).
 static func _shader_note(g: Node, key: String) -> String:
 	if not key.begins_with("sh:") or not (g is GeometryInstance3D):
@@ -366,6 +444,10 @@ static func print_report(r: Dictionary, n_worst := 12) -> void:
 		print("FIGHTBENCH:   worst %6.2f ms  frame %4d  %s  %s" % [w.ms, w.frame, str(w.events), str(w.top)])
 	for l in r.get("split", []):
 		print("FIGHTBENCH:   split ", l)
+	if r.has("census"):
+		print("FIGHTBENCH:   census (within 40 m): %s" % str(r.census))
+		print("FIGHTBENCH:   lights on near Sol (samples): %s" % str(r.get("census_lights", {})))
+		print("FIGHTBENCH:   their object passes (summed): %s" % str(r.get("census_passes", {})))
 	if r.has("new_shaders"):
 		print("FIGHTBENCH:   shaders first drawn mid-fight: %d" % r.new_shaders.size())
 		for s in r.new_shaders:

@@ -4,8 +4,8 @@ extends RefCounted
 ##
 ## - The phone's warm-up (prewarm.gd PhoneWarm) covers what a street fight draws: a short fight
 ##   (several enemies, hits, kills, a bite, reinforcements, a boss waking, a telegraph and a blast)
-##   draws no shader variant the warm-up and the world hadn't drawn already (a dropped blade's
-##   material aside: its model loads on the first drop, kept off the phone's up-front loads).
+##   draws no shader variant the warm-up and the world hadn't drawn already (the dropped weapons
+##   included: the warm-up builds them).
 ## - A dropped weapon is built once per look and instanced after (weapon_visual.gd), not rebuilt
 ##   (scene load + fist fit, 13-60 ms natively) on every kill.
 ## - Fight SFX are IMA-ADPCM WAV (each Ogg play() cost ~0.36 ms natively to start its decoder).
@@ -13,6 +13,7 @@ extends RefCounted
 
 const PW = preload("res://scripts/prewarm.gd")
 const WV = preload("res://scripts/items/weapon_visual.gd")
+const ItemDB = preload("res://scripts/items/item_db.gd")
 
 var tree: SceneTree
 var main
@@ -81,10 +82,7 @@ func run(t: SceneTree, m, c: Callable) -> bool:
 	await tree.process_frame
 	ok = _ok("fight: the phone warm-up runs through (%d drawn)" % PW.PhoneWarm.warmed.size(), drained and PW.PhoneWarm.warmed.size() > 20) and ok
 	var r: Dictionary = await load("res://tests/fight_bench_core.gd").new().run(tree, true, 12.0, true, main)
-	var news: Array = []
-	for s in r.get("new_shaders", []):
-		if not String(s).contains("DroppedWeapon"):
-			news.append(s)
+	var news: Array = r.get("new_shaders", [])
 	for s in news:
 		print("  fight: first drawn mid-fight: %s" % s)
 	ok = _ok("fight: the short street fight ran (kills %d, bites %d, spawns %d, blasts %d)" % [r.get("kills", 0), r.get("bites", 0), r.get("spawns", 0), r.get("explosions", 0)],
@@ -96,6 +94,32 @@ func run(t: SceneTree, m, c: Callable) -> bool:
 	PW.PhoneWarm.warmed.clear()
 	for i in 4:
 		await tree.process_frame
+
+	# --- a phone loads the next kill drop's model while nothing fights Sol (loot.gd)
+	var loot = main.loot
+	var fp0: bool = PW.force_phone
+	PW.force_phone = true
+	var blade := {}
+	for i in 60: # roll until the next drop is a blade
+		loot._next_drop = {}
+		var nd: Dictionary = loot._roll_next_drop()
+		if ItemDB.get_def(nd.inst.id).get("kind", "") == "blade":
+			blade = nd
+			break
+	var built0: int = WV.built_fresh
+	loot._next_check = 0.0
+	loot._warm_next_drop(0.1, p)
+	var warmed_ok: bool = not blade.is_empty() and bool(loot._next_drop.get("warm", false))
+	var taken: Dictionary = loot._take_next_drop()
+	var built1: int = WV.built_fresh
+	var t1 := Time.get_ticks_usec()
+	var again: Node3D = WV.build(taken, 0.014, true, false)
+	var again_ms := (Time.get_ticks_usec() - t1) / 1000.0
+	if again != null:
+		again.free()
+	PW.force_phone = fp0
+	ok = _ok("fight: a phone builds the next drop's blade before the kill (warm %s, %d built, then %.2f ms on the kill)" % [warmed_ok, built1 - built0, again_ms],
+		warmed_ok and taken.get("id", "") == blade.inst.id and WV.built_fresh == built1 and again_ms < 5.0) and ok
 	Input.action_release("attack")
 	Input.action_release("kick")
 	Input.action_release("move_forward")

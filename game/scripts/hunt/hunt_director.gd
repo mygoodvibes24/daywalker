@@ -460,7 +460,7 @@ func _tick_pois(delta: float) -> void:
 	var budget := Settings.max_enemies(Cfg.MAX_ACTIVE_ENEMIES) - living_enemies() # SETTINGS HOOK: crowd density
 	if state in ["boss", "final_dusk", "deploy"]:
 		budget = 0
-	budget = mini(budget, 2)
+	budget = mini(budget, 1 if preload("res://scripts/mobile_mode.gd").on() else 2) # MOBILE MODE: one body a tick (a spawn is ~3 ms natively)
 	_poi_sort_t -= dt
 	if _poi_sort_t <= 0.0 or _poi_order.size() != pois.size():
 		_poi_sort_t = 0.5

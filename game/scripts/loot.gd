@@ -224,7 +224,7 @@ func on_enemy_killed(e: Node, drained: bool) -> void:
 		chance *= 1.25
 	chance *= 1.0 + prog.stat("loot_luck")
 	if rng.randf() < chance:
-		var inst := ItemDB.random_item(rng, not main.is_day(), main.is_full_moon(), prog.stat("loot_luck"))
+		var inst := _take_next_drop()
 		spawn_item(inst, pos + Vector3(rng.randf_range(-0.6, 0.6), 0, rng.randf_range(-0.6, 0.6)))
 	elif rng.randf() < TABLET_DROP * (1.0 + prog.stat("loot_luck")): # blood on them: a Tablet, now and then a Capsule
 		spawn_item(ItemDB.make("blood_capsule" if rng.randf() < 0.2 else "blood_tablet"), pos + Vector3(rng.randf_range(-0.6, 0.6), 0, rng.randf_range(-0.6, 0.6)))
@@ -619,6 +619,54 @@ func _check_death_drop(p) -> void:
 
 
 # ---------------------------------------------------------------- per frame
+## FIGHT SMOOTH 3: the next kill's item is rolled ahead, so a phone can load its weapon model while
+## nothing is fighting Sol: the first drop of each Arsenal blade loaded its model (scene + maps) on the
+## kill's frame, 15-30 ms natively and several times that on a phone. (Desktop loads them all with the
+## world: prewarm.gd warm_resources.) Re-rolled if the night, the moon or Sol's luck changed since.
+var _next_drop := {}
+var _next_check := 0.0
+
+
+func _roll_next_drop() -> Dictionary:
+	var night: bool = not main.is_day()
+	var moon: bool = main.is_full_moon()
+	var luck: float = main.progression.stat("loot_luck")
+	if _next_drop.is_empty() or _next_drop.night != night or _next_drop.moon != moon or not is_equal_approx(_next_drop.luck, luck):
+		_next_drop = {"inst": ItemDB.random_item(rng, night, moon, luck), "night": night, "moon": moon, "luck": luck, "warm": false}
+	return _next_drop
+
+
+func _take_next_drop() -> Dictionary:
+	var inst: Dictionary = _roll_next_drop().inst
+	_next_drop = {}
+	return inst
+
+
+## Once a second on a phone: with no enemy near Sol, build the next drop's weapon (weapon_visual.gd
+## keeps the build, so the kill only instances it).
+func _warm_next_drop(delta: float, p: Node3D) -> void:
+	_next_check -= delta
+	if _next_check > 0.0:
+		return
+	_next_check = 1.0
+	if not preload("res://scripts/prewarm.gd").phone_web() or main.progression == null:
+		return
+	var nd := _roll_next_drop()
+	if nd.warm:
+		return
+	if ItemDB.get_def(nd.inst.id).get("kind", "") != "blade":
+		nd.warm = true
+		return
+	if main.enemies_root != null:
+		for e in main.enemies_root.get_children():
+			if e is Node3D and e.get("dead") == false and (e as Node3D).global_position.distance_squared_to(p.global_position) < 400.0:
+				return # a fight on: not now
+	var vis: Node3D = preload("res://scripts/items/weapon_visual.gd").build(nd.inst, 0.014, true, false)
+	if vis != null:
+		vis.free()
+	nd.warm = true
+
+
 func _physics_process(delta: float) -> void:
 	clock += delta
 	var p = main.player
@@ -626,6 +674,7 @@ func _physics_process(delta: float) -> void:
 	prompt_text = ""
 	if p == null or p.dead or not main.started:
 		return
+	_warm_next_drop(delta, p)
 	_check_death_drop(p)
 	var near_lair: bool = p.global_position.distance_to(main.lair_pos) < LAIR_RANGE
 	if near_lair and not was_near_lair:

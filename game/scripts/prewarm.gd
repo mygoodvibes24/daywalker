@@ -564,6 +564,12 @@ class PhoneWarm extends Node:
 		queue.append(_body_item.bind("vampire", FaceW.overlay_variant(BossBase.overlay_shader())))
 		queue.append(_fx_item)
 		queue.append(_play_items)
+		# FIGHT SMOOTH 3: the weapons a killed vampire lets fall (searchable.gd DROPS: three small models,
+		# 512 px maps): the first drop of each loaded its model on the kill's frame (~30 ms natively,
+		# several times that on a phone) and compiled its material mid-fight. Built now, one a frame;
+		# weapon_visual.gd keeps the build, so every drop after is an instance.
+		for w in load("res://scripts/world/searchable.gd").DROPS:
+			queue.append(_drop_item.bind(String(w.id)))
 		_report().merge({"phone_shaders": mats.size()}, true)
 
 	static func _report() -> Dictionary:
@@ -622,6 +628,12 @@ class PhoneWarm extends Node:
 		e.free()
 		HFx2.glint(fx, Vector3.ZERO)
 		return fx
+
+	func _drop_item(id: String) -> Node3D:
+		var vis: Node3D = load("res://scripts/items/weapon_visual.gd").build(load("res://scripts/items/item_db.gd").make(id), 0.014, true, false)
+		if vis != null:
+			add_child(vis)
+		return vis
 
 	func _play_items() -> Node3D:
 		var PW = load("res://scripts/prewarm.gd")
