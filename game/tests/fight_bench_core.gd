@@ -96,6 +96,13 @@ func run(tree: SceneTree, mobile: bool, seconds: float, matscan: bool, main_ = n
 			await tree.process_frame
 			if main.get_node_or_null("PhoneWarm") == null:
 				break
+	# the shader variants drawn so far, and (the phone path) all PhoneWarm compiled: what the fight
+	# draws beyond these would compile mid-fight
+	var seen_keys := {}
+	var new_keys := {}
+	if matscan:
+		seen_keys = PW.PhoneWarm.warmed.duplicate() if mobile else {}
+		_scan(seen_keys, {}, false)
 	var at: Vector3 = p.global_position
 	# the night's field boss waits, dormant, down the street (as a landmark guardian does)
 	var Cfg = load("res://scripts/hunt/hunt_config.gd")
@@ -128,10 +135,6 @@ func run(tree: SceneTree, mobile: bool, seconds: float, matscan: bool, main_ = n
 	var frames := int(seconds * 60.0)
 	var ft := PackedFloat32Array()
 	var recs: Array = [] # [ms, frame, buckets, events, nodes]
-	var seen_keys := {}
-	var new_keys := {}
-	if matscan:
-		_scan(seen_keys, {}, false)
 	var objs0 := int(Performance.get_monitor(Performance.OBJECT_COUNT))
 	var res0 := int(Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT))
 	var nodes_max := 0
@@ -299,57 +302,31 @@ func _nearest(street_only := false):
 	return best
 
 
-## Every shader the scene draws now (prewarm.gd shader_key), tagged skinned / MultiMesh / overlay.
+## Every shader variant the scene draws now (prewarm.gd drawn_keys) that `seen` doesn't hold yet.
 func _scan(seen: Dictionary, news: Dictionary, report: bool) -> void:
 	for g in main.find_children("*", "GeometryInstance3D", true, false):
 		if not (g as Node3D).is_visible_in_tree():
 			continue
-		for e in mats_of(g):
-			var key: String = PW.shader_key(e[0]) + e[1]
+		for key in PW.drawn_keys(g):
 			if not seen.has(key):
 				seen[key] = true
 				if report:
-					news[key] = "%s %s (%s) at frame %d" % [e[1], String(g.name), e[0].resource_name if e[0].resource_name != "" else e[0].get_class(), f]
+					news[key] = "%s on %s at frame %d%s" % [key.get_slice(",", 0).left(48), String(g.get_path()).trim_prefix("/root/").left(90), f, _shader_note(g, key)]
 
 
-## [[material, tag]] a GeometryInstance3D draws with (overlays and next passes too).
-static func mats_of(g: Node) -> Array:
-	var list: Array = []
-	var tag := ""
-	if g is MeshInstance3D:
-		var mi := g as MeshInstance3D
-		tag = "|skin" if mi.skin != null or mi.get_parent() is Skeleton3D else ""
-		if mi.material_override != null:
-			list.append(mi.material_override)
-		elif mi.mesh != null:
-			for k in mi.mesh.get_surface_count():
-				list.append(mi.get_active_material(k))
-		if mi.material_overlay != null:
-			list.append([mi.material_overlay, tag + "|overlay"])
-	elif g is MultiMeshInstance3D:
-		var mmi := g as MultiMeshInstance3D
-		tag = "|mm"
-		if mmi.material_override != null:
-			list.append(mmi.material_override)
-		elif mmi.multimesh != null and mmi.multimesh.mesh != null:
-			for k in mmi.multimesh.mesh.get_surface_count():
-				list.append(mmi.multimesh.mesh.surface_get_material(k))
-	elif g is CPUParticles3D or g is GPUParticles3D:
-		tag = "|particles"
-		if g.material_override != null:
-			list.append(g.material_override)
-		elif g is CPUParticles3D and (g as CPUParticles3D).mesh != null:
-			var cm := (g as CPUParticles3D).mesh
-			for k in cm.get_surface_count():
-				list.append(cm.surface_get_material(k))
-	var out: Array = []
-	for it in list:
-		var m = it[0] if it is Array else it
-		var t: String = it[1] if it is Array else tag
-		while m is Material:
-			out.append([m, t])
-			m = (m as Material).next_pass
-	return out
+## Which material of `g` a ShaderMaterial key is, and the first lines of its shader (what to warm).
+static func _shader_note(g: Node, key: String) -> String:
+	if not key.begins_with("sh:") or not (g is GeometryInstance3D):
+		return ""
+	var ms: Array = [g.get("material_override"), g.get("material_overlay")]
+	if g is MeshInstance3D and (g as MeshInstance3D).mesh != null:
+		for k in (g as MeshInstance3D).mesh.get_surface_count():
+			ms.append((g as MeshInstance3D).get_active_material(k))
+	for m in ms:
+		if m is ShaderMaterial and (m as ShaderMaterial).shader != null and key.begins_with(PW.shader_key(m)):
+			var code: String = (m as ShaderMaterial).shader.code
+			return " [%s, %d chars, face %s hole %s]" % ["overlay" if m == g.get("material_overlay") else "surface", code.length(), code.contains("face_on"), code.contains("FACE_HOLE")]
+	return ""
 
 
 static func stats(ft: PackedFloat32Array) -> Dictionary:

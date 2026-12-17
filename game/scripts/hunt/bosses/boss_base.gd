@@ -183,6 +183,15 @@ func _on_half() -> void:
 
 
 # ---------------------------------------------------------------- setup
+## The bosses' shared overlay shader (the hit flash, the aura tint, the veins); prewarm.gd PhoneWarm
+## compiles it on a street body (a shader compiles once per skinned / plain variant, whatever mesh).
+static func overlay_shader() -> Shader:
+	if _overlay_shader == null:
+		_overlay_shader = Shader.new()
+		_overlay_shader.code = OVERLAY_SHADER
+	return _overlay_shader
+
+
 func _ready() -> void:
 	collision_layer = 4
 	collision_mask = 1 | 2
@@ -190,11 +199,8 @@ func _ready() -> void:
 	var cap := CapsuleShape3D.new()
 	visual = Node3D.new()
 	add_child(visual)
-	if _overlay_shader == null:
-		_overlay_shader = Shader.new()
-		_overlay_shader.code = OVERLAY_SHADER
 	overlay = ShaderMaterial.new()
-	overlay.shader = _overlay_shader
+	overlay.shader = overlay_shader()
 	_build()
 	vein_full = vein_amount
 	vein_amount = 0.0 # veins only once enraged

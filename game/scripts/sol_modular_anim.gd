@@ -262,6 +262,16 @@ func setup(model: Node) -> bool:
 	var hit := AnimationNodeOneShot.new()
 	hit.fadein_time = 0.06
 	hit.fadeout_time = 0.2
+	# FIGHT SMOOTH 3: the flinch above the hips only. The hit clip shuffles its feet (~0.7 m of foot
+	# travel) and he isn't moved by it (HIT_ROOT_TIME: a run of blows walked him off his spot), so the
+	# planted feet skated ~35 cm/s; the legs and hips keep the stance he was in.
+	hit.filter_enabled = true
+	var ha := lib.get_animation("hit")
+	for i in ha.get_track_count():
+		var tp := ha.track_get_path(i)
+		var bn := String(tp.get_concatenated_subnames())
+		if not (bn == "Hips" or bn.ends_with("Leg") or bn.ends_with("Foot") or bn.ends_with("ToeBase")):
+			hit.set_filter_path(tp, true)
 	bt.add_node("hit", hit)
 	bt.connect_node("hit", 0, prev)
 	bt.connect_node("hit", 1, "hit_speed")

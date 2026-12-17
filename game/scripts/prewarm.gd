@@ -244,6 +244,23 @@ func _build() -> void:
 					(mi as MeshInstance3D).material_overlay = om
 			items.append(fi)
 			i += 1
+	# FIGHT SMOOTH 3: the wolf's hit rim (enemy.gd FX shader) and the bosses' own overlay (plain on a
+	# beast, with the face code on a human-form boss): a shader compiles once per skinned variant,
+	# so one body each covers every model
+	for pair in [["werewolf", EnemyScript.fx_shader()], ["werewolf", BossBase.overlay_shader()],
+			["vampire", FaceW.overlay_variant(BossBase.overlay_shader())]]:
+		var bps := EnemyScript._model_scene(pair[0])
+		var bi := bps.instantiate() as Node3D if bps != null else null
+		if bi == null:
+			continue
+		_holder.add_child(bi)
+		if pair[0] == "vampire":
+			FaceW.attach(bi, "vampire")
+		var bm := ShaderMaterial.new()
+		bm.shader = pair[1]
+		for mi in bi.find_children("*", "MeshInstance3D", true, false):
+			(mi as MeshInstance3D).material_overlay = bm
+		items.append(bi)
 	# every unique material in the world, plain + MultiMesh, with shadows
 	var mats := {}
 	for g in main.find_children("*", "GeometryInstance3D", true, false):
@@ -390,6 +407,48 @@ const _KEY_PROPS := ["transparency", "blend_mode", "cull_mode", "depth_draw_mode
 	"albedo_texture_force_srgb", "albedo_texture_msdf"]
 
 
+## FIGHT SMOOTH 3: the shader variants a GeometryInstance3D draws with, as shader_key()s tagged by how
+## it is drawn ("|skin" skinned, "|mm" MultiMesh or CPU particles): its surface or override materials,
+## its overlay and every next pass. (PhoneWarm records what it drew; tests/fight_bench_core.gd lists
+## what a fight draws beyond that.)
+static func drawn_keys(g: Node) -> Array:
+	var list: Array = []
+	var tag := ""
+	if g is MeshInstance3D:
+		var mi := g as MeshInstance3D
+		tag = "|skin" if mi.skin != null or mi.get_parent() is Skeleton3D else ""
+		if mi.material_override != null:
+			list.append(mi.material_override)
+		elif mi.mesh != null:
+			for k in mi.mesh.get_surface_count():
+				list.append(mi.get_active_material(k))
+		list.append(mi.material_overlay)
+	elif g is MultiMeshInstance3D:
+		var mmi := g as MultiMeshInstance3D
+		tag = "|mm"
+		if mmi.material_override != null:
+			list.append(mmi.material_override)
+		elif mmi.multimesh != null and mmi.multimesh.mesh != null:
+			for k in mmi.multimesh.mesh.get_surface_count():
+				list.append(mmi.multimesh.mesh.surface_get_material(k))
+	elif g is CPUParticles3D:
+		var cp := g as CPUParticles3D
+		tag = "|mm"
+		if cp.material_override != null:
+			list.append(cp.material_override)
+		elif cp.mesh != null:
+			for k in cp.mesh.get_surface_count():
+				list.append(cp.mesh.surface_get_material(k))
+	elif g is GeometryInstance3D:
+		list.append((g as GeometryInstance3D).material_override)
+	var out: Array = []
+	for m in list:
+		while m is Material:
+			out.append(shader_key(m) + tag)
+			m = (m as Material).next_pass
+	return out
+
+
 static func shader_key(m: Material) -> String:
 	if m is ShaderMaterial:
 		var sh := (m as ShaderMaterial).shader
@@ -424,6 +483,7 @@ class PhoneWarm extends Node:
 	var t_start := 0
 	var _quad: QuadMesh
 	var _mm: MultiMesh
+	static var warmed := {} # drawn_keys() of everything it drew (tests/fight_bench_core.gd)
 
 	func _ready() -> void:
 		name = "PhoneWarm"
@@ -466,9 +526,17 @@ class PhoneWarm extends Node:
 					for k in mmi.multimesh.mesh.get_surface_count():
 						list.append(mmi.multimesh.mesh.surface_get_material(k))
 			elif g is CPUParticles3D:
+				# FIGHT SMOOTH 3: particles draw through a MultiMesh, and most carry their material on
+				# the mesh (the VFX kit's sparks and blood compiled on the first hit)
 				var cp := g as CPUParticles3D
+				via_mm = true
 				if cp.material_override != null:
 					list.append(cp.material_override)
+				elif cp.mesh != null:
+					for k in cp.mesh.get_surface_count():
+						list.append(cp.mesh.surface_get_material(k))
+			if g is MeshInstance3D and (g as MeshInstance3D).material_overlay != null:
+				list.append((g as MeshInstance3D).material_overlay)
 			for m in list:
 				while m != null:
 					var key: String = PW.shader_key(m) + ("|mm" if via_mm else "")
@@ -478,10 +546,19 @@ class PhoneWarm extends Node:
 					m = m.next_pass if m is Material else null
 		for e in mats:
 			queue.append(_mat_item.bind(e[0], e[1]))
-		# the street enemies (vampire, the Pack's civilian; the wolf only comes under a full moon):
-		# loaded now, a beat apart, rather than the moment the first camp wakes
-		for k in ["vampire", "civilian"]:
-			queue.append(_body_item.bind(k))
+		# the street enemies (vampire, the Pack's civilian, and the wolf the Pack turns into every
+		# night, mid-fight): loaded now, a beat apart, rather than the moment the first camp wakes.
+		# FIGHT SMOOTH 3: each also with the hit rim / tint overlay and the vampire's ash (face-aware
+		# variants of enemy.gd's FX / ASH shaders), which compiled on the first hit and the first kill.
+		for k in ["vampire", "civilian", "werewolf"]:
+			queue.append(_body_item.bind(k, null))
+			queue.append(_body_item.bind(k, EnemyScript.fx_shader()))
+			if k == "vampire":
+				queue.append(_body_item.bind(k, EnemyScript.ash_shader()))
+		# a boss's overlay, plain (beasts) and with the face code (human-form bosses), on the same
+		# bodies: the field boss compiled it the moment it came into view
+		queue.append(_body_item.bind("werewolf", BossBase.overlay_shader()))
+		queue.append(_body_item.bind("vampire", FaceW.overlay_variant(BossBase.overlay_shader())))
 		queue.append(_fx_item)
 		queue.append(_play_items)
 		_report().merge({"phone_shaders": mats.size()}, true)
@@ -500,9 +577,19 @@ class PhoneWarm extends Node:
 		a.material_override = m
 		return a
 
-	func _body_item(k: String) -> Node3D:
-		var ps: PackedScene = load("res://scripts/enemy.gd")._model_scene(k)
-		return ps.instantiate() as Node3D if ps != null else null
+	func _body_item(k: String, overlay: Shader) -> Node3D:
+		var ps: PackedScene = EnemyScript._model_scene(k)
+		var inst := ps.instantiate() as Node3D if ps != null else null
+		if inst == null or overlay == null:
+			return inst
+		add_child(inst)
+		if k != "werewolf":
+			FaceW.attach(inst, k) # the face's skin shader under the overlay (as on a street enemy)
+		var om := ShaderMaterial.new()
+		om.shader = overlay
+		for mi in inst.find_children("*", "MeshInstance3D", true, false):
+			(mi as MeshInstance3D).material_overlay = om
+		return inst
 
 	func _fx_item() -> Node3D:
 		var HFx2 = load("res://scripts/hunt/hunt_fx.gd")
@@ -512,6 +599,17 @@ class PhoneWarm extends Node:
 		HFx2.circle_telegraph(fx, Vector3.ZERO, 0.5, 1.0)
 		HFx2.shockwave(fx, Vector3.ZERO, 0.5)
 		HFx2.puff(fx, Vector3.ZERO, Color(0.55, 0.0, 0.03), 2)
+		# FIGHT SMOOTH 3: an enemy's health bar and the tell's eye glint (first drawn mid-fight)
+		var e = EnemyScript.new()
+		e.set("main", null)
+		e._build_bar()
+		if e.hp_bar != null:
+			var bar: MeshInstance3D = e.hp_bar
+			e.remove_child(bar)
+			bar.visible = true
+			fx.add_child(bar)
+		e.free()
+		HFx2.glint(fx, Vector3.ZERO)
 		return fx
 
 	func _play_items() -> Node3D:
@@ -553,6 +651,9 @@ class PhoneWarm extends Node:
 				if it.get_parent() == null:
 					add_child(it)
 				live.append([it, 2])
+				for g in [it] + it.find_children("*", "GeometryInstance3D", true, false):
+					for k in load("res://scripts/prewarm.gd").drawn_keys(g):
+						warmed[k] = true
 				n += 1 if it is GeometryInstance3D else 3 # a body or an effect set counts for more
 		# keep them sub-pixel, right in front of the lens
 		var xf := cam.global_transform
