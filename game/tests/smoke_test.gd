@@ -1008,10 +1008,18 @@ func _locomotion_checks(main) -> bool:
 	var Loco = load("res://scripts/sol_locomotion.gd")
 	p.walk_mode = true
 	Input.action_press("move_forward")
-	for i in 40:
+	# wait for the speed and the blend to settle (from rest; 40 frames was a CI flake at 0.71 m/s)
+	var hs := 0.0
+	var bp := 0.0
+	for i in 150:
 		await physics_frame
-	var hs := Vector2(p.velocity.x, p.velocity.z).length()
-	var bp: float = ma.tree.get("parameters/loco/blend_position")
+		var hs_now := Vector2(p.velocity.x, p.velocity.z).length()
+		var bp_now: float = ma.tree.get("parameters/loco/blend_position")
+		var settled := i >= 40 and absf(hs_now - hs) < 0.02 and absf(bp_now - bp) < 0.02
+		hs = hs_now
+		bp = bp_now
+		if settled:
+			break
 	var loco = ma.bt.get_node("loco")
 	var walk_pt := -1.0
 	for i in loco.get_blend_point_count():

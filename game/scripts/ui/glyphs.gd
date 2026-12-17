@@ -113,7 +113,7 @@ static func line_width(font: Font, text: String, size: int, st := "") -> float:
 
 
 ## Draws one line (no newlines) starting at `pos` (left, baseline). Returns the width used.
-static func draw_text(ci: CanvasItem, font: Font, pos: Vector2, text: String, size: int, col: Color, outline := 0, st := "") -> float:
+static func draw_text(ci, font: Font, pos: Vector2, text: String, size: int, col: Color, outline := 0, st := "") -> float:
 	var x := pos.x
 	for part in parse(text):
 		if part is Dictionary:
@@ -187,7 +187,7 @@ const RIM := Color(0.86, 0.82, 0.76)
 
 
 ## Draws one glyph centred on `c`, `h` pixels tall.
-static func draw_glyph(ci: CanvasItem, font: Font, c: Vector2, token: String, h: float, st := "", alpha := 1.0) -> void:
+static func draw_glyph(ci, font: Font, c: Vector2, token: String, h: float, st := "", alpha := 1.0) -> void:
 	var r := resolve(token, st)
 	var shape: String = r[0]
 	var lab: String = r[1]
@@ -287,7 +287,7 @@ static func draw_glyph(ci: CanvasItem, font: Font, c: Vector2, token: String, h:
 			_centre_text(ci, font, c + Vector2(0, -1), lab, fs, rim)
 
 
-static func _centre_text(ci: CanvasItem, font: Font, c: Vector2, t: String, fs: int, col: Color) -> void:
+static func _centre_text(ci, font: Font, c: Vector2, t: String, fs: int, col: Color) -> void:
 	var sz := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
 	var asc := font.get_ascent(fs)
 	var desc := font.get_descent(fs)
@@ -297,7 +297,7 @@ static func _centre_text(ci: CanvasItem, font: Font, c: Vector2, t: String, fs: 
 static var _boxes := {}
 
 
-static func _round_rect(ci: CanvasItem, r: Rect2, rad: float, fill: Color, line: Color) -> void:
+static func _round_rect(ci, r: Rect2, rad: float, fill: Color, line: Color) -> void:
 	var key := "%s%s%d" % [fill.to_html(), line.to_html(), int(rad)]
 	var sb: StyleBoxFlat = _boxes.get(key)
 	if sb == null:
@@ -311,3 +311,62 @@ static func _round_rect(ci: CanvasItem, r: Rect2, rad: float, fill: Color, line:
 			_boxes.clear()
 		_boxes[key] = sb
 	ci.draw_style_box(sb, r)
+
+
+# ---------------------------------------------------------------- batched drawing
+## PHONE FPS 4: a recorder with the CanvasItem draw calls the glyph code uses. A line of glyphs drawn
+## straight onto a CanvasItem alternated shapes, outline text and text (each a different texture or
+## primitive), so every token broke the 2D batch: the key-hint strip alone was ~100 draw calls.
+## Recorded here and flushed in layers (fills, strokes, text outlines, text by size), the same
+## picture takes a handful. Order within a layer is kept, so overlapping shapes stack as before.
+class Batch extends RefCounted:
+	var fills: Array = []
+	var textures: Array = []
+	var strokes: Array = []
+	var outlines: Array = []
+	var texts := {} # font size -> [calls]
+
+	func draw_rect(r: Rect2, c: Color, filled := true, width := -1.0, aa := false) -> void:
+		(fills if filled else strokes).append(["draw_rect", [r, c, filled, width, aa]])
+
+	func draw_circle(p: Vector2, rad: float, c: Color) -> void:
+		fills.append(["draw_circle", [p, rad, c]])
+
+	func draw_colored_polygon(pts: PackedVector2Array, c: Color) -> void:
+		fills.append(["draw_colored_polygon", [pts, c]])
+
+	func draw_style_box(sb: StyleBox, r: Rect2) -> void:
+		fills.append(["draw_style_box", [sb, r]])
+
+	func draw_texture_rect(tex: Texture2D, r: Rect2, tile: bool, mod := Color.WHITE, transpose := false) -> void:
+		textures.append(["draw_texture_rect", [tex, r, tile, mod, transpose]])
+
+	func draw_line(a: Vector2, b: Vector2, c: Color, width := -1.0, aa := false) -> void:
+		strokes.append(["draw_line", [a, b, c, width, aa]])
+
+	func draw_arc(p: Vector2, rad: float, a0: float, a1: float, n: int, c: Color, width := -1.0, aa := false) -> void:
+		strokes.append(["draw_arc", [p, rad, a0, a1, n, c, width, aa]])
+
+	func draw_polyline(pts: PackedVector2Array, c: Color, width := -1.0, aa := false) -> void:
+		strokes.append(["draw_polyline", [pts, c, width, aa]])
+
+	func draw_string_outline(font: Font, pos: Vector2, t: String, al: int, w: float, fs: int, size: int, c: Color) -> void:
+		outlines.append(["draw_string_outline", [font, pos, t, al, w, fs, size, c]])
+
+	func draw_string(font: Font, pos: Vector2, t: String, al: int, w: float, fs: int, c: Color) -> void:
+		if not texts.has(fs):
+			texts[fs] = []
+		texts[fs].append(["draw_string", [font, pos, t, al, w, fs, c]])
+
+	func flush(ci: CanvasItem) -> void:
+		for list in [fills, textures, strokes, outlines]:
+			for cmd in list:
+				ci.callv(cmd[0], cmd[1])
+		for fs in texts:
+			for cmd in texts[fs]:
+				ci.callv(cmd[0], cmd[1])
+		fills.clear()
+		textures.clear()
+		strokes.clear()
+		outlines.clear()
+		texts.clear()

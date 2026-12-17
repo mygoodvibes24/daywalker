@@ -409,6 +409,9 @@ func _process(delta: float) -> void:
 	# VFX round: the hit's read is the kit's red EDGE pulse (vfx_kit.gd); the flat tint is only a hint now
 	vignette.color.a = maxf(damage_t * 0.15 * Settings.flash_scale(), low) # SETTINGS HOOK: reduced flashing
 	frenzy_tint.color.a = lerpf(frenzy_tint.color.a, 0.08 if p.frenzy_t > 0.0 else 0.0, 6.0 * real_dt) # the veins carry it
+	# a full-screen rect at alpha 0 still blends every pixel (and splits the HUD's 2D batches)
+	vignette.visible = vignette.color.a > 0.002
+	frenzy_tint.visible = frenzy_tint.color.a > 0.002
 	if debug_label != null:
 		_update_debug()
 	if started:
@@ -459,8 +462,14 @@ func _update_status(p, dt: float) -> void:
 
 
 func _draw_status() -> void:
+	# PHONE FPS 4: recorded and drawn in layers (fills, then strokes): ~30 2D batches became ~3
+	var c := Glyphs.Batch.new()
+	_draw_status_to(c)
+	c.flush(status)
+
+
+func _draw_status_to(c) -> void:
 	var p = main.player
-	var c := status
 	var x0 := 22.0 # bars start right of the icons
 	var outline := Color(0, 0, 0, 0.85)
 	var rim := Color(0.86, 0.74, 0.55, 0.55) if not Settings.high_contrast else Color(1, 1, 1, 0.95)
@@ -550,7 +559,7 @@ func _draw_status() -> void:
 		c.draw_line(Vector2(gx - 6, pyc + 2), Vector2(gx + 6, pyc + 2), Color(0.9, 0.84, 0.7), 1.6)
 
 
-static func _drop_icon(c: CanvasItem, at: Vector2, s: float, col: Color) -> void:
+static func _drop_icon(c, at: Vector2, s: float, col: Color) -> void:
 	var pts := PackedVector2Array([at + Vector2(0, -s * 1.15)])
 	for i in 9:
 		var a := lerpf(-0.15 * PI, 1.15 * PI, i / 8.0)
@@ -562,12 +571,12 @@ static func _drop_icon(c: CanvasItem, at: Vector2, s: float, col: Color) -> void
 	c.draw_colored_polygon(inner, col)
 
 
-static func _fang_icon(c: CanvasItem, at: Vector2, s: float, col: Color) -> void:
+static func _fang_icon(c, at: Vector2, s: float, col: Color) -> void:
 	for dx in [-s * 0.5, s * 0.5]:
 		c.draw_colored_polygon(PackedVector2Array([at + Vector2(dx - s * 0.42, -s * 0.8), at + Vector2(dx + s * 0.42, -s * 0.8), at + Vector2(dx, s)]), col)
 
 
-static func _sun_icon(c: CanvasItem, at: Vector2, s: float) -> void:
+static func _sun_icon(c, at: Vector2, s: float) -> void:
 	var col := Color(1.0, 0.85, 0.45)
 	c.draw_circle(at, s * 0.7, col)
 	for i in 8:

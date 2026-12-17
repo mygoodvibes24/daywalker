@@ -93,6 +93,7 @@ func _draw() -> void:
 		VERTICAL_ALIGNMENT_CENTER: y0 = (size.y - total) * 0.5
 		VERTICAL_ALIGNMENT_BOTTOM: y0 = size.y - total
 	var st := _style()
+	var batch := Glyphs.Batch.new() # drawn in layers: a few 2D batches, not several per token
 	for i in lines.size():
 		var w := Glyphs.line_width(font, lines[i], font_size, st)
 		var x := 0.0
@@ -100,4 +101,5 @@ func _draw() -> void:
 			HORIZONTAL_ALIGNMENT_CENTER: x = (size.x - w) * 0.5
 			HORIZONTAL_ALIGNMENT_RIGHT: x = size.x - w
 		var base := y0 + i * lh + lh * 0.5 + font_size * 0.36
-		Glyphs.draw_text(self, font, Vector2(x, base), lines[i], font_size, color, outline, st)
+		Glyphs.draw_text(batch, font, Vector2(x, base), lines[i], font_size, color, outline, st)
+	batch.flush(self)

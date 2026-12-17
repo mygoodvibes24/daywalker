@@ -35,6 +35,7 @@ func _process(_delta: float) -> void:
 
 
 func _draw() -> void:
+	var b := Glyphs.Batch.new() # PHONE FPS 4: drawn in layers (ui/glyphs.gd Batch)
 	var inv = main.inventory
 	var font := ThemeDB.fallback_font
 	var pad: bool = main.hud.using_pad
@@ -44,18 +45,19 @@ func _draw() -> void:
 	for i in inv.quick.size():
 		var q: Dictionary = inv.quick[i]
 		var r := Rect2(base + Vector2(i * (SLOT + 10.0), 0.0), Vector2(SLOT, SLOT))
-		draw_rect(r, Color(0.03, 0.02, 0.025, 0.72))
-		draw_rect(r, Color(0.55, 0.45, 0.35, 0.6), false, 1.5)
+		b.draw_rect(r, Color(0.03, 0.02, 0.025, 0.72))
+		b.draw_rect(r, Color(0.55, 0.45, 0.35, 0.6), false, 1.5)
 		if not q.is_empty():
-			draw_texture_rect(ItemDB.icon(q), r.grow(-5.0), false)
-			draw_string(font, r.position + Vector2(0, SLOT - 4.0), "x%d" % int(q.n), HORIZONTAL_ALIGNMENT_RIGHT, SLOT - 4.0, 14, Color(1, 0.95, 0.9))
+			b.draw_texture_rect(ItemDB.icon(q), r.grow(-5.0), false)
+			b.draw_string(font, r.position + Vector2(0, SLOT - 4.0), "x%d" % int(q.n), HORIZONTAL_ALIGNMENT_RIGHT, SLOT - 4.0, 14, Color(1, 0.95, 0.9))
 			var dose: Dictionary = inv.dose
 			if not dose.is_empty() and dose.inst == q:
 				var f: float = clampf(float(dose.t) / maxf(float(dose.use if dose.phase == "use" else dose.over), 0.01), 0.0, 1.0)
-				draw_arc(r.get_center(), SLOT * 0.62, -PI / 2.0, -PI / 2.0 + TAU * f, 32, Color(0.95, 0.1, 0.15, 0.9), 3.0, true)
-		Glyphs.draw_glyph(self, font, r.position + Vector2(SLOT * 0.5, -11.0), keys[i], 17.0, "", 0.9)
+				b.draw_arc(r.get_center(), SLOT * 0.62, -PI / 2.0, -PI / 2.0 + TAU * f, 32, Color(0.95, 0.1, 0.15, 0.9), 3.0, true)
+		Glyphs.draw_glyph(b, font, r.position + Vector2(SLOT * 0.5, -11.0), keys[i], 17.0, "", 0.9)
 	var d2: Dictionary = inv.dose
 	if not d2.is_empty() and d2.phase == "heal" and not inv.quick.has(d2.inst):
 		var c := base + Vector2(2.0 * (SLOT + 10.0) + SLOT * 0.5, SLOT * 0.5)
 		var f2: float = clampf(float(d2.t) / maxf(float(d2.over), 0.01), 0.0, 1.0)
-		draw_arc(c, 14.0, -PI / 2.0, -PI / 2.0 + TAU * f2, 24, Color(0.95, 0.1, 0.15, 0.9), 3.0, true)
+		b.draw_arc(c, 14.0, -PI / 2.0, -PI / 2.0 + TAU * f2, 24, Color(0.95, 0.1, 0.15, 0.9), 3.0, true)
+	b.flush(self)
