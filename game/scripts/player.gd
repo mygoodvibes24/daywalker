@@ -749,9 +749,10 @@ func _camera_tick(delta: float, real_dt: float) -> void:
 		_arm_hold = ARM_HOLD
 	_arm_cur = minf(_arm_cur, spring.spring_length) # ease back out from wherever a wall held it
 	var final_len := maxf(spring.spring_length - 0.55 * pk, minf(spring.spring_length, CAM_MIN_ARM))
+	var punch_amt := spring.spring_length - final_len # the punch-in's own pull (it stays sharp: _lens_ease leaves it out)
 	spring.spring_length = final_len
 	if final_len < CAM_MIN_ARM and _lens_q != null and not _lens_ok(spring.global_position + spring.global_transform.basis.z.normalized() * final_len, get_world_3d().direct_space_state):
-		spring.position.x = 0.0 # even the shoulder is in the wall (a one-sided collider): the lens goes to his head
+		_shoulder_in() # even the shoulder is in the wall (a one-sided collider): the lens goes to his head
 	# the spring places the lens on its next physics tick; place it now so a fast turn never shows a
 	# frame from inside the wall
 	# SMOOTHER GAMEPLAY 2: the arm's sphere cast again from where the pivot is this frame (the spring
@@ -761,7 +762,10 @@ func _camera_tick(delta: float, real_dt: float) -> void:
 	# (ARM_EASE m/s) rather than snapping in when the true cast touches, and whatever pulled it in, it
 	# eases back out through _arm_cur
 	var adir: Vector3 = spring.global_transform.basis.z.normalized()
-	var hard_len := _arm_cast(spring.global_position, adir, final_len, CAM_RADIUS)
+	# LENS GUARD EASE: the instant limit is the lens's own clearance (LENS_HARD_R, well clear of the
+	# near plane); the spring's fat CAM_RADIUS sphere is a comfort margin and only ever eases the arm in
+	# (through _arm_ant below), so a door frame or a lintel brushing the fat sphere no longer snaps it
+	var hard_len := _arm_cast(spring.global_position, adir, final_len, LENS_HARD_R)
 	var goal := maxf(_arm_goal, final_len)
 	var soft_len := _arm_cast(spring.global_position, adir, goal, CAM_RADIUS + ARM_SOFT)
 	var la := _lookahead(spring.global_position)
@@ -785,7 +789,7 @@ func _camera_tick(delta: float, real_dt: float) -> void:
 			if along >= CAM_MIN_ARM:
 				lens_z = along
 			else:
-				spring.position.x = 0.0
+				_shoulder_in()
 				if not _lens_ok(pivot.global_position + dirv * lens_z, space):
 					lens_z = _cam_search(pivot.global_position, dirv, lens_z, space)
 			spring.spring_length = lens_z # the spring's own physics tick places the lens no further out
@@ -793,6 +797,8 @@ func _camera_tick(delta: float, real_dt: float) -> void:
 		if lens_z < _arm_cur - 0.005:
 			_arm_hold = ARM_HOLD
 		_arm_cur = minf(_arm_cur, lens_z)
+	lens_z = _lens_ease(lens_z, punch_amt)
+	_shoulder_in_apply()
 	var toe: float = -OTS_TOE * shoulder_side * clampf(spring.position.x / OTS_SHOULDER, 0.0, 1.0) if ots else 0.0
 	camera.transform = Transform3D(Basis(Vector3.UP, toe), Vector3(0.0, 0.0, lens_z))
 	_self_fade()
@@ -805,6 +811,82 @@ var _arm_goal := 4.8
 const ARM_HOLD := 0.35
 const ARM_SOFT := 0.25
 const ARM_EASE := 4.0
+## LENS GUARD EASE: whatever pulls the lens in (a hard limit included), it gets there over a few frames
+## instead of in one: an exponential ease at LENS_IN_K /s on real time (the same curve at 30, 60 or 144
+## fps, however many physics ticks land in a frame), and it is never more than LENS_LAG_MAX behind
+## (the lens keeps LENS_HARD_R of air at its limit and the near plane needs ~0.08 m, so for those few
+## frames no wall shows). Out again at most LENS_OUT_MAX m/s (the eased limits upstream are slower).
+const LENS_HARD_R := 0.22
+const LENS_IN_K := 30.0
+const LENS_LAG_MAX := 0.6
+const LENS_OUT_MAX := 4.0
+const SHOULDER_IN_K := 30.0
+var _lens_s := -1.0
+var _lens_piv := Vector3.ZERO
+
+
+func _lens_ease(tgt: float, punch_amt: float) -> float:
+	var dt := _real_dt()
+	var raw := tgt + punch_amt # the geometry's limit without the punch-in (the punch stays sharp)
+	var pp: Vector3 = pivot.global_position
+	if _lens_s < 0.0 or pp.distance_to(_lens_piv) > INTERP_SNAP:
+		_lens_s = raw # the first frame, or a teleport (a door, a cutscene)
+	elif raw < _lens_s:
+		_lens_s = maxf(raw + (_lens_s - raw) * exp(-LENS_IN_K * dt), raw)
+		_lens_s = minf(_lens_s, raw + LENS_LAG_MAX)
+	else:
+		_lens_s = minf(raw, _lens_s + LENS_OUT_MAX * dt)
+	_lens_piv = pp
+	return maxf(_lens_s - punch_amt, 0.0)
+
+
+## The shoulder comes in toward `to` (0: his head), eased over a few frames (see LENS_IN_K): a wall at
+## his shoulder, or the last resort when even the shoulder point is in a wall. Several asks in a frame
+## keep the tightest; _shoulder_in_apply eases toward it once a frame.
+var _sx_in := INF
+
+
+func _shoulder_in(to := 0.0) -> void:
+	if absf(to) < absf(_sx_in):
+		_sx_in = to
+
+
+func _shoulder_in_apply() -> void:
+	if _sx_in == INF:
+		return
+	var to := _sx_in
+	_sx_in = INF
+	var x: float = spring.position.x
+	if absf(to) >= absf(x):
+		return
+	spring.position.x = to + (x - to) * exp(-SHOULDER_IN_K * _real_dt())
+
+
+var _fit_q: PhysicsShapeQueryParameters3D
+const FIT_RADII := [0.3, LENS_HARD_R, CAM_LENS, 0.08]
+
+
+## The largest sphere (rmax, or one of FIT_RADII) that fits round `pt` without touching a collider; 0
+## when even the smallest does not. A cast that starts already touching (a lintel just over his head, a
+## door jamb at the shoulder) reports no room at all: the casts start with a sphere that fits instead.
+func _fit_radius(pt: Vector3, rmax: float) -> float:
+	if _fit_q == null:
+		_fit_q = PhysicsShapeQueryParameters3D.new()
+		_fit_q.shape = SphereShape3D.new()
+		_fit_q.collision_mask = 1 | 512
+		_fit_q.exclude = [get_rid()]
+	var space := get_world_3d().direct_space_state
+	var sh := _fit_q.shape as SphereShape3D
+	_fit_q.transform = Transform3D(Basis(), pt)
+	sh.radius = rmax
+	if space.intersect_shape(_fit_q, 1).is_empty():
+		return rmax
+	for r in FIT_RADII:
+		if r < rmax:
+			sh.radius = r
+			if space.intersect_shape(_fit_q, 1).is_empty():
+				return r
+	return 0.0
 
 
 ## How far the camera's sphere gets from `o` along `dirv` (SpringArm3D's own cast, run this frame).
@@ -816,7 +898,10 @@ func _arm_cast(o: Vector3, dirv: Vector3, length: float, radius: float) -> float
 		_arm_q.shape = SphereShape3D.new()
 		_arm_q.collision_mask = spring.collision_mask
 		_arm_q.exclude = [get_rid()]
-	(_arm_q.shape as SphereShape3D).radius = radius
+	var r0 := _fit_radius(o, radius)
+	if r0 <= 0.0:
+		return 0.0
+	(_arm_q.shape as SphereShape3D).radius = r0
 	_arm_q.transform = Transform3D(Basis(), o)
 	_arm_q.motion = dirv * length
 	var r := get_world_3d().direct_space_state.cast_motion(_arm_q)
@@ -896,27 +981,40 @@ func _shoulder_clear() -> void:
 		_shoulder_q.exclude = [get_rid()]
 	var right: Vector3 = pivot.global_transform.basis.x.normalized()
 	var full: float = (OTS_SHOULDER if ots_camera() else CAM_SHOULDER) * shoulder_side
-	_shoulder_q.transform = Transform3D(Basis(), pivot.global_position)
-	_shoulder_q.motion = right * full
-	var r := space.cast_motion(_shoulder_q)
-	var hard: float = full * (r[0] if r.size() > 0 else 1.0)
+	var sph := _shoulder_q.shape as SphereShape3D
+	# LENS GUARD EASE: the instant limit keeps the lens's own clearance (LENS_HARD_R), from a sphere that
+	# fits round his head (a lintel over it no longer reads as "no room at his shoulder"); the fatter
+	# casts below ease the shoulder in
+	var r_hard := _fit_radius(pivot.global_position, LENS_HARD_R)
+	var hard := 0.0
+	if r_hard > 0.0:
+		sph.radius = r_hard
+		_shoulder_q.transform = Transform3D(Basis(), pivot.global_position)
+		_shoulder_q.motion = right * full
+		var r := space.cast_motion(_shoulder_q)
+		hard = full * (r[0] if r.size() > 0 else 1.0)
 	# SMOOTHER GAMEPLAY 2: a second, fatter cast sees the wall coming (SHOULDER_SOFT m sooner), so the
 	# shoulder eases in ahead of it instead of popping half a metre sideways in one frame; the hard
 	# limit above still holds at once if a wall gets there first (a sharp turn into a corner)
-	var sph := _shoulder_q.shape as SphereShape3D
-	sph.radius = CAM_RADIUS + SHOULDER_SOFT
-	var rs := space.cast_motion(_shoulder_q)
-	var soft_k: float = rs[0] if rs.size() > 0 else 1.0
-	sph.radius = CAM_RADIUS
+	_shoulder_q.transform = Transform3D(Basis(), pivot.global_position)
+	_shoulder_q.motion = right * full
+	sph.radius = _fit_radius(pivot.global_position, CAM_RADIUS + SHOULDER_SOFT)
+	var soft_k := 0.0
+	if sph.radius > 0.0:
+		var rs := space.cast_motion(_shoulder_q)
+		soft_k = rs[0] if rs.size() > 0 else 1.0
 	var la := _lookahead(pivot.global_position) # and from where he is walking to
 	if la != Vector3.ZERO:
-		_shoulder_q.transform = Transform3D(Basis(), pivot.global_position + la)
-		var rl := space.cast_motion(_shoulder_q)
-		soft_k = minf(soft_k, rl[0] if rl.size() > 0 else 1.0)
+		sph.radius = _fit_radius(pivot.global_position + la, CAM_RADIUS)
+		if sph.radius > 0.0:
+			_shoulder_q.transform = Transform3D(Basis(), pivot.global_position + la)
+			var rl := space.cast_motion(_shoulder_q)
+			soft_k = minf(soft_k, rl[0] if rl.size() > 0 else 1.0)
+	sph.radius = CAM_RADIUS
 	var want: float = minf(absf(hard), absf(full) * soft_k) * signf(full)
 	var dt := _real_dt()
-	if absf(hard) < absf(spring.position.x) and signf(hard) == signf(spring.position.x):
-		spring.position.x = hard
+	if absf(hard) < absf(spring.position.x) and signf(hard) != -signf(spring.position.x):
+		_shoulder_in(hard) # eased over a few frames, not one (LENS_IN_K)
 	elif absf(want) < absf(spring.position.x) and signf(want) == signf(spring.position.x):
 		spring.position.x = move_toward(spring.position.x, want, dt * 5.0)
 	else:
@@ -955,7 +1053,7 @@ func _camera_obstruction() -> void:
 		if want < spring.spring_length:
 			spring.spring_length = want
 		if want < 0.05 and _lens_q != null and not _lens_ok(o, get_world_3d().direct_space_state):
-			spring.position.x = 0.0
+			_shoulder_in()
 		return
 	var cp: Vector3 = camera.global_position
 	for e in main.enemies_root.get_children():
@@ -1003,7 +1101,7 @@ func _camera_obstruction() -> void:
 	# the last resort: pressed so tight that even the shoulder point is in the wall (a manor corner,
 	# smoke test 1 in 64 samples), the lens comes in to the middle of his head (he fades out there)
 	if want < 0.05 and _lens_q != null and not _lens_ok(o, get_world_3d().direct_space_state):
-		spring.position.x = 0.0
+		_shoulder_in()
 	# give back the ones the lens has left
 	cp = o + dirv * minf(spring.spring_length, spring.get_hit_length())
 	for e in cam_hidden.keys():
