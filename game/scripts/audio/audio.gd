@@ -331,7 +331,7 @@ func on_enemy_hurt(e: Node3D) -> void:
 		if randf() < 0.3:
 			play_at("wolf_growl", e.global_position, -4.0, 0.1)
 	elif randf() < 0.45:
-		play_at("grunt", e.global_position + Vector3(0, 1.5, 0), -5.0, 0.12)
+		FaceAnim.follow(e, play_at("grunt", e.global_position + Vector3(0, 1.5, 0), -5.0, 0.12), "grunt") # his jaw rides the grunt
 
 
 # ---------------------------------------------------------------- music
@@ -579,7 +579,8 @@ func enemy_bark(e: Node3D) -> void:
 	if sp.begins_with("leap"):
 		_later_on(POUNCE_DELAY, e, "pounce_whoosh", 0.0)
 	elif sp.begins_with("lunge"):
-		play_at("vamp_hiss", e.global_position, -3.0)
+		FaceAnim.follow(e, play_at("vamp_hiss", e.global_position, -3.0), "hiss")
+		FaceAnim.react(e, "snarl")
 		_later_on(LUNGE_DELAY, e, "lunge_whoosh", 0.0)
 		return
 	elif e.get("windup_t") != null and float(e.get("windup_t")) > 0.0:
@@ -591,7 +592,7 @@ func enemy_bark(e: Node3D) -> void:
 			play_at("wolf_growl", e.global_position, -2.0)
 		return
 	if randf() < 0.3:
-		play_at("vamp_hiss", e.global_position, -4.0)
+		FaceAnim.follow(e, play_at("vamp_hiss", e.global_position, -4.0), "hiss")
 	if randf() < 0.1 and not boss_active and duel_context() == "": # no street taunts over a boss fight's adds (QA2 #17)
 		get_node("/root/Dialogue").play_group("court_taunt_" if randf() < 0.4 else "vamp_taunt_")
 
@@ -835,6 +836,7 @@ const GUST_GAP := Vector2(22.0, 65.0) # s between gusts: now and then, never a c
 const BED_FADE := 1.4 # s for a bed to cross from silent to full
 
 const MapLayout = preload("res://scripts/map/map_layout.gd")
+const FaceAnim = preload("res://scripts/face_anim.gd") # mouths that move with the sounds they make
 
 var place := "" # where Sol is ("" = no scene with Sol, nothing plays)
 var covered := false # a roof right overhead out in the street (an awning, a porch, a gallery)

@@ -11,6 +11,7 @@ const ItemDBR = preload("res://scripts/items/item_db.gd") # RE-style: the borrow
 const HFx = preload("res://scripts/hunt/hunt_fx.gd") # settings hooks (shake, sprint toggle)
 const Vfx = preload("res://scripts/vfx_kit.gd") # the VFX kit: clash, hurt, punch
 const SolSheath = preload("res://scripts/sol_sheath.gd") # the sword on his back: draw / sheathe
+const Face = preload("res://scripts/face_anim.gd") # his mouth: the voiced jaw, the bite, pain, death
 const SolLoco = preload("res://scripts/sol_locomotion.gd") # walk / crouch speeds, the stick's walk band
 const SolOutfit = preload("res://scripts/sol_outfit.gd") # WARDROBE: clothes on the modular body
 const HandGrip = preload("res://scripts/sol_hand_grip.gd") # the fists closed round the weapon's grip
@@ -330,7 +331,7 @@ func _build_modular() -> bool:
 	for mi in model.find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	matte_coat(model)
-	load("res://scripts/face_anim.gd").attach(model, "sol", "sol") # blinks, the voiced jaw, the neck fix
+	Face.attach(model, "sol", "sol") # blinks, the voiced jaw, the mouth, the neck fix
 	hurt.connect(func(_amount, _src): mod_anim.hit())
 	sheath = SolSheath.new()
 	if sheath.setup(model):
@@ -2404,6 +2405,7 @@ func _bite(target) -> void:
 	visual.rotation.y = facing
 	bite_t = 0.55
 	shake = 0.22
+	Face.react(model_root, "bite") # the jaw opens wide into the lean, clamps on the throat, lets go
 	var blood: int = target.drain()
 	match blood:
 		0:
@@ -2502,6 +2504,8 @@ func take_damage(amount: float, _src) -> void:
 		hdir = global_position - (_src as Node3D).global_position
 	Vfx.player_hit(main, amount, hdir) # VFX: edge vignette, shake by damage, blood burst
 	Audio.on_player_hurt(amount) # AUDIO HOOK: the blow lands
+	if hp > 0.0:
+		Face.react(model_root, "pain")
 	Dialogue.on_player_hurt(hp / max_hp) # AUDIO HOOK
 	since_hurt = 0.0
 	invuln_t = 0.4
@@ -2518,6 +2522,7 @@ func _die() -> void:
 	dead = true
 	hp = 0.0
 	_force_stand()
+	Face.react(model_root, "death") # the jaw goes slack
 	Audio.on_player_died() # AUDIO HOOK
 	if mod_anim != null:
 		mod_anim.die()

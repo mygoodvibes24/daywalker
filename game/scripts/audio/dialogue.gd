@@ -88,6 +88,12 @@ func _load_env() -> void:
 		_env[k] = b
 
 
+## The loudness envelope of a clip (a voiced line, or a creature's hiss / grunt; face_anim.gd), 0..15
+## per frame at `_env_rate`; empty when none was built.
+func envelope(path: String) -> PackedByteArray:
+	return _env.get(path, PackedByteArray())
+
+
 ## How open `speaker`'s mouth is right now, 0..1 (face_anim.gd): 0 unless the line playing is theirs.
 ## A voiced line follows its clip's envelope; a subtitle-only line gets a syllable rhythm from its text.
 func mouth(speaker: String) -> float:

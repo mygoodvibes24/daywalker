@@ -7,6 +7,7 @@ const U = preload("res://scripts/util.gd")
 const Vfx = preload("res://scripts/vfx_kit.gd")
 const HFx = preload("res://scripts/hunt/hunt_fx.gd") # glints, blood spray, the soft landing cue
 const EnemyPose = preload("res://scripts/enemy_pose.gd") # the relaxed idle arms, breathing, the head look
+const Face = preload("res://scripts/face_anim.gd") # the mouth: hisses, pain, the slack jaw of the dead
 const PATH_BUDGET := 2 # FIGHT LAG: path queries a physics frame, all chasers together (see _chase)
 const REPATH_MOVE := 0.75 # FIGHT LAG: a goal that moved less than this keeps its path
 static var path_queries := 0 # (tests/fight_probe.gd counts them)
@@ -64,6 +65,17 @@ void fragment() {
 }
 """
 static var _fx_shader: Shader
+## The ash death's overlay: shaded grey over the body (a shader, so the face's jaw reaches it).
+const ASH_SHADER := """
+shader_type spatial;
+render_mode blend_mix, depth_draw_never, cull_back;
+uniform vec4 albedo : source_color = vec4(1.0, 1.0, 1.0, 0.0);
+void fragment() {
+	ALBEDO = albedo.rgb;
+	ALPHA = albedo.a;
+}
+"""
+static var _ash_shader: Shader
 ## QA2 #7: pressed up against Sol with the special ready, an enemy often hops back out of reach
 ## (BACKSTEP_CHANCE) and opens with it from there, so a player standing still sees it too.
 const BACKSTEP_CHANCE := 0.55
@@ -124,6 +136,7 @@ var body_color: Color
 var skin_color: Color
 var eye_color: Color
 var marker: MeshInstance3D
+var face: Node # face_anim.gd on the body (vampires and people), null on a wolf or a primitive body
 
 # Character models. *_anim.scn (tools/build_enemy_anims.gd) carries an auto-rigged skeleton and
 # real clips; the primitive bodies are the fallback. (The older *_rig.scn bodies were deleted in round 3.)
@@ -138,7 +151,7 @@ var model: Node3D
 var model_name := ""
 var skel: Skeleton3D
 var body_mesh: MeshInstance3D
-var overlay_mat: StandardMaterial3D # the ash-death overlay (shaded grey)
+var overlay_mat: ShaderMaterial # the ash-death overlay (shaded grey, ASH_SHADER)
 var fx_mat: ShaderMaterial # burn / transform tint plus the hit rim (FX_SHADER)
 var eye_att: BoneAttachment3D # the head bone the eyes (and the tell glint) ride
 var eye_mid := Vector3.ZERO # between the eyes, in eye_att's space
@@ -328,16 +341,12 @@ func _set_model(n: String) -> bool:
 				_foot_prev.append(skel.get_bone_global_pose(bone[fb]).origin)
 				_foot_floor.append(INF) # learnt from the clips
 	if overlay_mat == null:
-		overlay_mat = StandardMaterial3D.new()
-		overlay_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		overlay_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		overlay_mat.albedo_color = Color(1, 1, 1, 0)
+		overlay_mat = ShaderMaterial.new()
+		overlay_mat.shader = ash_shader()
+		overlay_mat.set_shader_parameter("albedo", Color(1, 1, 1, 0))
 	if fx_mat == null:
-		if _fx_shader == null:
-			_fx_shader = Shader.new()
-			_fx_shader.code = FX_SHADER
 		fx_mat = ShaderMaterial.new()
-		fx_mat.shader = _fx_shader
+		fx_mat.shader = fx_shader() # the hit rim opens its mouth with the face
 		fx_mat.set_shader_parameter("rim_color", HIT_RIM)
 	# glowing eyes ride the head bone
 	var r: float = model.get_meta("eye_radius", 0.011)
@@ -355,7 +364,27 @@ func _set_model(n: String) -> bool:
 		var e := U.part(att, _eye_meshes[r], eye_mat, off)
 		e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		eye_mid += off * 0.5
+	# the mouth (face_anim.gd): hisses bare the teeth, blows make him grimace, the dead hang slack-jawed
+	face = Face.attach(model, n) if n == "vampire" or n == "civilian" else null
 	return true
+
+
+## The overlays' shaders, with the face code (face_anim.gd overlay_variant: the jaw and the lips'
+## opening), shared by every enemy (prewarm.gd compiles them up front).
+static func fx_shader() -> Shader:
+	if _fx_shader == null:
+		var sh := Shader.new()
+		sh.code = FX_SHADER
+		_fx_shader = Face.overlay_variant(sh)
+	return _fx_shader
+
+
+static func ash_shader() -> Shader:
+	if _ash_shader == null:
+		var sh := Shader.new()
+		sh.code = ASH_SHADER
+		_ash_shader = Face.overlay_variant(sh)
+	return _ash_shader
 
 
 ## The live overlay: a tint (burning, the change) and the hit rim. No pass at all when both are off.
@@ -437,7 +466,13 @@ func _cue() -> void:
 		HFx.glint(eye_att, eye_mid + Vector3(0, 0, 0.02), Color(1.0, 0.22, 0.12) if kind == VAMPIRE else Color(1.0, 0.7, 0.2), 0.3 if wolf else 0.24, 0.24)
 	var a := get_node_or_null("/root/Audio")
 	if a != null:
-		a.play_at("wolf_growl" if wolf else ("vamp_hiss" if kind == VAMPIRE else "claw_swipe"), global_position, -5.0 if not wolf else -3.0, 0.12)
+		var p = a.play_at("wolf_growl" if wolf else ("vamp_hiss" if kind == VAMPIRE else "claw_swipe"), global_position, -5.0 if not wolf else -3.0, 0.12)
+		if kind == VAMPIRE and p != null:
+			Face.follow(self, p, "hiss") # the jaw rides the hiss
+	if kind == VAMPIRE:
+		Face.react(self, "snarl")
+	elif not wolf:
+		Face.react(self, "effort") # a man bares his teeth into the swing
 
 
 func _anim_strike() -> void:
@@ -980,7 +1015,7 @@ func _start_flip(to: Vector3, dist: float) -> void:
 		_play("backflip", 0.06, float(FLIP.speed), clip_t)
 	var a := get_node_or_null("/root/Audio")
 	if a != null:
-		a.play_at("vamp_hiss", global_position, -2.0, 0.1)
+		Face.follow(self, a.play_at("vamp_hiss", global_position, -2.0, 0.1), "hiss")
 	knockback = Vector3.ZERO
 
 
@@ -1129,7 +1164,7 @@ func _later_hiss(delay: float) -> void:
 		if not dead and special == "claw":
 			var a := get_node_or_null("/root/Audio")
 			if a != null:
-				a.play_at("vamp_hiss", global_position, -6.0, 0.15))
+				Face.follow(self, a.play_at("vamp_hiss", global_position, -6.0, 0.15), "hiss"))
 
 
 func _claw_rake(player, to: Vector3) -> void:
@@ -1490,6 +1525,7 @@ func take_hit(amount: float, dir: Vector3) -> void:
 		return
 	hp -= amount
 	_hit_feedback(amount, dir)
+	Face.react(self, "pain") # the blow lands on his face too
 	Audio.on_enemy_hurt(self) # AUDIO HOOK: a grunt or a snarl under the blow
 	windup_t = 0.0
 	engaged_t = 5.0
@@ -1623,6 +1659,7 @@ func _die(_drained: bool) -> void:
 	collision_layer = 0
 	collision_mask = 0
 	main.on_enemy_killed(self, _drained)
+	Face.react(self, "death") # the jaw goes slack and stays
 	# VFX: a pool spreads out from under the body (a vampire's ash death bleeds less)
 	Vfx.blood_pool(main, global_position, 1.1 if kind == VAMPIRE else 1.7)
 	Audio.on_enemy_died(self) # AUDIO HOOK
@@ -1634,13 +1671,11 @@ func _die(_drained: bool) -> void:
 		body_mesh.material_overlay = null
 	if kind == VAMPIRE:
 		if anim != null: # crumple into the fall while greying, then collapse to ash
-			overlay_mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
 			_ash_overlay()
-			tw.tween_property(overlay_mat, "albedo_color", Color(0.3, 0.3, 0.3, 0.92), 0.7)
+			tw.tween_property(overlay_mat, "shader_parameter/albedo", Color(0.3, 0.3, 0.3, 0.92), 0.7)
 		elif model != null: # turn to ash: grey, shaded overlay
-			overlay_mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
 			_ash_overlay()
-			tw.tween_property(overlay_mat, "albedo_color", Color(0.3, 0.3, 0.3, 0.92), 0.25)
+			tw.tween_property(overlay_mat, "shader_parameter/albedo", Color(0.3, 0.3, 0.3, 0.92), 0.25)
 			tw.parallel()
 		tw.tween_property(body_mat, "albedo_color", Color(0.25, 0.25, 0.25), 0.25)
 		tw.parallel().tween_property(skin_mat, "albedo_color", Color(0.3, 0.3, 0.3), 0.25)
@@ -1661,5 +1696,5 @@ func _die(_drained: bool) -> void:
 func _ash_overlay() -> void:
 	if body_mesh == null:
 		return
-	overlay_mat.albedo_color = Color(0.3, 0.3, 0.3, 0.05)
+	overlay_mat.set_shader_parameter("albedo", Color(0.3, 0.3, 0.3, 0.05))
 	body_mesh.material_overlay = overlay_mat

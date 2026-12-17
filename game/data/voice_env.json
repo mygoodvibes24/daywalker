@@ -1,5 +1,10 @@
 {
 "clips": {
+"res://assets/audio/sfx/grunt_1.ogg": "efeecbaa7",
+"res://assets/audio/sfx/grunt_2.ogg": "ffdbaa",
+"res://assets/audio/sfx/grunt_3.ogg": "ffddba70",
+"res://assets/audio/sfx/vamp_hiss.ogg": "0000000113439ddddddeeeefeffeff",
+"res://assets/audio/sfx/vampire_hiss.ogg": "33deeffffffffefeeeeefeedccaa98887776655333432210110210000000",
 "res://assets/audio/voice/bark_bite_1.ogg": "02abdeffffdddbbba7754332100000000286577addeff7a89ca3549cb97531000",
 "res://assets/audio/voice/bark_bite_2.ogg": "000009dcffffddedbddddeea5cecdceecb86321000",
 "res://assets/audio/voice/bark_dodge_1.ogg": "06998fffb77aba9969aabddba9875664310000",

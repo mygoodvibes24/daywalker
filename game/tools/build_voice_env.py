@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Precomputes a mouth envelope for every voiced line (data/dialogue.json) -> data/voice_env.json.
+"""Precomputes a mouth envelope for every voiced line (data/dialogue.json) and for the sounds a face
+makes (SFX below: hisses, grunts) -> data/voice_env.json.
 
 The jaw (scripts/face_anim.gd) reads it while the line plays: no audio-bus analyser, which the web
 build's sample playback would bypass anyway. 30 frames a second, one hex digit per frame (0-f):
@@ -19,9 +20,14 @@ RATE = 30  # envelope frames per second
 SR = 16000
 
 
-def decode(path: str) -> np.ndarray:
+# creature / body sounds a face moves to (scripts/face_anim.gd follow): a hiss is mostly air noise,
+# so these keep the band up to 7 kHz
+SFX = ["vamp_hiss", "vampire_hiss", "grunt_1", "grunt_2", "grunt_3"]
+
+
+def decode(path: str, top: int = 3500) -> np.ndarray:
     raw = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-ac", "1", "-ar", str(SR),
-                          "-af", "highpass=f=150,lowpass=f=3500", "-f", "s16le", "-"],
+                          "-af", "highpass=f=150,lowpass=f=%d" % top, "-f", "s16le", "-"],
                          check=True, capture_output=True).stdout
     return np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
 
@@ -51,6 +57,10 @@ def main() -> int:
         if not os.path.exists(p):
             continue
         out["clips"][a] = envelope(decode(p))
+    for name in SFX:
+        p = os.path.join(game, "assets", "audio", "sfx", name + ".ogg")
+        if os.path.exists(p):
+            out["clips"]["res://assets/audio/sfx/%s.ogg" % name] = envelope(decode(p, 7000))
     with open(os.path.join(game, "data", "voice_env.json"), "w") as f:
         json.dump(out, f, indent=0, sort_keys=True)
     print("voice envelopes: %d clips" % len(out["clips"]))

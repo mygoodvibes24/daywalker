@@ -13,6 +13,8 @@ extends Node
 const EnemyScript = preload("res://scripts/enemy.gd")
 const BossBase = preload("res://scripts/hunt/bosses/boss_base.gd")
 const HFx = preload("res://scripts/hunt/hunt_fx.gd")
+const FaceW = preload("res://scripts/face_anim.gd") # the faces' close-up mouth shaders
+const NpcLookW = preload("res://scripts/world/npc_look.gd")
 const FRAMES := 4
 
 static var _keep: Array = [] # resources held for the run
@@ -209,6 +211,32 @@ func _build() -> void:
 				for mi in inst.find_children("*", "MeshInstance3D", true, false):
 					(mi as MeshInstance3D).material_overlay = overlay if i % 2 == 0 else shaded
 			items.append(inst)
+			i += 1
+	# faces (face_anim.gd): the close-up face shaders with the lips' opening cut (FACE_HOLE), the mouth
+	# set and the face-aware hit / ash overlays, compiled here rather than the first time someone
+	# snarls near Sol
+	for fk in ["vampire", "civilian"]:
+		var fps := EnemyScript._model_scene(fk)
+		if fps == null:
+			continue
+		for ov in [null, EnemyScript.fx_shader(), EnemyScript.ash_shader()]:
+			var fi := fps.instantiate() as Node3D
+			if fi == null:
+				continue
+			_holder.add_child(fi)
+			if fk == "civilian":
+				NpcLookW.apply(fi, NpcLookW.random_look(i))
+			var face = FaceW.attach(fi, fk)
+			if face != null:
+				face.force_hole = true
+				face.hold_jaw = 0.2
+				face.hold_lip = 0.004
+			if ov != null:
+				var om := ShaderMaterial.new()
+				om.shader = ov
+				for mi in fi.find_children("*", "MeshInstance3D", true, false):
+					(mi as MeshInstance3D).material_overlay = om
+			items.append(fi)
 			i += 1
 	# every unique material in the world, plain + MultiMesh, with shadows
 	var mats := {}

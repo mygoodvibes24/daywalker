@@ -1016,6 +1016,8 @@ func take_hit(amount: float, _dir: Vector3) -> void:
 	_engage_fight()
 	hp -= amount
 	flash_t = 0.12
+	if hp > 0.0:
+		_faces("pain")
 	var hd := Vector3(_dir.x, 0.0, _dir.z)
 	if hd.length() < 0.01 and main != null and main.player != null:
 		hd = global_position - main.player.global_position
@@ -1031,6 +1033,13 @@ func take_hit(amount: float, _dir: Vector3) -> void:
 	if hp <= 0.0:
 		hp = 0.0
 		_die(false)
+
+
+## An expression (face_anim.gd EXPR) on every human-form body's face.
+func _faces(what: String) -> void:
+	for r in rigs:
+		if r.model != null and is_instance_valid(r.model):
+			load("res://scripts/face_anim.gd").react(r.model, what)
 
 
 ## Bosses can't be bitten (they never stagger); here for API parity.
@@ -1049,6 +1058,7 @@ func _die(drained: bool) -> void:
 	main.release_attack_token(self)
 	main.on_enemy_killed(self, drained)
 	died.emit(self)
+	_faces("death")
 	HFx.puff(main, global_position + Vector3(0, 1.5, 0), aura_color, 22, 0.3, 4.5)
 	HFx.explosion(main, global_position, 10.0, aura_color, "blood", 1.4) # VFX: it bursts
 	_sfx("boss_slam", global_position, 0.0) # AUDIO HOOK
