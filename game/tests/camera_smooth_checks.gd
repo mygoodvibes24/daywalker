@@ -192,11 +192,13 @@ func _walk(p, s: Sampler) -> void:
 	s.dbg = verbose
 	var yaw0: float = p.cam_yaw
 	var walking := true
+	var c0: float = s.clock
 	for f in 330:
 		await tree.process_frame
-		# the view sways on a fixed curve (no steering from his position: that would put the body's
-		# own steps into the input); he stops once he is down the hall
-		p.cam_yaw = yaw0 + 0.35 * sin(f / float(FPS) * 2.4)
+		# the view sways on a fixed curve of presentation time (no steering from his position: that
+		# would put the body's own steps into the input; not the frame index: uneven frames under load
+		# would turn into angle judder); he stops once he is down the hall
+		p.cam_yaw = yaw0 + 0.35 * sin((s.clock - c0) * 2.4)
 		to = goal - p.global_position
 		if walking and Vector2(to.x, to.z).length() < 1.2:
 			walking = false
