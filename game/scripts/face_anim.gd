@@ -81,7 +81,7 @@ const EXPR := {
 	"snarl": [[0.0, 0.0, 0.0], [0.16, 0.27, 0.0058], [0.55, 0.24, 0.0052], [0.95, 0.0, 0.0]],
 	"effort": [[0.0, 0.0, 0.0], [0.12, 0.05, 0.0035], [0.45, 0.04, 0.003], [0.75, 0.0, 0.0]],
 	"pain": [[0.0, 0.0, 0.0], [0.07, 0.15, 0.0032], [0.24, 0.12, 0.0026], [0.62, 0.0, 0.0]],
-	"bite": [[0.0, 0.0, 0.0], [0.13, 0.36, 0.0048], [0.22, 0.13, 0.0022], [0.5, 0.13, 0.002], [0.82, 0.0, 0.0]],
+	"bite": [[0.0, 0.0, 0.0], [0.17, 0.38, 0.0048], [0.28, 0.13, 0.0022], [0.52, 0.13, 0.002], [0.85, 0.0, 0.0]],
 	"death": [[0.0, 0.0, 0.0], [0.12, 0.2, 0.0022], [0.5, 0.21, 0.0008], [1.1, 0.16, 0.0]],
 }
 ## Sounds a face makes (follow): how far the envelope's 1.0 opens the jaw and lifts the lip.
@@ -142,10 +142,12 @@ float face_lipx(float fdx) {
 // triangles are, so the lips' inner edges never come out ragged.
 float face_open(vec3 rp, vec3 dp) {
 	float fdx = abs(rp.x - face_mouth.x);
-	float fmx = fdx / face_mouth.w;
+	float fmx = fdx / (face_mouth.w * 0.92);
 	float fm2 = fmx * fmx;
-	// parted lips (speech) are a flat slit rounding into the corners; a wide-open mouth is an oval
+	// parted lips (speech) are a flat slit rounding into the corners; a wide-open mouth is an oval.
+	// Where the lips turn back into the cheeks (seen in a three-quarter view) it closes: no cut there.
 	float fe = sqrt(max(1.0 - fm2 * mix(fm2, 1.0, smoothstep(0.008, 0.03, face_drop)), 0.0));
+	fe *= smoothstep(face_mouth.z - 0.026, face_mouth.z - 0.013, rp.z);
 	float fz = smoothstep(face_mouth.z - 0.03, face_mouth.z - 0.012, rp.z);
 	float ftop = face_mouth.y + face_lip * face_lipx(fdx) * fz * fe;
 	float fbot = face_mouth.y - face_drop * fe;
@@ -666,7 +668,7 @@ func follow_sound(p: Node, style: String) -> void:
 		var k := [[0.0, 0.0, 0.0], [minf(0.12, length * 0.3), st.jaw, st.lip], [maxf(length - 0.15, 0.15), st.jaw * 0.8, st.lip * 0.8], [length, 0.0, 0.0]]
 		_exprs.append({"k": k, "t": 0.0, "hold": false})
 		return
-	_sounds.append({"p": weakref(p), "env": env, "start": Time.get_ticks_msec(), "pitch": pitch, "jaw": float(st.jaw), "lip": float(st.lip), "len": length})
+	_sounds.append({"p": weakref(p), "stream": stream, "env": env, "start": Time.get_ticks_msec(), "pitch": pitch, "jaw": float(st.jaw), "lip": float(st.lip), "len": length})
 
 
 ## The loudness envelope (bytes 0..15 at Dialogue's rate) of a clip, empty if none was built.
@@ -722,8 +724,9 @@ func _target(delta: float) -> Vector2:
 		var s: Dictionary = _sounds[i]
 		var p = s.p.get_ref()
 		var t := (now - int(s.start)) / 1000.0 * float(s.pitch)
-		# done, or its pool slot was taken by another sound
-		if p == null or t > float(s.len) * float(s.pitch) + 0.1 or (t > 0.1 and not bool(p.get("playing"))):
+		# done, or its pool slot was taken by another sound (not `playing`: a busy or headless audio
+		# server can report a sound that is still going as stopped for a moment)
+		if p == null or not p.is_inside_tree() or p.get("stream") != s.stream or t > float(s.len) * float(s.pitch) + 0.1:
 			_sounds.remove_at(i)
 			continue
 		var v := _env_at(s.env, rate, t)
@@ -1001,7 +1004,7 @@ static func mouth_set(rig_: String) -> Array:
 	var cavity := Color(1.0, 0.0, 0.0, 0.0)
 	var tongue := Color(1.0, 0.0, 1.0, 0.0)
 	var z0 := mo.z - 0.0095 * s # the upper incisors' front, behind the lips
-	# the cavity: the inside of an ellipsoid behind the lips (seen through the gap, never in front)
+	# the cavity: the back half of an ellipsoid's inside, behind the lips (seen through the gap only)
 	_ellipsoid(up, Vector3(mo.x, mo.y - 0.008, mo.z - 0.034 * s), Vector3(w * 1.2, 0.03, 0.036 * s), cavity, true)
 	_ellipsoid(lo, Vector3(mo.x, mo.y - 0.0095, z0 - 0.021 * s), Vector3(w * 0.58, 0.0062, 0.02 * s), tongue, false)
 	# [width m, crown thickness m, edge y below the lip line (upper) / above (lower), shape]
@@ -1149,6 +1152,8 @@ static func _ellipsoid(st: SurfaceTool, c: Vector3, r: Vector3, col: Color, inwa
 	for i in rings:
 		for j in seg:
 			var k := (j + 1) % seg
+			if inward and pts[i][j][0].z > c.z + 0.0001 and pts[i][k][0].z > c.z + 0.0001 and pts[i + 1][k][0].z > c.z + 0.0001 and pts[i + 1][j][0].z > c.z + 0.0001:
+				continue # the cavity is only its back half: the front would poke out of a cheek seen from the side
 			_quad(st, pts[i][j], pts[i][k], pts[i + 1][k], pts[i + 1][j], col)
 
 

@@ -112,4 +112,131 @@ func run(t: SceneTree, m, c: Callable) -> bool:
 	# --- the meshes are untouched: same skinned arrays, never vertex-compressed
 	var fmt: int = f.mi.mesh.surface_get_format(0)
 	ok = _ok("faces: the head mesh is the original skinned mesh, not compressed", f.mi.skin != null and (fmt & Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES) == 0) and ok
+	ok = await _mouth_checks(f) and ok
+	return ok
+
+
+## Real time (the face's springs and sounds run on real time / delta, headless frames are short).
+func _wait(secs: float, f = null, rec: Dictionary = {}) -> void:
+	var t_end := Time.get_ticks_msec() + int(secs * 1000.0)
+	var prev := -1.0
+	var prev_ms := Time.get_ticks_msec()
+	while Time.get_ticks_msec() < t_end:
+		await tree.process_frame
+		if f == null:
+			continue
+		var j := float(f.jaw)
+		var l := float(f.lip)
+		if is_nan(j) or is_nan(l) or is_inf(j) or is_inf(l):
+			rec["nan"] = true
+		rec["peak"] = maxf(float(rec.get("peak", 0.0)), j)
+		rec["lip"] = maxf(float(rec.get("lip", 0.0)), l)
+		var now := Time.get_ticks_msec()
+		if prev >= 0.0 and now > prev_ms:
+			rec["speed"] = maxf(float(rec.get("speed", 0.0)), absf(j - prev) / ((now - prev_ms) / 1000.0))
+		if f.mouth_node != null and f.mouth_node.visible:
+			rec["shown"] = true
+		prev = j
+		prev_ms = now
+
+
+## The real mouth (face_anim.gd): expressions, the jaw riding a sound's loudness, the slack jaw of the
+## dead, the close-up cut and the mouth set, an enemy's face wired to its hiss / hurt / death.
+func _mouth_checks(f) -> bool:
+	var ok := true
+	var p = main.player
+	ok = _ok("mouth: FaceAnim.of(Sol) finds his face", Face.of(p) == f) and ok
+	var dlg = tree.root.get_node_or_null("Dialogue")
+	if dlg != null:
+		dlg.stop_all() # his own lines would move the jaw under these checks
+	var code: String = Face.UNIFORMS + Face.VERTEX + Face.HOLE + Face.FRAGMENT + Face.MOUTH_SHADER
+	ok = _ok("mouth: no pow() in the face and mouth shaders (NaN on Apple GPUs for a negative base)", not code.contains("pow(")) and ok
+	# the mouth set: every rig's teeth / tongue / cavity are finite and sit in the mouth
+	var geo := true
+	for rk in Face.RIGS:
+		var mo: Vector3 = Face.RIGS[rk].mouth
+		for m in Face.mouth_set(rk):
+			var v: PackedVector3Array = (m as ArrayMesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			for x in v:
+				if not (is_finite(x.x) and is_finite(x.y) and is_finite(x.z)) or x.distance_to(mo) > 0.1:
+					geo = false
+					break
+	ok = _ok("mouth: every rig's mouth set (teeth, gums, tongue, cavity) is finite and inside the mouth", geo) and ok
+	# rest
+	f.calm()
+	f.hold_jaw = -1.0
+	f.hold_lip = -1.0
+	await _wait(0.8)
+	ok = _ok("mouth: at rest the jaw and upper lip are closed (%.4f rad, %.5f m), the mouth set hidden" % [f.jaw, f.lip],
+		f.jaw < 0.002 and f.lip < 0.0002 and (f.mouth_node == null or not f.mouth_node.visible)) and ok
+	# a snarl, eased in and out
+	var r := {}
+	f.express("snarl")
+	await _wait(0.5, f, r)
+	var hole_ok: bool = not f.hole or (f.mat.shader.code.contains("FACE_HOLE") and r.get("shown", false))
+	ok = _ok("mouth: a snarl opens the jaw (%.3f rad) and bares the teeth (lip %.4f m), eased (top speed %.1f rad/s), no NaN; close up the lips really part (hole %s)" % [r.get("peak", 0.0), r.get("lip", 0.0), r.get("speed", 0.0), f.hole],
+		float(r.get("peak", 0.0)) > 0.18 and float(r.get("lip", 0.0)) > 0.003 and float(r.get("speed", 0.0)) < 8.0 and not r.get("nan", false) and hole_ok) and ok
+	await _wait(1.2)
+	ok = _ok("mouth: the snarl lets go and the mouth closes (%.4f rad)" % f.jaw, f.jaw < 0.003 and f.lip < 0.0003) and ok
+	# the bite: wide before it lands, then the clamp
+	f.express("bite")
+	var rb := {}
+	await _wait(0.3, f, rb)
+	var wide: float = rb.get("peak", 0.0)
+	await _wait(0.18)
+	var clamp_j: float = f.jaw
+	ok = _ok("mouth: Sol's bite opens wide first (%.3f rad) and clamps down after (%.3f)" % [wide, clamp_j], wide > 0.25 and clamp_j < wide - 0.08) and ok
+	await _wait(0.9)
+	# a vampire on the street: its face, the hiss it makes, a blow, its death
+	var tod: float = main.time_of_day
+	main.time_of_day = 0.9 # night: it must not burn
+	var e = load("res://scripts/enemy.gd").new()
+	e.main = main
+	e.kind = 0
+	# in front of the camera (an enemy the camera is inside is hidden), its AI held: the checks drive it
+	var cam: Camera3D = p.get_viewport().get_camera_3d()
+	var fwd := Vector3(0, 0, -1)
+	if cam != null:
+		fwd = -cam.global_transform.basis.z
+		fwd.y = 0.0
+		fwd = fwd.normalized() if fwd.length() > 0.01 else Vector3(0, 0, -1)
+	e.position = p.global_position + fwd * 2.5
+	main.enemies_root.add_child(e)
+	await _frames(3)
+	e.set_physics_process(false)
+	var ef = Face.of(e)
+	ok = _ok("mouth: a street vampire has a face (rig %s) on its body, its hit rim carries the face code" % [ef.rig if ef != null else "-"],
+		ef != null and ef.rig == "vampire" and ef.mat != null and e.fx_mat.shader.code.contains("face_jaw")) and ok
+	if ef != null:
+		await _wait(0.4)
+		# the hiss: silent for its first ~0.23 s (the clip's envelope), then the jaw opens with it
+		var a3 := AudioStreamPlayer3D.new()
+		a3.stream = load("res://assets/audio/sfx/vamp_hiss.ogg")
+		e.add_child(a3)
+		a3.play()
+		ef.follow_sound(a3, "hiss")
+		var r0 := {}
+		await _wait(0.12, ef, r0)
+		var early: float = r0.get("peak", 0.0)
+		var r1 := {}
+		await _wait(0.7, ef, r1)
+		ok = _ok("mouth: the jaw rides the hiss's loudness (%.3f rad in its silent start, %.3f once it sounds; face on %s), no NaN" % [early, r1.get("peak", 0.0), ef.active],
+			early < 0.02 and float(r1.get("peak", 0.0)) > 0.1 and not r1.get("nan", false)) and ok
+		a3.stop()
+		a3.queue_free()
+		await _wait(0.9)
+		ok = _ok("mouth: and closes when the hiss is over (%.4f rad)" % ef.jaw, ef.jaw < 0.003) and ok
+		var rh := {}
+		e.take_hit(1.0, Vector3.FORWARD)
+		await _wait(0.25, ef, rh)
+		ok = _ok("mouth: a blow makes the vampire grimace (jaw %.3f rad; face on %s, evading %s)" % [rh.get("peak", 0.0), ef.active, e.evading()], float(rh.get("peak", 0.0)) > 0.08) and ok
+		await _wait(0.8)
+		e._die(false)
+		await _wait(0.9)
+		ok = _ok("mouth: the dead vampire's jaw hangs slack and stays (%.3f rad)" % ef.jaw, ef.jaw > 0.1) and ok
+	if is_instance_valid(e):
+		main.enemies_root.remove_child(e)
+		e.free()
+	main.attack_tokens.clear()
+	main.time_of_day = tod
 	return ok

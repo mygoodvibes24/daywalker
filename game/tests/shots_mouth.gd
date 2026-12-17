@@ -74,6 +74,41 @@ func _initialize() -> void:
 			if st[0] in ["bite", "snarl"]: # the profile: does the chin swing into the neck?
 				cam.global_transform = Transform3D(Basis(), at + Vector3(0.42, -0.03, 0.0)).looking_at(at, Vector3.UP)
 				await _shot("mouth_%s_%s_side" % [k, st[0]])
+		# live: the jaw on its own, riding a sound (Sol: a voiced line; the vampire: a hiss), frames 0.15 s apart
+		if k == "sol" or k == "vampire":
+			f.hold_jaw = -1.0
+			f.hold_lip = -1.0
+			f.calm()
+			var at3: Vector3 = s.global_transform * (mo + Vector3(0, -0.012, 0))
+			cam.global_transform = Transform3D(Basis(), at3 + Vector3(0.0, 0.01, 0.36)).looking_at(at3, Vector3.UP)
+			var a3: AudioStreamPlayer3D = null
+			if k == "sol":
+				f.speaker = "sol"
+				var dl = root.get_node_or_null("Dialogue")
+				if dl != null:
+					for id in dl.lines:
+						var l: Dictionary = dl.lines[id]
+						if String(l.speaker) == "sol" and dl._env.has(String(l.get("audio", ""))) and float(l.get("duration", 0.0)) > 1.5:
+							dl.play(id)
+							print("live line ", id)
+							break
+			else:
+				a3 = AudioStreamPlayer3D.new()
+				a3.stream = load("res://assets/audio/sfx/vamp_hiss.ogg")
+				s.add_child(a3)
+				a3.play()
+				f.follow_sound(a3, "hiss")
+			var t0 := Time.get_ticks_msec()
+			for n in 8:
+				while Time.get_ticks_msec() - t0 < 150 * (n + 1):
+					await process_frame
+				await RenderingServer.frame_post_draw
+				root.get_texture().get_image().save_png("%s/mouth_%s_live_%d.png" % [out, k, n])
+				print("live %s t=%.2f jaw=%.3f lip=%.4f" % [k, (Time.get_ticks_msec() - t0) / 1000.0, f.jaw, f.lip])
+			if a3 != null:
+				a3.queue_free()
+			f.speaker = ""
+			f.hold_blink = 0.0
 		# a far shot: the painted gap, no mouth set
 		f.force_hole = false
 		f.hold_jaw = 0.24
