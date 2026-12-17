@@ -399,6 +399,13 @@ func _effects_pass_2(at: Vector3) -> bool:
 		ok = _ok("an opened coffin / crate holds what it gives (%d item(s) inside it, not on the street)" % got, got >= 1 and inside) and ok
 		for i in range(main.loot.ground_items.size() - 1, n0 - 1, -1):
 			main.loot._remove_item(main.loot.ground_items[i])
+		# shut it again as it was (its lid stands open otherwise, in a later check's way)
+		for mo in main.loot.motes: # and its Tithe motes gone (they would home in on Sol during a later check)
+			(mo.node as Node).queue_free()
+		main.loot.motes.clear()
+		await _frames(30) # the lid's swing done, then shut
+		c.lid.rotation = Vector3.ZERO
+		c.glow.visible = not keep_open
 		c.opened = keep_open
 	_clear() # nothing left to wander over to Sol during the checks after these
 	return ok
