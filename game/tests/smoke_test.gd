@@ -130,6 +130,7 @@ func _initialize() -> void:
 	ok = await load("res://tests/face_checks.gd").new().run(self, main, _check) and ok # round 5 Group L: blinks, the voice-driven jaw, Sol's neck seam
 	ok = await load("res://tests/grip_checks.gd").new().run(self, main, _check) and ok # Sol's sword hand: the grip through the fist, the guard above it
 	ok = await load("res://tests/slide_checks.gd").new().run(self, main, _check) and ok # SMOOTHER GAMEPLAY: foot slip in fights, the enemies' relaxed idle
+	ok = await load("res://tests/fight_checks.gd").new().run(self, main, _check) and ok # FIGHT SMOOTH 3: the phone warm-up covers a fight, drops built once, ADPCM SFX
 	ok = await _locomotion_checks(main) and ok
 	ok = await _menu_checks(main) and ok
 	ok = await load("res://tests/lair_checks.gd").new().run(self, _check) and ok # the walkable lair + the wardrobe

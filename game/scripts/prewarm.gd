@@ -15,6 +15,7 @@ const BossBase = preload("res://scripts/hunt/bosses/boss_base.gd")
 const HFx = preload("res://scripts/hunt/hunt_fx.gd")
 const FaceW = preload("res://scripts/face_anim.gd") # the faces' close-up mouth shaders
 const NpcLookW = preload("res://scripts/world/npc_look.gd")
+const MobileModeW = preload("res://scripts/mobile_mode.gd")
 const FRAMES := 4
 
 static var _keep: Array = [] # resources held for the run
@@ -555,6 +556,8 @@ class PhoneWarm extends Node:
 			queue.append(_body_item.bind(k, EnemyScript.fx_shader()))
 			if k == "vampire":
 				queue.append(_body_item.bind(k, EnemyScript.ash_shader()))
+				if not MobileModeW.on(): # (Mobile mode keeps the lips closed: face_anim.gd)
+					queue.append(_body_item.bind(k, null, true))
 		# a boss's overlay, plain (beasts) and with the face code (human-form bosses), on the same
 		# bodies: the field boss compiled it the moment it came into view
 		queue.append(_body_item.bind("werewolf", BossBase.overlay_shader()))
@@ -577,14 +580,22 @@ class PhoneWarm extends Node:
 		a.material_override = m
 		return a
 
-	func _body_item(k: String, overlay: Shader) -> Node3D:
+	func _body_item(k: String, overlay: Shader, hole := false) -> Node3D:
 		var ps: PackedScene = EnemyScript._model_scene(k)
 		var inst := ps.instantiate() as Node3D if ps != null else null
-		if inst == null or overlay == null:
+		if inst == null or (overlay == null and not hole):
 			return inst
 		add_child(inst)
 		if k != "werewolf":
-			FaceW.attach(inst, k) # the face's skin shader under the overlay (as on a street enemy)
+			var face = FaceW.attach(inst, k) # the face's skin shader under the overlay (as on a street enemy)
+			if face != null and hole:
+				# the parted lips (FACE_HOLE variant + the mouth set): a snarl up close, out of Mobile mode
+				face.force_hole = true
+				face._bind_material()
+				face.hole = true
+				face._apply_hole()
+		if overlay == null:
+			return inst
 		var om := ShaderMaterial.new()
 		om.shader = overlay
 		for mi in inst.find_children("*", "MeshInstance3D", true, false):

@@ -321,5 +321,8 @@ func run(t: SceneTree, m, c: Callable) -> bool:
 		keys.append("enemy_chase_attack") # (only if the chaser got to Sol: a kerb can stop him short)
 	for k in keys:
 		ok = _ok("slide: %s keeps its feet (%.1f cm/s of slip < %.0f)" % [k, results[k].rate, BAR], results[k].rate < BAR) and ok
+	# FIGHT SMOOTH 3: Sol's flinch plays above the hips only (sol_modular_anim.gd): his planted feet
+	# stay put (it read ~35 cm/s when the clip's foot shuffle played on them, ~0.3 after)
+	ok = _ok("slide: Sol's hit react leaves his feet planted (%.1f cm/s < 10)" % results.sol_hit_react.rate, results.sol_hit_react.rate < 10.0) and ok
 	PS.interp_on = interp0
 	return ok
