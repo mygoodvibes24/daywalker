@@ -90,6 +90,8 @@ static var invert_y := false
 static var camera_shake := 1.0 # 0..1
 static var camera_mode := 0 # 0 over-the-shoulder (the default, player.gd OTS_*), 1 classic chase camera
 static var camera_distance := 1.0 # the over-the-shoulder arm, 0.75..1.35 x OTS_ARM
+static var camera_follow := true # CAMERA FOLLOW: the camera eases round behind Sol as he walks (player.gd _follow_tick)
+static var camera_follow_strength := 1.0 # 0.25..2 x how firmly it turns
 static var aim_assist := true # soft-lock onto the nearest enemy when striking
 ## The key-hint strip: 0 Always, 1 First Hunt (on until the first Hunt is done), 2 Off. Contextual
 ## prompts ("[E] open") always show.
@@ -139,6 +141,7 @@ const SPEC := {
 	"mouse_sensitivity": ["controls", "f", 0.2, 3.0], "pad_sensitivity": ["controls", "f", 0.2, 3.0],
 	"touch_sensitivity": ["controls", "f", 0.2, 3.0], "invert_y": ["controls", "b"], "camera_shake": ["controls", "f", 0.0, 1.0],
 	"camera_mode": ["controls", "i", 0, 1], "camera_distance": ["controls", "f", 0.75, 1.35],
+	"camera_follow": ["controls", "b"], "camera_follow_strength": ["controls", "f", 0.25, 2.0],
 	"aim_assist": ["controls", "b"], "hint_mode": ["controls", "i", 0, 2], "button_icons": ["controls", "i", 0, 3], "hunt_cutscene": ["controls", "b"], "boss_entrances": ["controls", "i", 0, 2], "touch_size": ["controls", "f", 0.7, 1.4],
 	"touch_opacity": ["controls", "f", 0.2, 1.0], "touch_controls": ["controls", "b"],
 	"subtitles": ["audio", "b"], "mute_unfocused": ["audio", "b"],

@@ -418,7 +418,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		cam_yaw -= mm.relative.x * Settings.mouse_look()
 		cam_pitch = clampf(cam_pitch - mm.relative.y * Settings.mouse_look() * Settings.y_sign(), -1.1, 0.35)
 		if mm.relative.length() > 0.5:
-			_look_idle = 0.0
+			manual_look()
 	elif event.is_action_pressed("ui_cancel"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
@@ -436,7 +436,8 @@ func _physics_process(delta: float) -> void:
 	var day: bool = main.is_day()
 
 	var inp := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-	var dir := Basis(Vector3.UP, cam_yaw) * Vector3(inp.x, 0.0, inp.y)
+	_move_basis(inp)
+	var dir := Basis(Vector3.UP, cam_yaw + _move_off) * Vector3(inp.x, 0.0, inp.y)
 	if dir.length() > 1.0:
 		dir = dir.normalized()
 	var sprint_held := Input.is_action_pressed("sprint")
@@ -937,6 +938,100 @@ func _look_hint_tick(dt: float) -> void:
 	var want := atan2(-to.x, -to.z) + 0.18 # behind Sol, Lionel a touch left of him
 	cam_yaw = lerp_angle(cam_yaw, want, minf(1.6 * dt, 1.0))
 	cam_pitch = lerpf(cam_pitch, maxf(cam_pitch, -0.35), minf(1.6 * dt, 1.0))
+
+
+## CAMERA FOLLOW (owner, Dec 17: "the camera should move with the character"): while Sol walks and
+## nobody has steered the camera for FOLLOW_DELAY s, the yaw eases round behind his heading and the
+## pitch drifts back to FOLLOW_PITCH_HOME. Calm and weighty: the turn rate is FOLLOW_K x the yaw error
+## (gentle at a walk, firmer at a run), scaled by how sideways he is going (full to ~100 degrees off,
+## none within ~15 degrees of straight at the lens, so backing up never spins it), capped, and the
+## camera's own turn rate eases toward it over FOLLOW_TAU s (exponential on real time: the same curve at
+## 30, 60 or 144 fps, no snap in or out). Off with a lock-on, in a fight's framing, in a cutscene (his
+## physics off), with a look hint, mid-finisher / bite, and in Options (Settings.camera_follow). Mouse,
+## right stick and touch look (manual_look) override at once and hold it off for FOLLOW_DELAY s; so does
+## any other code that sets cam_yaw (a door, a cutscene, a test steering the view).
+## No feedback loop: the stick moves him relative to cam_yaw + _move_off. The follow's own turn goes into
+## _move_off the other way, so a held stick keeps him walking the same way in the world while the camera
+## swings behind him (he does not run circles); turning the stick, or letting it go, hands the offset
+## back (_move_basis), so once the camera is behind him "forward" is where he is going.
+const FOLLOW_DELAY := 0.5
+const FOLLOW_RAMP := 0.4 # s the follow fades in over once it may run
+const FOLLOW_K_WALK := 1.7 # 1/s: turn rate per radian of error, a walk / the run
+const FOLLOW_K_RUN := 2.6
+const FOLLOW_RATE_WALK := 1.3 # rad/s: the fastest it turns at a walk / a sprint
+const FOLLOW_RATE_RUN := 2.0
+const FOLLOW_TAU := 0.18 # s: the turn rate eases toward its target over this
+const FOLLOW_MIN_SPEED := 0.6 # m/s
+const FOLLOW_PITCH_HOME := -0.2
+const FOLLOW_PITCH_K := 0.9 # 1/s
+var _fol_gain := 0.0
+var _fol_v := 0.0 # rad/s: the follow's current turn rate
+var _fol_ext_t := 9.0 # s since something other than the follow set cam_yaw
+var _fol_yaw_seen := 0.0
+var _move_off := 0.0 # radians: the stick's frame = cam_yaw + this
+var _stick_prev := Vector2.ZERO
+var follow_turned := 0.0 # radians the follow has turned the camera (tests)
+
+
+## The player steered the camera (mouse, right stick, touch drag): the follow lets go at once.
+func manual_look() -> void:
+	_look_idle = 0.0
+	_fol_gain = 0.0
+	_fol_v = 0.0
+
+
+## The stick's frame (physics tick): the follow's turn is held in _move_off while the stick stays where
+## it is; as the stick turns (by up to as much as it turns) or is let go, the frame returns to the
+## camera's. Moving the stick from "right" to "up" once the camera is behind him keeps him going
+## straight; "down" turns him back toward the lens, as the screen says it should.
+func _move_basis(inp: Vector2) -> void:
+	if inp.length() < 0.15 or lock_target != null:
+		_move_off = 0.0
+		_stick_prev = Vector2.ZERO
+		return
+	if _stick_prev != Vector2.ZERO:
+		_move_off = move_toward(_move_off, 0.0, absf(_stick_prev.angle_to(inp)))
+	_stick_prev = inp
+
+
+func _follow_tick(dt: float) -> void:
+	if absf(wrapf(cam_yaw - _fol_yaw_seen, -PI, PI)) > 1e-5:
+		_fol_ext_t = 0.0 # someone else turned the camera (a lock-on, a door, the look hint, a test)
+	else:
+		_fol_ext_t += dt
+	if dt <= 0.0:
+		return
+	var hv := Vector2(walk_vel.x, walk_vel.z)
+	var spd := hv.length()
+	var steered := _look_idle < FOLLOW_DELAY or _fol_ext_t < FOLLOW_DELAY
+	var ok: bool = Settings.camera_follow and is_physics_processing() and not dead and not steered \
+		and lock_target == null and (look_hint == null or not is_instance_valid(look_hint)) \
+		and combat_k < 0.05 and finisher_t <= 0.0 and bite_t <= 0.0 and spd > FOLLOW_MIN_SPEED
+	if steered:
+		_fol_gain = 0.0
+		_fol_v = 0.0
+		return
+	_fol_gain = move_toward(_fol_gain, 1.0 if ok else 0.0, dt / FOLLOW_RAMP)
+	var want := 0.0
+	var run := clampf((spd - WALK) / (SPRINT - WALK), 0.0, 1.0)
+	var pace := clampf(spd / WALK, 0.35, 1.0) # a slow walk turns it gently
+	if _fol_gain > 0.0 and spd > 0.1:
+		var err := wrapf(atan2(-hv.x, -hv.y) - cam_yaw, -PI, PI)
+		var side := 1.0 - smoothstep(deg_to_rad(100.0), deg_to_rad(165.0), absf(err))
+		var k: float = lerpf(FOLLOW_K_WALK, FOLLOW_K_RUN, run) * pace * side * _fol_gain * clampf(Settings.camera_follow_strength, 0.0, 2.0)
+		var cap: float = lerpf(FOLLOW_RATE_WALK, FOLLOW_RATE_RUN, run) * pace
+		want = clampf(err * k, -cap, cap)
+	_fol_v = lerpf(want, _fol_v, exp(-dt / FOLLOW_TAU))
+	if absf(_fol_v) < 1e-4 and want == 0.0:
+		_fol_v = 0.0
+	var d := _fol_v * dt
+	if d != 0.0:
+		cam_yaw += d
+		_move_off = wrapf(_move_off - d, -PI, PI)
+		follow_turned += absf(d)
+	if _fol_gain > 0.0:
+		var pk := 1.0 - exp(-FOLLOW_PITCH_K * pace * _fol_gain * clampf(Settings.camera_follow_strength, 0.0, 2.0) * dt)
+		cam_pitch = lerpf(cam_pitch, FOLLOW_PITCH_HOME, pk)
 
 
 ## A heavy connect (a kick, a heavy or a finisher strike): a short punch-in of the arm and the FOV.
@@ -2545,11 +2640,13 @@ func _process(delta: float) -> void:
 	if lock_target != null and _lock_valid(lock_target):
 		pass
 	elif look.length() > 0.0:
-		_look_idle = 0.0
+		manual_look()
 		var curve := look * look.length() # finer control near center
 		cam_yaw -= curve.x * Settings.pad_yaw() * real_dt
 		cam_pitch = clampf(cam_pitch - curve.y * Settings.pad_pitch() * Settings.y_sign() * real_dt, -1.1, 0.35)
+	_follow_tick(real_dt)
 	_look_hint_tick(real_dt)
+	_fol_yaw_seen = cam_yaw
 	pivot.rotation = Vector3(cam_pitch, cam_yaw, 0.0)
 	if ots_camera():
 		_pivot_y = move_toward(_pivot_y, OTS_PIVOT_CROUCH if crouched else OTS_PIVOT, delta * 3.0)
