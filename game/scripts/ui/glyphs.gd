@@ -325,6 +325,8 @@ class Batch extends RefCounted:
 	var strokes: Array = []
 	var outlines: Array = []
 	var texts := {} # font size -> [calls]
+	# MOBILE MODE: rounded keycaps drawn square (a rect batches with its neighbours, a polygon doesn't)
+	var square: bool = load("res://scripts/mobile_mode.gd").on()
 
 	func draw_rect(r: Rect2, c: Color, filled := true, width := -1.0, aa := false) -> void:
 		(fills if filled else strokes).append(["draw_rect", [r, c, filled, width, aa]])
@@ -336,6 +338,18 @@ class Batch extends RefCounted:
 		fills.append(["draw_colored_polygon", [pts, c]])
 
 	func draw_style_box(sb: StyleBox, r: Rect2) -> void:
+		var flat := sb as StyleBoxFlat
+		if flat != null and square:
+			# a rounded, anti-aliased box is a polygon: its own draw call each. Square rects batch.
+			fills.append(["draw_rect", [r, flat.bg_color, true, -1.0, false]])
+			var w := float(flat.border_width_top)
+			if w > 0.0 and flat.border_color.a > 0.0:
+				var bc := flat.border_color
+				fills.append(["draw_rect", [Rect2(r.position, Vector2(r.size.x, w)), bc, true, -1.0, false]])
+				fills.append(["draw_rect", [Rect2(r.position + Vector2(0, r.size.y - w), Vector2(r.size.x, w)), bc, true, -1.0, false]])
+				fills.append(["draw_rect", [Rect2(r.position + Vector2(0, w), Vector2(w, r.size.y - 2.0 * w)), bc, true, -1.0, false]])
+				fills.append(["draw_rect", [Rect2(r.position + Vector2(r.size.x - w, w), Vector2(w, r.size.y - 2.0 * w)), bc, true, -1.0, false]])
+			return
 		fills.append(["draw_style_box", [sb, r]])
 
 	func draw_texture_rect(tex: Texture2D, r: Rect2, tile: bool, mod := Color.WHITE, transpose := false) -> void:
