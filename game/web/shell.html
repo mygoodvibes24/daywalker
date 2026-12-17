@@ -234,21 +234,19 @@ body {
 }());
 		</script>
 		<script>
-// Phones: the canvas is sized in device pixels (CSS size x devicePixelRatio). An iPhone's 3x made a
-// 2532x1170 canvas: every frame's 3D upscale, HUD and compositing ran at 3.2 million pixels. Capped
-// at 2x on touch-first screens (the engine reads window.devicePixelRatio for the canvas size, the
-// touch positions and the UI scale alike, so they stay in step). ?hidpi=1 keeps the full ratio.
+// iPHONE CRASH FIX (Dec 17): the phone build no longer overrides window.devicePixelRatio by default
+// (phone fps round 4 capped it at 2 on touch screens; the iPhone then aborted while loading with
+// "corrupted its heap memory area (address 0)"). The engine sees the browser's real ratio again, as in
+// every build the iPhone ran. The 2x cap stays as a test switch only: ?lowdpr=1.
 (function () {
 	try {
-		const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-		const keep = /[?&]hidpi=1/.test(window.location.search);
+		if (!/[?&]lowdpr=1/.test(window.location.search)) {
+			return;
+		}
 		const real = window.devicePixelRatio || 1;
-		if (coarse && !keep && real > 2) {
-			window.devicePixelRatio = 2;
-			if (window.devicePixelRatio !== 2) {
-				Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: function () { return 2; } });
-			}
-			console.log('Daywalker: canvas pixel ratio ' + real + ' -> 2 (phone)');
+		if (real > 2) {
+			Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: function () { return 2; } });
+			console.log('Daywalker: canvas pixel ratio ' + real + ' -> 2 (?lowdpr=1)');
 		}
 	} catch (e) { /* leave it */ }
 }());

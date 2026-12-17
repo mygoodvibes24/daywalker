@@ -213,10 +213,22 @@ func _web_context_running() -> bool:
 ## .wav (tools/sfx_to_wav.sh): every play() of an Ogg Vorbis clip set up a new decoder (its codebooks
 ## parsed again: 0.36 ms natively, a few ms on a phone, two or three times a hit). A .wav next to the
 ## .ogg wins.
+## iPHONE CRASH FIX: not on the web. There Godot 4.3 plays every AudioStreamWAV as a Web Audio
+## *sample* (audio/general/default_playback_type.web), decoding each whole clip into float buffers in
+## the engine and the browser: a path this game never used for its imported clips before (Ogg can't
+## be a sample) and the build the iPhone first crashed on. The web keeps the Ogg twins (the .wav files
+## are also left out of the Web export: export_presets.cfg exclude_filter).
+const WAV_ON_WEB := false
+
+
+static func use_wav() -> bool:
+	return WAV_ON_WEB or not OS.has_feature("web")
+
+
 func stream(path: String) -> AudioStream:
 	if not _streams.has(path):
 		var wav := DIR + path + ".wav"
-		var s = load(wav) if ResourceLoader.exists(wav) else load(DIR + path + ".ogg")
+		var s = load(wav) if use_wav() and ResourceLoader.exists(wav) else load(DIR + path + ".ogg")
 		_streams[path] = s
 	return _streams[path]
 

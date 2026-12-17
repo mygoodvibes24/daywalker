@@ -91,8 +91,21 @@ func run(tree: SceneTree, main, chk: Callable) -> bool:
 	var en_src := FileAccess.get_file_as_string("res://scripts/enemy.gd")
 	ok = _ok("enemies: drawn between physics ticks when physics runs under 60 Hz",
 		en_src.contains("func _interp_visual()") and en_src.contains("Engine.physics_ticks_per_second < 60")) and ok
-	# --- the phone canvas: devicePixelRatio capped at 2 on touch screens (web/shell.html)
+	# --- iPHONE CRASH FIX (Dec 17): the build the iPhone aborted on while loading ("corrupted its heap
+	# memory area (address 0)") had added two browser-dependent paths; both are off on the web again.
+	# 1. the shell no longer overrides window.devicePixelRatio by default (only ?lowdpr=1, for tests)
 	var shell := FileAccess.get_file_as_string("res://web/shell.html")
-	ok = _ok("web shell: phone canvas pixel ratio capped at 2 (?hidpi=1 keeps it)",
-		shell.contains("window.devicePixelRatio = 2") and shell.contains("hidpi=1") and shell.contains("(pointer: coarse)")) and ok
+	var gate := shell.find("lowdpr=1")
+	var dpr_at := shell.find("Object.defineProperty(window, 'devicePixelRatio'")
+	ok = _ok("web shell: no devicePixelRatio override unless ?lowdpr=1 (iPhone load crash)",
+		not shell.contains("window.devicePixelRatio = 2") and not shell.contains("(pointer: coarse)") \
+			and (dpr_at < 0 or (gate >= 0 and gate < dpr_at))) and ok
+	# 2. no imported WAV on the web (Godot 4.3 plays a WAV there as a Web Audio sample): Ogg there, and
+	#    the .wav twins are left out of the Web export
+	var au_src := FileAccess.get_file_as_string("res://scripts/audio/audio.gd")
+	var presets := FileAccess.get_file_as_string("res://export_presets.cfg")
+	var web_excl := presets.get_slice("[preset.0.options]", 0)
+	ok = _ok("web: fight SFX stay Ogg on the web, no .wav in the Web export (iPhone load crash)",
+		au_src.contains("const WAV_ON_WEB := false") and au_src.contains("use_wav() and ResourceLoader.exists(wav)") \
+			and web_excl.contains("name=\"Web\"") and web_excl.contains("assets/audio/sfx/*.wav")) and ok
 	return ok
