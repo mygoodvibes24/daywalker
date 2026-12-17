@@ -96,10 +96,18 @@ func run(tree: SceneTree, mobile: bool, seconds: float, matscan: bool, main_ = n
 	for e in main.enemies_root.get_children():
 		e.queue_free()
 	if hunt and OS.get_environment("FB_KEEP_DEPLOY") == "": # the Descent's fly-in is skipped, as a player does: the fight is on the street
-		for i in 30: await tree.process_frame
 		var h = main.get("hunt")
-		if h != null and h.get("deploy") != null and is_instance_valid(h.deploy) and h.deploy.has_method("finish"):
-			h.deploy.finish()
+		for i in 240: # the story flyover (hunt_story.gd), then the Descent (deploy.gd): both skipped as a player can
+			await tree.process_frame
+			if h == null:
+				break
+			var stv = h.get("story")
+			if stv != null and is_instance_valid(stv) and stv.get("playing") == true and stv.has_method("finish_intro"):
+				stv.finish_intro()
+			if h.get("deploy") != null and is_instance_valid(h.deploy) and h.deploy.get("playing") == true:
+				h.deploy.finish()
+			if String(h.get("state")) not in ["idle", "deploy"] and i > 20:
+				break
 		for i in 80: await tree.physics_frame # (a calm second: on a phone, loot.gd loads the next drop's model)
 	if own and mobile:
 		for i in 900: # the phone's warm-up (prewarm.gd PhoneWarm) runs out before the fight
