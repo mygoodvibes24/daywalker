@@ -121,6 +121,7 @@ static var large_text := false
 static var first_run := true # no settings file yet: auto-detect the tier
 static var probed := false # the first-run frame-time probe has run
 static var dyn_scale := 1.0 # the dynamic resolution scaler's current factor (x resolution_scale)
+static var test_physics_hz := 0 # tests: run the whole game at this tick rate (smoke_test.gd --physics30)
 static var uncapped := false # the benchmark measures raw frame cost: no FPS cap
 
 ## Every saved value: key -> [config section, type, min, max]. ("b" bool, "i" int, "f" float)
@@ -412,7 +413,7 @@ func _apply_engine_limits() -> void:
 		Engine.max_physics_steps_per_frame = 3
 	else:
 		Engine.max_physics_steps_per_frame = 6
-	Engine.physics_ticks_per_second = 60
+	Engine.physics_ticks_per_second = test_physics_hz if test_physics_hz > 0 else 60
 	MobileMode.engine_limits() # MOBILE MODE
 
 

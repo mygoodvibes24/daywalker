@@ -5,6 +5,10 @@ const SMOKE_SAVE := "user://smoke_save.json"
 const W_DATA = preload("res://scripts/items/wardrobe_data.gd")
 
 func _initialize() -> void:
+	if "--physics30" in OS.get_cmdline_user_args(): # Mobile mode's 30 Hz physics, without its graphics values
+		load("res://scripts/settings.gd").test_physics_hz = 30
+		Engine.physics_ticks_per_second = 30
+		print("SMOKE: physics at 30 Hz")
 	load("res://scripts/story/campaign.gd").memory_only = true # STORY: test Hunts never move a slot's campaign
 	# never touch the player's real save; start from a fresh one
 	load("res://scripts/progression.gd").save_path = SMOKE_SAVE
@@ -127,6 +131,7 @@ func _initialize() -> void:
 	ok = await load("res://tests/scale_checks.gd").new().run(self, main, _check) and ok # WORLD SCALE: Sol, doors, storeys, streets, cars, props
 	ok = await load("res://tests/desktop_checks.gd").new().run(self, main, _check) and ok # round 5 Group M: desktop presets, renderer per platform, tiers, sparkle, the Descent, Sol's light
 	ok = await load("res://tests/mobile_mode_checks.gd").new().run(self, main, _check) and ok # MOBILE MODE (testing only): phone values beyond Very Low
+	ok = await load("res://tests/phone_fps_checks.gd").new().run(self, main, _check) and ok # PHONE FPS 4: ?perf=1, 30 Hz physics, HUD batching, merges
 	ok = await load("res://tests/face_checks.gd").new().run(self, main, _check) and ok # round 5 Group L: blinks, the voice-driven jaw, Sol's neck seam
 	ok = await load("res://tests/grip_checks.gd").new().run(self, main, _check) and ok # Sol's sword hand: the grip through the fist, the guard above it
 	ok = await load("res://tests/slide_checks.gd").new().run(self, main, _check) and ok # SMOOTHER GAMEPLAY: foot slip in fights, the enemies' relaxed idle
@@ -1011,6 +1016,8 @@ func _locomotion_checks(main) -> bool:
 	# wait for the speed and the blend to settle (from rest; 40 frames was a CI flake at 0.71 m/s)
 	var hs := 0.0
 	var bp := 0.0
+	if Engine.physics_ticks_per_second != 60: # (diagnostics for the 30 Hz run)
+		print("  walk: Sol dead %s paused %s busy %s phys %s pos %s walk_vel %s ts %s menu %s" % [p.dead, paused, p.get("cutscene"), p.is_physics_processing(), str(p.global_position), str(p.walk_vel), Engine.time_scale, main.menu_open()])
 	for i in 150:
 		await physics_frame
 		var hs_now := Vector2(p.velocity.x, p.velocity.z).length()
@@ -1623,6 +1630,7 @@ func _cemetery_checks(main) -> bool:
 				break
 			if i == 60:
 				dlg.stop_all()
+				keeper._talk_cd = 0.0 # a try on a busy channel set his 14 s cooldown: let him try again
 		ok = _check("the groundskeeper speaks when Sol comes near (%s)" % dlg.subtitle_text(), keeper.spoke >= 1 and dlg.subtitle_text().begins_with("OLD AMOS")) and ok
 		dlg.stop_all()
 		root.get_node("Audio").unlocked = was_unlocked

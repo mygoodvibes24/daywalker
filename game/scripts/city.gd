@@ -1646,6 +1646,7 @@ func _static_box(size: Vector3, pos: Vector3, parent: Node3D = null) -> StaticBo
 ## One MeshInstance per chunk and shadow class, one surface per material.
 func _flush(prefix := "", parent: Node3D = null, offset := Vector3.ZERO) -> void:
 	var by_chunk := {}
+	var no_cast: bool = load("res://scripts/mobile_mode.gd").on()
 	for key in batches.keys():
 		var parts: PackedStringArray = key.split("|")
 		if prefix != "" and parts[0] != prefix:
@@ -1653,6 +1654,8 @@ func _flush(prefix := "", parent: Node3D = null, offset := Vector3.ZERO) -> void
 		var casts: bool = CASTS.get(parts[1], false)
 		if parts[0].begins_with("H"):
 			casts = false # frame budget: HLOD boxes never cast, so walls and roofs share one instance
+		if no_cast:
+			casts = false # MOBILE MODE: no shadows on a phone, so one instance (one draw per material) per chunk
 		var group := parts[0] + ("|cast" if casts else "|nocast")
 		if not by_chunk.has(group):
 			by_chunk[group] = []
