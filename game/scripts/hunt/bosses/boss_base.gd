@@ -26,6 +26,7 @@ extends CharacterBody3D
 ##   guard  {dur, riposte: attack}        blocks blade hits, ripostes; a kick breaks it
 
 const U = preload("res://scripts/util.gd")
+const Stride = preload("res://scripts/stride.gd") # ENEMY STRIDE: per-rig clip paces, the loop-seam fix
 const HFx = preload("res://scripts/hunt/hunt_fx.gd")
 const Vfx = preload("res://scripts/vfx_kit.gd")
 const ANIM_PATHS := {
@@ -301,6 +302,7 @@ func add_rig(n: String, scale_: float, parent: Node3D = null, eye := Color(1, 0.
 	if ap != null:
 		ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 		ap.playback_default_blend_time = 0.15
+		Stride.fix_loop_seams(ap) # (the street rigs' run / sprint froze a frame at each loop)
 		var lib := _boss_lib(n)
 		if lib != null and not ap.has_animation_library("boss"):
 			ap.add_animation_library("boss", lib)
@@ -1168,24 +1170,26 @@ func _animate(delta: float, spd: float) -> void:
 		if spd > 0.6:
 			want = "sprint" if spd > 7.5 else "run"
 		if want != loco:
-			_play_all(want, 0.2)
+			if want in ["run", "sprint"] and loco in ["run", "sprint"]:
+				# ENEMY STRIDE: from one gait to the other in step (stride.gd PHASE)
+				for r in rigs:
+					var ap: AnimationPlayer = r.anim
+					if ap != null and ap.has_animation(want) and ap.current_animation == loco:
+						var at := Stride.in_step(r.name, loco, ap.current_animation_position, ap.current_animation_length, want, ap.get_animation(want).length)
+						ap.play(want, 0.2)
+						ap.seek(at, true)
+					elif ap != null and ap.has_animation(want):
+						ap.play(want, 0.2)
+			else:
+				_play_all(want, 0.2)
 			loco = want
-		var s := 1.0
-		if want == "run":
-			s = clampf(spd / (4.2 * visual.scale.x * _body_scale()), 0.6, 1.6)
-		elif want == "sprint":
-			s = clampf(spd / (8.0 * _body_scale()), 0.8, 1.5)
+		# ENEMY STRIDE: each body's clip at its own pace for the ground it covers (stride.gd PACE; it was
+		# speed / 4.2 and / 8.0 clamped to 0.6-1.6x for every body: a big boss's feet skated)
 		for r in rigs:
 			if r.anim != null and r.anim.current_animation == want:
-				r.anim.speed_scale = s
+				r.anim.speed_scale = Stride.rate(r.name, want, spd, visual.scale.x * (r.model.scale.x if r.model != null else 1.0)) \
+						if want != "idle" else 1.0
 	_sway(delta)
-
-
-func _body_scale() -> float:
-	for r in rigs:
-		if r.model != null and not r.torso:
-			return maxf(r.model.scale.x, 0.5)
-	return 1.0
 
 
 ## Capes and manes lag behind the body: they flare back with speed and lift on a leap.

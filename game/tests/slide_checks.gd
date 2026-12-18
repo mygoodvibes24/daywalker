@@ -99,6 +99,7 @@ func measure(skel: Skeleton3D, ticks: int, step := Callable()) -> Dictionary:
 	var total := 0.0
 	var planted := 0
 	var spd_sum := 0.0
+	var per := [] # per sample: its slip speed (cm/s) or -1 off the ground (diagnostics)
 	if tracks.size() < 2:
 		return {"mean": 0.0, "total": 0.0, "planted": 0}
 	var lo := [INF, INF]
@@ -107,6 +108,7 @@ func measure(skel: Skeleton3D, ticks: int, step := Callable()) -> Dictionary:
 			lo[k] = minf(lo[k], smp[0].y)
 	for j in range(1, tracks[0].size()):
 		var dt: float = tracks[0][j][1]
+		per.append(-1.0)
 		if dt <= 0.0:
 			continue
 		# the stance foot: the lower one (above its own lowest point in the sample), not lifting or
@@ -122,8 +124,9 @@ func measure(skel: Skeleton3D, ticks: int, step := Callable()) -> Dictionary:
 			print("    tick %d foot %d slip %.3f m (%.3f, %.3f) body (%.3f, %.3f)" % [j, k, d, b.x - a.x, b.z - a.z, bo.x, bo.z])
 		total += d
 		spd_sum += d / dt
+		per[-1] = 100.0 * d / dt
 		planted += 1
-	return {"mean": 100.0 * spd_sum / maxf(planted, 1), "total": 100.0 * total, "planted": planted,
+	return {"mean": 100.0 * spd_sum / maxf(planted, 1), "total": 100.0 * total, "planted": planted, "per": per,
 		"rate": 100.0 * total / maxf(sim_t if drawn else ticks * TICK, 0.01)}
 
 
@@ -203,6 +206,34 @@ func _clear_dir(from: Vector3, dist: float) -> Vector3:
 	return Vector3.BACK
 
 
+## ENEMY STRIDE: an open bit of street near `from` for a body pacing round Sol (nothing within `r` m
+## at knee or chest height all the way round): the circling scenes ran into the start plaza's lipped
+## cover and read a body grinding on the spot, not its stride.
+func _open_spot(from: Vector3, r := 5.5) -> Vector3:
+	var space: PhysicsDirectSpaceState3D = main.get_world_3d().direct_space_state
+	for k in 9:
+		for j in (1 if k == 0 else 8):
+			var c := from + Vector3(sin(j * TAU / 8.0), 0.0, cos(j * TAU / 8.0)) * (k * 2.5)
+			var clear := true
+			for i in 16:
+				var d := Vector3(sin(i * TAU / 16.0), 0.0, cos(i * TAU / 16.0))
+				for h in [0.25, 1.2]:
+					var q := PhysicsRayQueryParameters3D.create(c + Vector3(0, h, 0), c + Vector3(0, h, 0) + d * r, 0xFFFF)
+					q.exclude = [main.player.get_rid()]
+					if not space.intersect_ray(q).is_empty():
+						clear = false
+						break
+				if not clear:
+					break
+			if clear:
+				# and street under it (a ray down from above finds the ground near Sol's height)
+				var q2 := PhysicsRayQueryParameters3D.create(c + Vector3(0, 3.0, 0), c + Vector3(0, -2.0, 0), 1)
+				var hit := space.intersect_ray(q2)
+				if not hit.is_empty() and absf(hit.position.y - from.y) < 0.3:
+					return Vector3(c.x, from.y, c.z)
+	return from
+
+
 func run(t: SceneTree, m, c: Callable) -> bool:
 	tree = t
 	main = m
@@ -225,7 +256,12 @@ func run(t: SceneTree, m, c: Callable) -> bool:
 	await _frames(2)
 	p.draw_sword()
 	await _frames(60)
+	# ENEMY STRIDE: the enemies' scenes read as drawn (after every node's _process): the per-tick read
+	# came before the enemies' own _process, so it saw the body a tick on and the clip (and the foot
+	# lock, which now pins the planted foot each frame) not yet; Sol's stay per tick
+	drawn = true
 	var swung: bool = await _scene_chase()
+	drawn = false
 	_clear_enemies()
 	_reset_sol(home)
 	p.invuln_t = 0.0
@@ -271,6 +307,7 @@ func run(t: SceneTree, m, c: Callable) -> bool:
 		if i == 0:
 			Input.action_release("move_forward")))
 	Input.action_release("move_forward")
+	drawn = true
 	await _scene_enemy_hit()
 	# --- enemy: circling while the attack tokens are taken
 	_clear_enemies()
@@ -289,28 +326,11 @@ func run(t: SceneTree, m, c: Callable) -> bool:
 		var sy := sk.get_bone_global_pose(sk.find_bone(side + "Arm")).origin.y
 		hang = hang and hy < ey - 0.12 and ey < sy - 0.12
 	ok = _ok("slide: an idle vampire's arms hang (hands below elbows below shoulders)", hang) and ok
-	e.special_cd = 99.0
-	e.flip_cd = 99.0
-	var hold := func(_i):
-		p.invuln_t = 99.0
-		main.attack_tokens.clear()
-		for k in takers:
-			main.attack_tokens[k] = true
-	for i in 30:
-		hold.call(i)
-		await tree.physics_frame
-	var circ := await measure(e.skel, 120, hold)
-	_report("enemy_circling", circ)
-	# the werewolf (changed) circling and the human Hollow, for the record
 	_clear_enemies()
-	takers[0] = await _spawn(0, p.global_position + Vector3(30, 0.4, 0))
-	takers[1] = await _spawn(0, p.global_position + Vector3(-30, 0.4, 0))
-	e = await _spawn(1, p.global_position + fwd * 4.0 + Vector3(0, 0.4, 0), false)
-	e.special_cd = 99.0
-	for i in 150:
-		hold.call(i)
-		await tree.physics_frame
-	_report("wolf_circling", await measure(e.skel, 120, hold))
+	_report("enemy_circling", await _scene_circle(0))
+	# the werewolf (changed) circling, for the record
+	_report("wolf_circling", await _scene_circle(1))
+	drawn = false
 	p.invuln_t = 0.0
 	_clear_enemies()
 	_reset_sol(home)
@@ -329,21 +349,82 @@ func run(t: SceneTree, m, c: Callable) -> bool:
 	return ok
 
 
-## A vampire chases in from 7 m and swipes. True if it got to Sol and swung.
-func _scene_chase(suffix := "") -> bool:
+## Two parked enemies far off holding both attack tokens, so a third can only pace round Sol. (They
+## no longer hand them back each tick: out of their band they did, and the "circling" one took a turn
+## and swung instead.)
+func _takers() -> Array:
 	var p = main.player
-	# --- enemy: a vampire chases in from 11 m and swipes
+	var takers := [await _spawn(0, p.global_position + Vector3(30, 0.4, 0)), await _spawn(0, p.global_position + Vector3(-30, 0.4, 0))]
+	for k in takers:
+		k.set_physics_process(false)
+	return takers
+
+
+## Holds the tokens for the takers (and Sol up) each tick of a scene.
+func _hold(takers: Array) -> Callable:
+	var p = main.player
+	return func(_i):
+		p.invuln_t = 99.0
+		p.hp = p.max_hp
+		main.attack_tokens.clear()
+		for k in takers:
+			main.attack_tokens[k] = true
+
+
+## A fresh enemy of `kind` at `pos`, ready to move: a werewolf has changed first (night; by day a man).
+func _fresh(kind: int, pos: Vector3, hold := Callable()):
+	var e = await _spawn(kind, pos, false)
+	if kind == 1 and not main.is_day():
+		var sp := 0.0
+		for i in 120: # the change (1.4 s): held where he stands
+			if e.speed > 0.0:
+				sp = e.speed
+			e.speed = 0.0
+			if hold.is_valid():
+				hold.call(i)
+			await tree.physics_frame
+		e.speed = sp
+		e.global_position = pos
+	e.special_cd = 99.0
+	e.claw_cd = 99.0
+	e.flip_cd = 99.0
+	if e.agent != null:
+		e.agent.avoidance_enabled = false
+		e.agent = null # (the test spot's navmesh and its avoidance are not what is measured)
+	return e
+
+
+## ENEMY STRIDE: an enemy of `kind` pacing round Sol (both tokens taken) on an open bit of street.
+func _scene_circle(kind: int) -> Dictionary:
+	var p = main.player
+	_clear_enemies()
+	var spot := _open_spot(home)
+	_reset_sol(spot)
+	var takers := await _takers()
+	var hold := _hold(takers)
+	var e = await _fresh(kind, spot + fwd * 4.0 + Vector3(0, 0.4, 0), hold)
+	e.orbit_sign = 1.0
+	for i in 40:
+		hold.call(i)
+		await tree.physics_frame
+	var r := await measure(e.skel, 120, hold)
+	print("  slide: %s circled %s (%s)" % [e.model_name, "at %.1f m" % e.global_position.distance_to(p.global_position), e.anim_state])
+	p.invuln_t = 0.0
+	_clear_enemies()
+	_reset_sol(home)
+	return r
+
+
+## A vampire (or `kind`) chases in from 7 m and swipes. True if it got to Sol and swung.
+func _scene_chase(suffix := "", kind := 0) -> bool:
+	var p = main.player
+	# --- enemy: a vampire chases in from 7 m and swipes
 	_clear_enemies()
 	_reset_sol(home)
 	p.invuln_t = 99.0
 	fwd = _clear_dir(home, 7.0)
 	var cdir := fwd
-	var e = await _spawn(0, home + cdir * 7.0 + Vector3(0, 0.4, 0), false)
-	e.agent.avoidance_enabled = false
-	e.agent = null # straight in (the test spot's navmesh is not what is measured)
-	e.special_cd = 99.0
-	e.claw_cd = 99.0
-	e.flip_cd = 99.0
+	var e = await _fresh(kind, home + cdir * 7.0 + Vector3(0, 0.4, 0))
 	e.attack_cd = 0.0
 	var chase := await measure(e.skel, 150, func(_i):
 		for k in main.attack_tokens.keys():
@@ -373,8 +454,13 @@ func _scene_enemy_hit(suffix := "") -> void:
 
 ## PHONE FPS 4b: the enemies' slip at Mobile mode's 30 Hz physics, as drawn (the model between
 ## ticks), each scene read at 60 Hz and then at 30 Hz with the same drawn-pose metric (it reads more
-## than run()'s per-tick one, which skips frames with no tick): the hit's knockback under the bar, and
-## the chase into the swipe no worse at 30 Hz than at 60 (its run stride slips at both rates).
+## than run()'s per-tick one, which skips frames with no tick): the hit's knockback under the bar.
+## ENEMY STRIDE (the owner hates sliding in fights): every street enemy's chase into its swing and its
+## pacing round Sol keep their feet, as drawn, at both rates: the vampire, the changed werewolf and
+## the Hollow (a werewolf by day, a man). Before this round the vampire's chase read ~93 cm/s at 60 Hz
+## and ~70-84 at 30, its circling ~41 / ~30 (the run's stride off the street's pace, a frozen frame at
+## each loop of the clips, a stepping body under a smoothly running clip at 60 Hz, the swing's step
+## stopped short of Sol, a circler running sideways to its path).
 func run_30hz(t: SceneTree, m, c: Callable) -> bool:
 	tree = t
 	main = m
@@ -396,12 +482,23 @@ func run_30hz(t: SceneTree, m, c: Callable) -> bool:
 		_clear_enemies()
 		_reset_sol(home)
 		await _frames(10)
-		swung[hz] = await _scene_chase("_%dhz" % hz)
+		swung["vampire_%d" % hz] = await _scene_chase("_%dhz" % hz)
 		_clear_enemies()
 		_reset_sol(home)
 		p.invuln_t = 0.0
 		await _frames(10)
 		await _scene_enemy_hit("_%dhz" % hz)
+		_report("enemy_circling_%dhz" % hz, await _scene_circle(0))
+		# the werewolf, changed (night)
+		swung["wolf_%d" % hz] = await _scene_chase("_wolf_%dhz" % hz, 1)
+		_report("wolf_circling_%dhz" % hz, await _scene_circle(1))
+		# the Hollow by day: a man
+		main.time_of_day = 0.5
+		await _frames(5)
+		swung["human_%d" % hz] = await _scene_chase("_human_%dhz" % hz, 1)
+		_report("human_circling_%dhz" % hz, await _scene_circle(1))
+		main.time_of_day = 0.9
+		await _frames(5)
 	_clear_enemies()
 	_reset_sol(home)
 	drawn = false
@@ -411,7 +508,18 @@ func run_30hz(t: SceneTree, m, c: Callable) -> bool:
 	var ok := true
 	var hr: float = results.enemy_hit_react_30hz.rate
 	ok = _ok("slide 30 Hz: an enemy's hit react keeps its feet, as drawn (%.1f cm/s of slip < %.0f; %.1f at 60 Hz)" % [hr, BAR, results.enemy_hit_react_60hz.rate], hr < BAR) and ok
-	if swung[30] and swung[60]:
+	for who in ["vampire", "wolf", "human"]:
+		var tag: String = "" if who == "vampire" else "_" + who
+		for hz in [60, 30]:
+			var ck := "enemy_chase_attack%s_%dhz" % [tag, hz]
+			if swung["%s_%d" % [who, hz]]: # (only if the chaser got to Sol and swung)
+				ok = _ok("slide %d Hz: the %s's chase into its swing keeps its feet, as drawn (%.1f cm/s of slip < %.0f)" % [hz, who, results[ck].rate, BAR], results[ck].rate < BAR) and ok
+			else:
+				ok = _ok("slide %d Hz: the %s chased in and swung" % [hz, who], false) and ok
+			var cc: String = ("enemy" if who == "vampire" else who) + "_circling_%dhz" % hz
+			ok = _ok("slide %d Hz: the %s pacing round Sol keeps its feet, as drawn (%.1f cm/s of slip < %.0f)" % [hz, who, results[cc].rate, BAR], results[cc].rate < BAR) and ok
+	# and Mobile mode's rate no worse than 60 Hz (it was the 60 Hz chase's only check: 93 cm/s passed)
+	if swung.vampire_30 and swung.vampire_60:
 		var c30: float = results.enemy_chase_attack_30hz.rate
 		var c60: float = results.enemy_chase_attack_60hz.rate
 		ok = _ok("slide 30 Hz: the chase into the swipe slips no more than at 60 Hz, as drawn (%.1f cm/s vs %.1f + 5; ~104 with no drawing between ticks)" % [c30, c60], c30 < c60 + 5.0) and ok

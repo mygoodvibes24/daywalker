@@ -87,10 +87,10 @@ func run(tree: SceneTree, main, chk: Callable) -> bool:
 		await tree.process_frame
 		ok = _ok("HUD: the damage vignette and Frenzy tint are hidden at alpha 0 (a full-screen blend each)",
 			(hud.vignette.visible == (hud.vignette.color.a > 0.002)) and (hud.frenzy_tint.visible == (hud.frenzy_tint.color.a > 0.002))) and ok
-	# --- enemies: at 60 Hz the model sits on the body (no offset); the 30 Hz offset is in enemy.gd
+	# --- enemies: drawn between physics ticks (30 Hz, and since ENEMY STRIDE at 60 Hz too: enemy.gd)
 	var en_src := FileAccess.get_file_as_string("res://scripts/enemy.gd")
-	ok = _ok("enemies: drawn between physics ticks when physics runs under 60 Hz",
-		en_src.contains("func _interp_visual()") and en_src.contains("Engine.physics_ticks_per_second < 60")) and ok
+	ok = _ok("enemies: drawn between physics ticks",
+		en_src.contains("func _interp_visual()") and en_src.contains("if interp_on:")) and ok
 	# --- iPHONE CRASH FIX (Dec 17): the build the iPhone aborted on while loading ("corrupted its heap
 	# memory area (address 0)") had added two browser-dependent paths; both are off on the web again.
 	# 1. the shell no longer overrides window.devicePixelRatio by default (only ?lowdpr=1, for tests)
