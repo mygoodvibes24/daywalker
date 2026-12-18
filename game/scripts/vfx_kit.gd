@@ -1375,6 +1375,10 @@ static func art_nova(m, at: Vector3, radius: float) -> void:
 	# bands with the camera's closeness so the screen-average stays under the cap
 	var cam: Camera3D = m.get_viewport().get_camera_3d() if m is Node and m.is_inside_tree() else null
 	var nk: float = clampf(cam.global_position.distance_to(at) / 4.0, 0.6, 1.0) if cam != null else 1.0
+	# ... and with a narrower lens (the 60-degree default since the scale pass), which also widens the
+	# ring's share of the frame
+	if cam != null:
+		nk *= clampf(tan(deg_to_rad(cam.fov) * 0.5) / tan(deg_to_rad(70.0) * 0.5), 0.75, 1.0)
 	k._sprite(FLAT, M_RING, Transform3D(flat, g), Color(silver.r, silver.g, silver.b, 0.95 * nk), 0.55, Vector3.ONE * 0.4, Vector3.ONE * radius, 2.4, 0.05)
 	k._sprite(FLAT, M_RING, Transform3D(flat, g + Vector3(0, 0.02, 0)), Color(0.85, 0.9, 1.0, 0.45 * nk), 0.4, Vector3.ONE * 0.3, Vector3.ONE * radius * 0.62, 2.0, 0.06)
 	k._sprite(PILLAR, M_PILLAR, Transform3D(Basis(), g + Vector3(0, 0.25, 0)), Color(silver.r, silver.g, silver.b, 0.22 * nk), 0.45, Vector3(0.4, 0.5, 0.4), Vector3(radius, 0.35, radius), 0.8)

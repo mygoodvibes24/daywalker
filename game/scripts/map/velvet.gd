@@ -8,6 +8,7 @@ extends RefCounted
 const Layout = preload("res://scripts/map/map_layout.gd")
 const Subway = preload("res://scripts/map/vesper_subway.gd") # VELVET UNDER HOOK
 const Club = preload("res://scripts/map/velvet_club.gd") # VELVET UNDER HOOK
+const WS = preload("res://scripts/world_scale.gd") # WORLD SCALE: the club doors sit in the Mile's shop floors
 
 const MILE_X := 150.0
 const Z0 := -60.0
@@ -281,15 +282,16 @@ static func _clubs(c, r: RandomNumberGenerator) -> void:
 			var n := Vector3(-side, 0, 0) # facing the Mile
 			c.ck = c._chunk_of(fx, cz)
 			var door := Vector3(fx, 0, cz)
-			# velvet curtains drawn back either side of the doorway
+			# velvet curtains drawn back either side of the doorway (a landmark's tall door, WS.GRAND_DOOR_H)
+			var dh := WS.GRAND_DOOR_H
 			var rt := Vector3.UP.cross(n).normalized()
 			var p = c._b("paint")
 			for s in [-1.0, 1.0]:
 				var a: Vector3 = door + n * 0.08 + rt * s * 1.4
 				var b: Vector3 = door + n * 0.08 + rt * s * 0.6
-				p.quad(a, a + Vector3(0, 3.2, 0), b + Vector3(0, 3.2, 0), b, n, Color(0.5, 0.02, 0.05))
-			c._b("shop").quad(door + n * 0.05 - rt * 0.6, door + n * 0.05 - rt * 0.6 + Vector3(0, 3.2, 0), door + n * 0.05 + rt * 0.6 + Vector3(0, 3.2, 0), door + n * 0.05 + rt * 0.6, n, Color.WHITE, c.shop_uv(2)[0], c.shop_uv(2)[1])
-			_marquee(c, door + Vector3(0, 3.7, 0) + n * 0.1, n, 4.2, [0, 2, 3][r.randi() % 3])
+				p.quad(a, a + Vector3(0, dh, 0), b + Vector3(0, dh, 0), b, n, Color(0.5, 0.02, 0.05))
+			c._b("shop").quad(door + n * 0.05 - rt * 0.6, door + n * 0.05 - rt * 0.6 + Vector3(0, dh, 0), door + n * 0.05 + rt * 0.6 + Vector3(0, dh, 0), door + n * 0.05 + rt * 0.6, n, Color.WHITE, c.shop_uv(2)[0], c.shop_uv(2)[1])
+			_marquee(c, door + Vector3(0, dh + 0.5, 0) + n * 0.1, n, 4.2, [0, 2, 3][r.randi() % 3])
 			# a red carpet to the kerb and ropes along it
 			c._b("paint").quad(door + rt * 0.8 + Vector3(0, 0.105, 0), door + rt * 0.8 + n * 2.0 + Vector3(0, 0.105, 0), door - rt * 0.8 + n * 2.0 + Vector3(0, 0.105, 0), door - rt * 0.8 + Vector3(0, 0.105, 0), Vector3.UP, Color(0.35, 0.02, 0.04))
 			_ropes(c, door + Vector3(0, 0.1, 0) + n * 1.2 + rt * 1.2, rt, 4.5)
@@ -300,8 +302,8 @@ static func _clubs(c, r: RandomNumberGenerator) -> void:
 			var nk: int = [0, 0, 2, 3][r.randi() % 4]
 			for s in [-1.0, 1.0]:
 				var base: Vector3 = door + rt * s * 2.6 + n * 0.12
-				c.beam(neon, base + Vector3(0, 4.6, 0), base + Vector3(0, 14.0, 0), 0.12, 0.12, Color.WHITE)
-			c.beam(neon, door - rt * 2.6 + n * 0.12 + Vector3(0, 4.6, 0), door + rt * 2.6 + n * 0.12 + Vector3(0, 4.6, 0), 0.1, 0.1, Color.WHITE)
+				c.beam(neon, base + Vector3(0, WS.GROUND_STOREY - 0.2, 0), base + Vector3(0, 14.0 + WS.GROUND_STOREY - 3.9, 0), 0.12, 0.12, Color.WHITE)
+			c.beam(neon, door - rt * 2.6 + n * 0.12 + Vector3(0, WS.GROUND_STOREY - 0.2, 0), door + rt * 2.6 + n * 0.12 + Vector3(0, WS.GROUND_STOREY - 0.2, 0), 0.1, 0.1, Color.WHITE)
 			for q in range(k0, neon.v.size()):
 				neon.t[q] = c.neon_uv(nk)
 			var pool = c._b("pool_neon")

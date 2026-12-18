@@ -117,7 +117,9 @@ func door() -> void:
 	var n: Vector3 = d.n
 	var along := Vector3(n.z, 0, -n.x)
 	print("door at ", d.pos, " h ", d.h, " w ", d.w)
-	await _pair("door", d.pos + n * 1.1 - along * 2.6, d.pos + n * 0.2 + Vector3(0, 1.0, 0))
+	# Sol on the step beside the door, turned three-quarters to it: the camera over his shoulder sees
+	# the door and its storey beside him
+	await _pair("door", d.pos + n * 1.5 - along * 1.6, d.pos + along * 0.4 + Vector3(0, 1.4, 0), 0.12)
 
 
 ## A shopfront on an ordinary (not Old Quarter) street: Sol on the sidewalk, the shop bays ahead.
