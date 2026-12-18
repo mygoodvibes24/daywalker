@@ -29,7 +29,7 @@ func _initialize() -> void:
 	root.add_child(main)
 	await process_frame
 	main.start_game()
-	main.time_of_day = 0.5
+	main.time_of_day = 0.9
 	Engine.physics_ticks_per_second = hz
 	for i in 30: await physics_frame
 	main.hud.visible = false
@@ -37,7 +37,8 @@ func _initialize() -> void:
 	sc.tree = self
 	sc.main = main
 	sc.check = func(n, c): return c
-	sc.home = main.player.global_position
+	sc.home = _open_spot(main.player.global_position)
+	print("shots spot ", sc.home)
 	cam = Camera3D.new()
 	cam.fov = 50.0
 	main.add_child(cam)
@@ -56,14 +57,35 @@ func _initialize() -> void:
 
 func _lower_foot(e) -> Vector3:
 	var best := Vector3.INF
-	for b in ["LeftFoot", "RightFoot", "mixamorig_LeftFoot", "mixamorig_RightFoot"]:
-		var i: int = e.skel.find_bone(b)
-		if i < 0:
-			continue
+	for i in e._feet:
 		var w: Vector3 = e.skel.global_transform * e.skel.get_bone_global_pose(i).origin
 		if w.y < best.y:
 			best = w
 	return best
+
+
+func _open_spot(from: Vector3, r := 7.5) -> Vector3:
+	var space: PhysicsDirectSpaceState3D = main.get_world_3d().direct_space_state
+	for k in 12:
+		for j in (1 if k == 0 else 8):
+			var c := from + Vector3(sin(j * TAU / 8.0), 0.0, cos(j * TAU / 8.0)) * (k * 2.5)
+			var clear := true
+			for i in 16:
+				var d := Vector3(sin(i * TAU / 16.0), 0.0, cos(i * TAU / 16.0))
+				for h in [0.25, 1.2, 3.0]:
+					var q := PhysicsRayQueryParameters3D.create(c + Vector3(0, h, 0), c + Vector3(0, h, 0) + d * r, 0xFFFF)
+					q.exclude = [main.player.get_rid()]
+					if not space.intersect_ray(q).is_empty():
+						clear = false
+						break
+				if not clear:
+					break
+			if clear:
+				var q2 := PhysicsRayQueryParameters3D.create(c + Vector3(0, 3.0, 0), c + Vector3(0, -2.0, 0), 1)
+				var hit := space.intersect_ray(q2)
+				if not hit.is_empty() and absf(hit.position.y - from.y) < 0.3:
+					return Vector3(c.x, from.y, c.z)
+	return from
 
 
 func _dot(at: Vector3) -> void:
@@ -88,7 +110,8 @@ func _shoot(e, tag: String, frames: int, every: int, frame_cam: Callable) -> voi
 		main.player.hp = main.player.max_hp
 		frame_cam.call()
 		await process_frame
-		if not is_instance_valid(e):
+		if not is_instance_valid(e) or e.dead:
+			print("shots: enemy gone at ", i)
 			return
 		var f: Vector3 = _lower_foot(e)
 		if f != Vector3.INF:
@@ -111,7 +134,7 @@ func _chase() -> void:
 	e.flip_cd = 99.0
 	var side: Vector3 = sc.fwd.cross(Vector3.UP).normalized()
 	var mid: Vector3 = sc.home + sc.fwd * 3.5
-	cam.global_position = mid + side * 5.0 + Vector3(0, 1.0, 0)
+	cam.global_position = mid + side * 4.5 + Vector3(0, 3.4, 0)
 	cam.look_at(mid + Vector3(0, 0.5, 0))
 	_clear_dots()
 	await _shoot(e, "chase_%dhz" % hz, 72, 6, func():
@@ -141,10 +164,10 @@ func _circle() -> void:
 		hold.call()
 		await physics_frame
 	_clear_dots()
-	await _shoot(e, "circle_%dhz" % hz, 96, 8, func():
+	await _shoot(e, "circle_%dhz" % hz, 72, 8, func():
 		hold.call()
 		var to: Vector3 = e.global_position - p.global_position
 		to.y = 0.0
 		var out_dir := to.normalized() if to.length() > 0.1 else Vector3.FORWARD
-		cam.global_position = e.global_position + out_dir * 3.2 + Vector3(0, 1.2, 0)
+		cam.global_position = e.global_position + out_dir * 3.0 + Vector3(0, 2.6, 0)
 		cam.look_at(e.global_position + Vector3(0, 0.4, 0)))

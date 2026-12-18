@@ -261,7 +261,7 @@ const STRIDE_FIX := 3.5 # m/s: the most the stride lock moves the body off its o
 const CLIP_FIX := 9.0 # m/s: the swing's lock (its step at a 5x tell, or a sprint planting into the wind-up)
 const MIN_GAP := 0.85 # m centre to centre: no lock carries him closer to Sol (the capsules touch at 0.75)
 ## A rig whose swipe clip steps in (the vampire's swing carries him ~0.95 m, most of it in the
-## follow-through): [m further out the swipe starts, m of room it wants past MIN_GAP]. Started at arm's
+## follow-through): [m further out a closing swipe starts, m of room it wants past MIN_GAP]. Started at arm's
 ## length the step was stopped short of Sol and the feet skated in place; now he swings from a little
 ## further out, and a vampire already in Sol's face takes a half step back first (it reads as spacing).
 const SWIPE_STEP := {"vampire": [0.5, 0.85]}
@@ -985,7 +985,7 @@ func _physics_process(delta: float) -> void:
 					special_cd = randf_range(1.0, 2.0) # swipe for now, think about it again soon
 			# (a chaser closing in judges the range half a tick ahead: at Mobile mode's 30 Hz a 7.6 m/s
 			# vampire covers 25 cm a tick, and ran on past it into a swing with no room for its step)
-			elif token and dist - 0.5 * move_v.length() * delta <= attack_range + float(SWIPE_STEP.get(model_name, [0.0, 0.0])[0]):
+			elif token and dist - 0.5 * move_v.length() * delta <= attack_range + (float(SWIPE_STEP.get(model_name, [0.0, 0.0])[0]) if move_v.length() > 1.0 else 0.0):
 				var room: bool = not SWIPE_STEP.has(model_name) or dist >= MIN_GAP + float(SWIPE_STEP[model_name][1])
 				if attack_cd <= 0.0 and kind == VAMPIRE and claw_cd <= 0.0 and speed > 0.0 and randf() < float(CLAW.chance) \
 						and anim != null and anim.has_animation("claw_combo"):

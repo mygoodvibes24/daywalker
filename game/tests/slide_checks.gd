@@ -483,6 +483,11 @@ func run_30hz(t: SceneTree, m, c: Callable) -> bool:
 		_reset_sol(home)
 		await _frames(10)
 		swung["vampire_%d" % hz] = await _scene_chase("_%dhz" % hz)
+		# a second run for the 30-vs-60 comparison below (one stray sample moves a single run ~5 cm/s)
+		_clear_enemies()
+		_reset_sol(home)
+		await _frames(10)
+		swung["vampire_%d" % hz] = await _scene_chase("_%dhz_b" % hz) and swung["vampire_%d" % hz]
 		_clear_enemies()
 		_reset_sol(home)
 		p.invuln_t = 0.0
@@ -520,7 +525,9 @@ func run_30hz(t: SceneTree, m, c: Callable) -> bool:
 			ok = _ok("slide %d Hz: the %s pacing round Sol keeps its feet, as drawn (%.1f cm/s of slip < %.0f)" % [hz, who, results[cc].rate, BAR], results[cc].rate < BAR) and ok
 	# and Mobile mode's rate no worse than 60 Hz (it was the 60 Hz chase's only check: 93 cm/s passed)
 	if swung.vampire_30 and swung.vampire_60:
-		var c30: float = results.enemy_chase_attack_30hz.rate
-		var c60: float = results.enemy_chase_attack_60hz.rate
-		ok = _ok("slide 30 Hz: the chase into the swipe slips no more than at 60 Hz, as drawn (%.1f cm/s vs %.1f + 5; ~104 with no drawing between ticks)" % [c30, c60], c30 < c60 + 5.0) and ok
+		var c30: float = (results.enemy_chase_attack_30hz.rate + results.enemy_chase_attack_30hz_b.rate) * 0.5
+		var c60: float = (results.enemy_chase_attack_60hz.rate + results.enemy_chase_attack_60hz_b.rate) * 0.5
+		ok = _ok("slide 30 Hz: the chase into the swipe slips no more than at 60 Hz, as drawn (%.1f cm/s vs %.1f + 5, two runs each; ~104 with no drawing between ticks)" % [c30, c60], c30 < c60 + 5.0) and ok
+		ok = _ok("slide 60 Hz: the vampire's second chase keeps its feet too (%.1f cm/s; at 30 Hz %.1f, < %.0f)" % [results.enemy_chase_attack_60hz_b.rate, results.enemy_chase_attack_30hz_b.rate, BAR],
+				results.enemy_chase_attack_60hz_b.rate < BAR and results.enemy_chase_attack_30hz_b.rate < BAR) and ok
 	return ok

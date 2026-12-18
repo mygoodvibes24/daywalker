@@ -1250,6 +1250,7 @@ func _move_checks(main) -> bool:
 	# without the parry the same wind-up lands
 	_clear_enemies(main)
 	e = _spawn(main, 0, p.global_position + Vector3(0, 0.4, 1.2))
+	e.claw_cd = 99.0 # (no claw combo of his own in the first frames: the wind-up waited it out)
 	for i in 3: await physics_frame
 	e.attack_cd = 9.0
 	e.strike_dir = Vector3(0, 0, -1)
