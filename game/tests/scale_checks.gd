@@ -1,8 +1,10 @@
 extends RefCounted
-## WORLD SCALE checks (scripts/world_scale.gd): the built world measured against Sol, at the
-## proportions of the owner's Resident Evil Requiem references. Sol's height (his skinned model,
-## node scale 1), every street door against him, the storey heights, a typical street, the parked
-## cars, street props, stair risers and the over-the-shoulder framing. Run from tests/smoke_test.gd.
+## WORLD SCALE checks (scripts/world_scale.gd): the built world measured against Sol. Grand
+## Southern streets round a 1.88 m man (the Dec 17 scale pass: "the buildings look small"): tall
+## doors with transoms, 5 m shop floors, ~4 m storeys, 3-4 storey Quarter fronts, heavy cornices,
+## 6 m lamps. Sol's height (his skinned model, node scale 1), every street door against him, the
+## storey heights, the built facades, a typical street, the parked cars, street props, stair risers,
+## the lens and the over-the-shoulder framing. Run from tests/smoke_test.gd.
 
 const WS = preload("res://scripts/world_scale.gd")
 
@@ -41,7 +43,7 @@ func run(t: SceneTree, m, chk: Callable) -> bool:
 		sol_h = a.end.y - p.global_position.y
 		ok = _ok("world scale: Sol stands %.2f m (node scale %s, %s)" % [sol_h, str(p.visual.scale), str(p.model_root.scale)],
 			sol_h > 1.72 and sol_h < 1.98 and p.visual.scale.is_equal_approx(Vector3.ONE) and p.model_root.scale.is_equal_approx(Vector3.ONE)) and ok
-	# --- doors: every street door is a real door next to him (RE: a 2.0-2.1 m door over a 1.8 m man)
+	# --- doors: every street door a tall Southern door next to him (2.6-3.0 m leaves, ~1.4-1.6x Sol)
 	var doors: Array = city.door_spots
 	var worst_r := 0.0
 	var best_r := 9.0
@@ -51,16 +53,32 @@ func run(t: SceneTree, m, chk: Callable) -> bool:
 		worst_r = maxf(worst_r, r)
 		best_r = minf(best_r, r)
 		wide_ok = wide_ok and float(d.w) >= 0.8 and float(d.w) <= 1.8
-	ok = _ok("world scale: %d street doors, door/Sol height %.2f-%.2f (real 1.1-1.35), widths 0.8-1.8 m %s" % [doors.size(), best_r, worst_r, wide_ok],
-		doors.size() > 20 and best_r >= 1.1 and worst_r <= 1.35 and wide_ok) and ok
+	ok = _ok("world scale: %d street doors, door/Sol height %.2f-%.2f (real 1.35-1.65), widths 0.8-1.8 m %s, transom to %.2f m" % [doors.size(), best_r, worst_r, wide_ok, WS.DOOR_H + WS.TRANSOM],
+		doors.size() > 20 and best_r >= 1.35 and worst_r <= 1.65 and wide_ok and WS.DOOR_H >= 2.6 and WS.DOOR_H <= 2.9
+		and WS.TRANSOM >= 0.4 and WS.DOOR_H + WS.TRANSOM < WS.SHOP_TOP_QUARTER) and ok
 	var tower_door: float = load("res://scripts/map/clock_tower.gd").DOOR_H
-	ok = _ok("world scale: landmark doors %.2f m (clock tower) stay under 1.6x Sol" % tower_door, tower_door / sol_h < 1.6 and tower_door > 2.0) and ok
-	# --- storeys: the street floor and the floors above at real heights (RE: ~3 m storeys)
+	ok = _ok("world scale: landmark doors %.2f m (clock tower) over the street doors, under 2x Sol" % tower_door,
+		tower_door / sol_h < 2.0 and tower_door > WS.DOOR_H + 0.3) and ok
+	# --- storeys: grand street floors and the floors above (French Quarter: 4.5-5.5 m / 3.6-4.2 m)
 	var storeys := [WS.STOREY, WS.STOREY_QUARTER, WS.STOREY_VELVET, WS.STOREY_DOCKS]
 	var grounds := [WS.GROUND_STOREY, WS.GROUND_STOREY_QUARTER, WS.GROUND_STOREY_DOCKS]
-	ok = _ok("world scale: upper storeys %s m (2.9-3.7), street floors %s m (3.6-4.6), shopfronts %.2f/%.2f m" % [str(storeys), str(grounds), WS.SHOP_TOP, WS.SHOP_TOP_QUARTER],
-		storeys.all(func(s): return s >= 2.9 and s <= 3.7) and grounds.all(func(g): return g >= 3.6 and g <= 4.6)
-		and WS.SHOP_TOP < 3.1 and WS.SHOP_TOP_QUARTER < 3.1 and WS.DOOR_H < WS.SHOP_TOP) and ok
+	ok = _ok("world scale: upper storeys %s m (3.6-4.3), street floors %s m (4.5-5.5), shopfronts %.2f/%.2f m (3.3-3.9), cornice %.2f m" % [str(storeys), str(grounds), WS.SHOP_TOP, WS.SHOP_TOP_QUARTER, WS.CORNICE],
+		storeys.all(func(s): return s >= 3.6 and s <= 4.3) and grounds.all(func(g): return g >= 4.5 and g <= 5.5)
+		and WS.SHOP_TOP >= 3.3 and WS.SHOP_TOP_QUARTER <= 3.9 and WS.DOOR_H < WS.SHOP_TOP and WS.CORNICE >= 0.8
+		and WS.SHOP_TOP < WS.GROUND_STOREY - 1.0) and ok
+	# --- the built facades: the Old Quarter's fronts 3-4 storeys in the main (11-19 m to the roof
+	# line), the ordinary streets taller, and the colliders the generator returned match
+	var q_h: Array = []
+	var m_h: Array = []
+	for b in city.blocks:
+		for h in b.heights:
+			(q_h if b.district == "quarter" else m_h).append(float(h))
+	q_h.sort()
+	m_h.sort()
+	var q_med: float = q_h[q_h.size() / 2] if not q_h.is_empty() else 0.0
+	var m_med: float = m_h[m_h.size() / 2] if not m_h.is_empty() else 0.0
+	ok = _ok("world scale: %d Old Quarter fronts, median %.1f m to the parapet (%.1f-%.1f); %d others, median %.1f m" % [q_h.size(), q_med, q_h[0] if not q_h.is_empty() else 0.0, q_h[-1] if not q_h.is_empty() else 0.0, m_h.size(), m_med],
+		q_h.size() > 20 and q_med >= 12.0 and q_med <= 20.0 and q_h[0] >= 9.0 and m_med > q_med) and ok
 	# --- a typical street: two lanes, sidewalks, facades (the Old Quarter's real ~12 m)
 	var road: float = 2.0 * city.ROAD_HALF
 	var walk: float = city.FACADE - city.ROAD_HALF
@@ -98,7 +116,7 @@ func run(t: SceneTree, m, chk: Callable) -> bool:
 			if nm.begins_with(key) and not prop_h.has(key):
 				var ab: AABB = mm.get_instance_transform(0) * mm.mesh.get_aabb()
 				prop_h[key] = snappedf(ab.size.y, 0.01)
-	var rng := {"Props_lamp": [3.5, 6.0], "hydrant": [0.5, 1.0], "dumpster": [0.9, 1.7], "news_box": [0.8, 1.4], "Props_alley_dumpster": [0.9, 1.7]}
+	var rng := {"Props_lamp": [5.3, 6.5], "hydrant": [0.5, 1.0], "dumpster": [0.9, 1.7], "news_box": [0.8, 1.4], "Props_alley_dumpster": [0.9, 1.7]}
 	var props_ok := prop_h.size() >= 2
 	for k in prop_h:
 		props_ok = props_ok and prop_h[k] >= rng[k][0] and prop_h[k] <= rng[k][1]
@@ -106,7 +124,10 @@ func run(t: SceneTree, m, chk: Callable) -> bool:
 	# --- furniture and stairs: tables, crates, risers (real: 0.75 m tables, 0.17-0.18 m risers)
 	ok = _ok("world scale: table %.2f m, crate %.2f m, stair riser %.3f / tread %.2f m" % [WS.TABLE_H, WS.CRATE, WS.STAIR_RISE, WS.STAIR_TREAD],
 		WS.TABLE_H > 0.7 and WS.TABLE_H < 0.8 and WS.STAIR_RISE >= 0.16 and WS.STAIR_RISE <= 0.19 and WS.STAIR_TREAD >= 0.25 and WS.CRATE < 1.0) and ok
-	# --- the camera: the close over-the-shoulder arm the reference uses (Sol a big share of the frame)
-	ok = _ok("world scale: the over-the-shoulder arm is close (%.2f m exploring, %.2f m fighting)" % [p.OTS_ARM, p.OTS_FIGHT],
-		p.OTS_ARM >= 1.2 and p.OTS_ARM <= 1.8 and p.OTS_FIGHT < p.OTS_ARM) and ok
+	# --- the camera: the close over-the-shoulder arm the reference uses (Sol a big share of the frame),
+	# at head height, through a lens no wider than 60 degrees (vertical) by default: a wide lens and a
+	# high pivot make the buildings read small
+	var def_fov: float = load("res://scripts/settings.gd").FOV_DEFAULT
+	ok = _ok("world scale: the over-the-shoulder arm is close (%.2f m exploring, %.2f m fighting), pivot %.2f m, default lens %.0f deg" % [p.OTS_ARM, p.OTS_FIGHT, p.OTS_PIVOT, def_fov],
+		p.OTS_ARM >= 1.2 and p.OTS_ARM <= 1.8 and p.OTS_FIGHT < p.OTS_ARM and p.OTS_PIVOT <= 1.7 and def_fov <= 62.0 and def_fov >= 50.0) and ok
 	return ok

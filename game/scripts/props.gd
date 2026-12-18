@@ -19,7 +19,7 @@ const CELL := 160.0 / 3.0 # 3 x 3 culling cells over the +-80 m city
 const SPECS := {
 	"sedan": {"size": 5.2, "measure": "long", "shadow": true},
 	"dumpster": {"size": 1.8, "measure": "long", "shadow": true},
-	"street_lamp": {"size": 4.5, "measure": "height", "shadow": true},
+	"street_lamp": {"size": 5.8, "measure": "height", "shadow": true}, # WORLD SCALE: WS.STREET_LAMP_H
 	"hydrant": {"size": 0.8, "measure": "height", "shadow": false},
 	"news_box": {"size": 1.1, "measure": "height", "shadow": false},
 	"trash_pile": {"size": 1.0, "measure": "long", "shadow": false},

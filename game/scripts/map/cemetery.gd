@@ -11,6 +11,7 @@ extends RefCounted
 ## site, the gates, the trees) go into city.gd's merged chunk batches.
 
 const Layout = preload("res://scripts/map/map_layout.gd")
+const WS = preload("res://scripts/world_scale.gd") # WORLD SCALE: the street lamp's height (its ladder rest)
 const Kit = preload("res://scripts/map/cemetery_kit.gd")
 const Crows = preload("res://scripts/world/crows.gd")
 const Keeper = preload("res://scripts/world/groundskeeper.gd")
@@ -851,7 +852,7 @@ static func world_perches(c) -> Array:
 		if foot.has_point(Vector2(xf.origin.x, xf.origin.z)) and r.randf() < 0.5:
 			continue
 		if r.randf() < 0.12 and picks < 28:
-			out.append([xf * Vector3(0.24 if r.randf() < 0.5 else -0.24, 2.79, 0), INF])
+			out.append([xf * Vector3(0.24 if r.randf() < 0.5 else -0.24, 2.79 + WS.STREET_LAMP_H - 4.6, 0), INF]) # the post's ladder rest (city.gd LAMP_REST_Y)
 			picks += 1
 	var roofs := 0
 	for b in c.blocks:

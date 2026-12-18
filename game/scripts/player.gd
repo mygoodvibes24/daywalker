@@ -295,7 +295,7 @@ func _ready() -> void:
 	spring.position.x = CAM_SHOULDER
 	pivot.add_child(spring)
 	camera = Camera3D.new()
-	camera.fov = 70.0
+	camera.fov = Settings.fov
 	camera.current = true
 	spring.add_child(camera)
 	visual.rotation.y = facing
@@ -683,7 +683,7 @@ func recover_from_fall() -> void:
 
 ## ROUND 5 COMBAT CAMERA: the FOV (dash and sprint kicks, the punch-in), the arm (street, fight,
 ## boss, interior, execution), the over-the-shoulder offset against walls, and the clearance pass.
-var _fov_base := 70.0
+var _fov_base := 60.0
 var _fight_arm := COMBAT_ARM
 var _self_fade_nodes: Array = []
 

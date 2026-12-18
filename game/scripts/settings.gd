@@ -55,7 +55,8 @@ const PAD_PITCH_BASE := 2.0
 static var brightness := 1.0 # exposure multiplier, 0.5..1.6
 static var window_mode := 0 # index into WINDOW_MODES
 static var vsync := true
-static var fov := 70.0 # base camera field of view
+const FOV_DEFAULT := 60.0 # vertical degrees (70 until the Dec 17 scale pass: the wide lens shrank the street)
+static var fov := FOV_DEFAULT # base camera field of view
 static var ui_scale := 1.0 # 0.8..1.5 on top of the automatic phone scale
 static var hud_opacity := 1.0 # 0.3..1
 static var show_fps := false
@@ -565,6 +566,8 @@ static func load_settings(path: String = PATH) -> bool:
 		rain = keep_rain
 		if not matches_tier(tier):
 			tier = 4
+	if not cf.has_section_key("video", "fov_lens") and is_equal_approx(fov, 70.0):
+		fov = FOV_DEFAULT # WORLD SCALE: a file saved at the old 70-degree default moves to the new default
 	for b in BUSES:
 		volume[b] = clampf(float(cf.get_value("audio", b, volume[b])), 0.0, 1.0)
 	if not cf.has_section_key("graphics", "mobile_mode"):
@@ -581,6 +584,7 @@ static func save_settings(path: String = PATH) -> bool:
 		cf.set_value(SPEC[k][0], k, me.get(k))
 	for b in BUSES:
 		cf.set_value("audio", b, volume[b])
+	cf.set_value("video", "fov_lens", 2) # the FOV default's revision (load_settings migrates an older 70)
 	return cf.save(path) == OK
 
 

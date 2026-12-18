@@ -2119,7 +2119,7 @@ func _building(spec: Dictionary) -> float:
 	var gh: float = spec.gh
 	var fh: float = spec.fh
 	var H := gh + floors * fh
-	var par := 0.9 if style != "quarter" else 0.7
+	var par := WS.PARAPET if style != "quarter" else WS.PARAPET_QUARTER
 	var wall := _b(spec.wall)
 	var wcol: Color = spec.wcol
 	var tcol: Color = spec.tcol
@@ -2130,21 +2130,22 @@ func _building(spec: Dictionary) -> float:
 	var ext: Array = spec.ext
 	var dirt := wcol * Color(0.82, 0.8, 0.78)
 
-	# window layout per style
+	# window layout per style (WORLD SCALE: heights follow the storey, so a taller storey keeps its
+	# proportions: a wall band over each window the same at any scale)
 	var bay := 2.5
-	var ww := 1.15
-	var wh := 1.7
-	var sill := 0.85
+	var ww := WS.WINDOW_W
+	var wh := WS.WINDOW_H
+	var sill := WS.WINDOW_SILL
 	var depth := 0.18
 	match style:
 		"quarter":
-			bay = 2.1; ww = 1.05; wh = fh - 0.9; sill = 0.12; depth = 0.14
+			bay = 2.1; ww = 1.05; wh = fh - WS.QUARTER_WINDOW_HEAD - 0.12; sill = 0.12; depth = 0.14
 		"velvet":
-			bay = 2.0; ww = 1.35; wh = 2.0; sill = 0.7
+			bay = 2.0; ww = 1.35; wh = fh - 1.5; sill = 0.7
 		"docks":
-			bay = 3.0; ww = 2.0; wh = 2.2; sill = 0.95
+			bay = 3.0; ww = 2.0; wh = fh - 1.75; sill = 0.95
 		_:
-			bay = rng.randf_range(2.2, 2.8); ww = rng.randf_range(1.0, 1.3)
+			bay = rng.randf_range(2.2, 2.8); ww = WS.WINDOW_W * rng.randf_range(0.85, 1.1); wh = minf(WS.WINDOW_H, fh - WS.WINDOW_SILL - 0.75)
 
 	for side in 4:
 		var f := _facade(spec, side)
@@ -2200,11 +2201,14 @@ func _building(spec: Dictionary) -> float:
 				fbox(nb, f, margin, gh + 0.25, margin + bay * n_cols, gh + 0.33, 0.16, 0.24, Color.WHITE)
 				for q in range(k0, nb.v.size()):
 					nb.t[q] = nuv
-		# parapet + cornice
+		# parapet + a heavy two-tier cornice (WORLD SCALE: CORNICE high, CORNICE_DEPTH out) and a
+		# frieze band under it; the same stone batch, so no extra draws
 		fq(wall, f, 0, H, f.w, H + par, 0.0, wcol)
 		var corn := tcol if style != "docks" else wcol * Color(0.8, 0.8, 0.8)
-		fbox(stone, f, -0.3, H - 0.55, f.w + 0.3, H - 0.25, 0.0, 0.38, corn)
-		fbox(stone, f, -0.15, H - 0.85, f.w + 0.15, H - 0.55, 0.0, 0.2, corn)
+		var ch := WS.CORNICE
+		fbox(stone, f, -0.35, H - ch * 0.5, f.w + 0.35, H - ch * 0.12, 0.0, WS.CORNICE_DEPTH, corn)
+		fbox(stone, f, -0.2, H - ch * 0.78, f.w + 0.2, H - ch * 0.5, 0.0, WS.CORNICE_DEPTH * 0.55, corn)
+		fbox(stone, f, -0.08, H - ch, f.w + 0.08, H - ch * 0.78, 0.0, WS.CORNICE_DEPTH * 0.25, corn * Color(0.85, 0.85, 0.85))
 		if style == "midtown" and floors >= 4 and rng.randf() < 0.45:
 			_fire_escape(f, centers[rng.randi() % centers.size()], gh, fh, floors, sill, bay)
 		if spec.style != "docks" and spec.style != "quarter" or rng.randf() < 0.3:
@@ -2312,18 +2316,30 @@ func _quarter_facade(spec: Dictionary, f: Facade, H: float, par: float) -> void:
 			_light_pool(spill, 1.7)
 			_wall_glow(f.p((u0 + u1) * 0.5, -1.6, 0.05), f.n, (u1 - u0) + 2.2, 4.4)
 		elif r < 0.78:
-			# a pair of French doors (WS.DOOR_H; the door texture carries its own glass light), in the shop bay
+			# a pair of tall French doors (WS.DOOR_H) under a glass transom (WS.TRANSOM), in the shop bay;
+			# the transom is a pane of the window atlas in the same recess (no extra draws)
 			var duv := shop_uv(6)
 			var dw := minf(u1 - u0 - 0.2, WS.DOOR_W_DOUBLE)
 			var da := (u0 + u1 - dw) * 0.5
 			var db := da + dw
 			var dt := WS.DOOR_H
+			var tt := minf(dt + WS.TRANSOM, top - 0.05)
 			var wc := wcol * Color(0.85, 0.85, 0.85)
-			_opening(f, da, 0.0, db, dt, 0.22, trim, dark, shop, duv, false)
+			# the recess (reveals to the transom's top), the door leaves up to dt, the fanlight above
+			# them behind a transom bar
+			trim.quad(f.p(da, 0.0, -0.22), f.p(da, tt, -0.22), f.p(da, tt, 0), f.p(da, 0.0, 0), f.r, dark)
+			trim.quad(f.p(db, 0.0, 0), f.p(db, tt, 0), f.p(db, tt, -0.22), f.p(db, 0.0, -0.22), -f.r, dark)
+			trim.quad(f.p(da, tt, -0.22), f.p(da, tt, 0), f.p(db, tt, 0), f.p(db, tt, -0.22), Vector3.DOWN, dark)
+			fq(shop, f, da, 0.0, db, dt, -0.22, Color.WHITE, duv[0], duv[1])
+			var th := int(absf(f.o.x * 3.1 + f.o.z * 1.7 + da * 5.3)) # no rng draw: the rest of the city stays as it was
+			var tuv := cell_uv(th % 4, 2 if (th / 4) % 2 == 0 else 0)
+			fq(glass, f, da, dt + 0.08, db, tt, -0.22, Color.WHITE, tuv[0], tuv[1])
+			fq(trim, f, da, dt, db, dt + 0.08, -0.2, dark)
 			fq(wall, f, u0, 0.0, da, top, 0.0, wc)
 			fq(wall, f, db, 0.0, u1, top, 0.0, wc)
-			fq(wall, f, da, dt, db, top, 0.0, wc)
-			fq(stone, f, da - 0.1, dt, db + 0.1, dt + 0.14, 0.03, tcol) # a stone lintel over the doors
+			if tt < top:
+				fq(wall, f, da, tt, db, top, 0.0, wc)
+			fq(stone, f, da - 0.1, tt, db + 0.1, tt + 0.14, 0.03, tcol) # a stone lintel over the doors
 			door_spots.append({"pos": f.p((da + db) * 0.5, 0.0, 0.0), "n": f.n, "w": dw, "h": WS.DOOR_H})
 		else:
 			var suv := shop_uv(7)
@@ -2337,7 +2353,7 @@ func _quarter_facade(spec: Dictionary, f: Facade, H: float, par: float) -> void:
 	for fl in floors:
 		var y0 := gh + fl * fh
 		var ya := y0 + 0.12
-		var yb := y0 + fh - 0.75
+		var yb := y0 + fh - WS.QUARTER_WINDOW_HEAD
 		for k in n_cols:
 			var cu := margin + bay * (k + 0.5)
 			var wuv: Array = _window_uv("quarter")
@@ -2347,9 +2363,11 @@ func _quarter_facade(spec: Dictionary, f: Facade, H: float, par: float) -> void:
 			fq(trim, f, cu - 0.54 - sw, ya, cu - 0.54, yb, 0.03, sc)
 			fq(trim, f, cu + 0.54, ya, cu + 0.54 + sw, yb, 0.03, sc)
 			fq(stone, f, cu - 0.66, yb, cu + 0.66, yb + 0.24, 0.035, tcol)
-	# --- parapet and cornice
+	# --- parapet and a heavy cornice (WORLD SCALE: CORNICE, CORNICE_DEPTH; one stone batch)
 	fq(wall, f, 0, H, f.w, H + par, 0.0, wcol)
-	fbox(stone, f, -0.2, H - 0.4, f.w + 0.2, H - 0.1, 0.0, 0.3, tcol)
+	var ch := WS.CORNICE * 0.8
+	fbox(stone, f, -0.25, H - ch * 0.5, f.w + 0.25, H - ch * 0.1, 0.0, WS.CORNICE_DEPTH * 0.85, tcol)
+	fbox(stone, f, -0.1, H - ch, f.w + 0.1, H - ch * 0.5, 0.0, WS.CORNICE_DEPTH * 0.4, tcol * Color(0.9, 0.9, 0.9))
 	# --- galleries
 	_gallery(spec, f, mini(floors, 2))
 	if rng.randf() < 0.3:
@@ -2486,13 +2504,13 @@ func _alley_wall(spec: Dictionary, f: Facade, H: float, par: float) -> void:
 	fq(_b("trim"), f, du - WS.DOOR_W * 0.5, 0.0, du + WS.DOOR_W * 0.5, WS.DOOR_H, 0.02, rust)
 	fq(_b("trim"), f, du - WS.DOOR_W * 0.5 - 0.1, WS.DOOR_H, du + WS.DOOR_W * 0.5 + 0.1, WS.DOOR_H + 0.1, 0.03, Color(0.1, 0.09, 0.08))
 	door_spots.append({"pos": f.p(du, 0.0, 0.0), "n": f.n, "w": WS.DOOR_W, "h": WS.DOOR_H})
-	var bulb := f.p(du, 2.65, 0.32)
+	var bulb := f.p(du, WS.DOOR_H + 0.35, 0.32)
 	box(_b("lamp"), bulb, Vector3(0.14, 0.2, 0.14), Color.WHITE)
 	for s in 4:
 		var a := s * PI * 0.5 + PI * 0.25
 		var o := Vector3(cos(a), 0, sin(a)) * 0.1
 		beam(metal, bulb + o + Vector3(0, -0.13, 0), bulb + o + Vector3(0, 0.13, 0), 0.015, 0.015, Color(0.05, 0.05, 0.05))
-	beam(metal, f.p(du, 2.8, 0.0), bulb + Vector3(0, 0.12, 0), 0.03, 0.03, Color(0.05, 0.05, 0.05))
+	beam(metal, f.p(du, WS.DOOR_H + 0.5, 0.0), bulb + Vector3(0, 0.12, 0), 0.03, 0.03, Color(0.05, 0.05, 0.05))
 	halo_xfs.append(Transform3D(Basis().scaled(Vector3(0.8, 0.8, 0.8)), bulb))
 	_light_pool(f.p(du, 0, 0.9), 2.2)
 	_wall_glow(f.p(du, -0.6, 0.03), f.n, 4.0, 4.5)
@@ -3734,8 +3752,11 @@ func _car_mesh(van: bool) -> Array:
 
 
 ## Gas lantern on a cast-iron post (images 01 and 12). Returns [post, lantern glass].
-## Origin at the foot of the post; the flame sits LANTERN_Y up.
-const LANTERN_Y := 3.7
+## Origin at the foot of the post; the flame sits LANTERN_Y up. WORLD SCALE: the post's shaft takes
+## up WS.STREET_LAMP_H (the lantern and its base keep their own size, as a taller real post does).
+const LAMP_RISE: float = WS.STREET_LAMP_H - 4.6 # the shaft's length over the original 4.6 m lamp
+const LANTERN_Y: float = 3.7 + LAMP_RISE
+const LAMP_REST_Y: float = 2.75 + LAMP_RISE # the ladder rest under the lantern (crows perch on it)
 
 
 func _lamp_mesh() -> Array:
@@ -3748,15 +3769,16 @@ func _lamp_mesh() -> Array:
 ## Writes a lantern post into two batches; s scales the whole thing.
 static func _lantern_post(post: Batch, head: Batch, p: Vector3, s: float) -> void:
 	var c := Color(0.045, 0.05, 0.05)
+	var e := LAMP_RISE
 	cyl(post, p, 0.2 * s, 0.17 * s, 0.35 * s, 6, c)
 	cyl(post, p + Vector3(0, 0.35, 0) * s, 0.15 * s, 0.07 * s, 0.6 * s, 6, c, false)
-	cyl(post, p + Vector3(0, 0.95, 0) * s, 0.065 * s, 0.05 * s, 2.15 * s, 6, c, false)
+	cyl(post, p + Vector3(0, 0.95, 0) * s, 0.065 * s, 0.05 * s, (2.15 + e) * s, 6, c, false)
 	# ladder rest and collar under the lantern
-	box(post, p + Vector3(0, 2.75, 0) * s, Vector3(0.62, 0.04, 0.04) * s, c)
-	cyl(post, p + Vector3(0, 3.1, 0) * s, 0.06 * s, 0.17 * s, 0.25 * s, 6, c)
+	box(post, p + Vector3(0, 2.75 + e, 0) * s, Vector3(0.62, 0.04, 0.04) * s, c)
+	cyl(post, p + Vector3(0, 3.1 + e, 0) * s, 0.06 * s, 0.17 * s, 0.25 * s, 6, c)
 	# lantern: tapered glass body with corner bars, a pagoda cap and a finial
-	var y0 := 3.35 * s
-	var y1 := 4.05 * s
+	var y0 := (3.35 + e) * s
+	var y1 := (4.05 + e) * s
 	cyl(head, p + Vector3(0, y0, 0), 0.15 * s, 0.24 * s, y1 - y0, 4, Color.WHITE, true, Basis(Vector3.UP, PI * 0.25))
 	for k in 4:
 		var a := k * PI * 0.5
