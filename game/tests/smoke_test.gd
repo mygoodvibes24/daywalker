@@ -884,11 +884,13 @@ func _combat_r3_checks(main) -> bool:
 	var rim: float = 0.0
 	if w.body_mesh != null and w.body_mesh.material_overlay == w.fx_mat:
 		rim = float(w.fx_mat.get_shader_parameter("rim"))
+	var rec := 0.0
 	for i in 2: # (each tick: at Mobile mode's 30 Hz the 60 ms pulse is gone by the second)
 		await physics_frame
 		if w.body_mesh != null and w.body_mesh.material_overlay == w.fx_mat:
 			rim = maxf(rim, float(w.fx_mat.get_shader_parameter("rim")))
-	ok = _check("hit feedback: rim %.2f, hit-stop %.2f s, recoil %.2f" % [rim, w.HITSTOP, w.recoil_v.length() + w.recoil.length()], (w.body_mesh == null or rim > 0.3) and w.hitstop_t >= 0.0 and (w.recoil.length() + w.recoil_v.length()) > 0.05) and ok
+		rec = maxf(rec, w.recoil_v.length() + w.recoil.length())
+	ok = _check("hit feedback: rim %.2f, hit-stop %.2f s, recoil %.2f" % [rim, w.HITSTOP, rec], (w.body_mesh == null or rim > 0.3) and w.hitstop_t >= 0.0 and rec > 0.05) and ok
 	# pooled VFX: a flurry of hits reuses the blood emitters and glints (no node per hit)
 	var s0_sprays: int = HFx.sprays
 	for i in 20:

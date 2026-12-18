@@ -249,9 +249,16 @@ func run(t: SceneTree, m, c: Callable) -> bool:
 	Input.action_press("sprint")
 	Input.action_press("move_forward")
 	await _frames(20)
+	for f in 90: # up to speed (a slow headless run can still be in the last move's tail: PHONE FPS 4b)
+		if p.sprinting and Vector2(p.velocity.x, p.velocity.z).length() > p.WALK + 1.0:
+			break
+		await tree.physics_frame
 	Input.action_press("attack")
+	var diag := "sprinting %s, %.1f m/s, move %s, lunge %.2f swing %.2f cd %.2f walk %s stam %.1f exh %s fin %.2f bite %.2f hit %s floor %s" % [p.sprinting, Vector2(p.velocity.x, p.velocity.z).length(), p.move_name, p.lunge_t, p.swing_t, p.attack_cd, p.walk_vel, p.stamina, p.exhausted, p.finisher_t, p.bite_t, p.get("hit_t"), p.is_on_floor()]
 	for f in 60:
 		await tree.physics_frame
+		if f == 2:
+			diag += "; then move %s, press %s %.2f" % [p.move_name, p.arsenal._press_move, p.arsenal._press_t]
 		if rc.has("ls_sprint"):
 			break
 	Input.action_release("move_forward")
@@ -262,6 +269,8 @@ func run(t: SceneTree, m, c: Callable) -> bool:
 			break
 	Input.action_release("attack")
 	main.clear_slowmo()
+	if not rc.has("ls_sprint"):
+		print("  (sprint heavy: %s; moves %s)" % [diag, rc])
 	ok = _ok("sprint, then hold attack: the sprint heavy (Leaping Cut)", rc.has("ls_sprint")) and ok
 	p.cam_yaw = 0.0
 	await _wait_idle()

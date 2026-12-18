@@ -1506,7 +1506,7 @@ func _animate(delta: float, spd: float) -> void:
 	if flash_t > 0.0 and Engine.physics_ticks_per_second < 60:
 		# MOBILE MODE (30 Hz): read at the middle of the tick it is drawn for, so the 60 ms pulse
 		# opens bright (~0.7, as at 60 Hz) instead of at the tick's end (0.45, its first frame lost)
-		rim = clampf((flash_t + 0.5 * delta) / RIM_TIME, 0.0, 1.0)
+		rim = clampf((flash_t + 0.5 * get_physics_process_delta_time()) / RIM_TIME, 0.0, 1.0) # (not delta: 0 in the hit-stop)
 	if rim > 0.0 and _soft_flash:
 		rim *= 0.45 # settings: reduced flashing
 	if transform_t <= 0.0:
