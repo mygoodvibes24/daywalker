@@ -126,8 +126,28 @@ func measure(skel: Skeleton3D, ticks: int, step := Callable()) -> Dictionary:
 		spd_sum += d / dt
 		per[-1] = 100.0 * d / dt
 		planted += 1
-	return {"mean": 100.0 * spd_sum / maxf(planted, 1), "total": 100.0 * total, "planted": planted, "per": per,
+	return {"mean": 100.0 * spd_sum / maxf(planted, 1), "total": 100.0 * total, "planted": planted, "per": per, "judder": _judder(tracks[0]),
 		"rate": 100.0 * total / maxf(sim_t if drawn else ticks * TICK, 0.01)}
+
+
+## BODY JUDDER: how much the drawn body's ground speed jumps from one frame to the next (cm/s, the
+## mean of |v - v before|). A body drawn only where its physics tick left it, at 30 Hz under 60 Hz
+## frames, reads twice its speed one frame and nought the next.
+static func _judder(track: Array) -> float:
+	var sum := 0.0
+	var n := 0
+	var before := -1.0
+	for j in range(1, track.size()):
+		var dt: float = track[j][1]
+		if dt <= 0.0:
+			continue
+		var d: Vector3 = track[j][2] - track[j - 1][2]
+		var v := Vector2(d.x, d.z).length() / dt
+		if before >= 0.0:
+			sum += absf(v - before)
+			n += 1
+		before = v
+	return 100.0 * sum / maxf(n, 1)
 
 
 func _report(name: String, r: Dictionary) -> void:
@@ -530,4 +550,92 @@ func run_30hz(t: SceneTree, m, c: Callable) -> bool:
 		ok = _ok("slide 30 Hz: the chase into the swipe slips no more than at 60 Hz, as drawn (%.1f cm/s vs %.1f + 5, two runs each; ~104 with no drawing between ticks)" % [c30, c60], c30 < c60 + 5.0) and ok
 		ok = _ok("slide 60 Hz: the vampire's second chase keeps its feet too (%.1f cm/s; at 30 Hz %.1f, < %.0f)" % [results.enemy_chase_attack_60hz_b.rate, results.enemy_chase_attack_30hz_b.rate, BAR],
 				results.enemy_chase_attack_60hz_b.rate < BAR and results.enemy_chase_attack_30hz_b.rate < BAR) and ok
+	return ok
+
+
+## BOSS STRIDE: the bosses keep their feet too. Every boss walks (none floats: the blinks, leaps and
+## dashes are attacks): each one, on the brain and body of the real fight with its attacks held off,
+## runs in on Sol from 12 m and then paces round him, as drawn, at 60 and 30 Hz physics.
+const BOSSES := {
+	"velvet_fang": ["res://scripts/hunt/bosses/velvet_fang.gd", ""],
+	"hollow_alpha": ["res://scripts/hunt/bosses/hollow_alpha.gd", ""],
+	"blood_knight": ["res://scripts/hunt/bosses/blood_knight.gd", ""],
+	"abomination": ["res://scripts/hunt/bosses/abomination.gd", ""],
+	"field_knight": ["res://scripts/hunt/bosses/field_boss.gd", "blood_knight"],
+	"old_gristle": ["res://scripts/hunt/bosses/field_boss.gd", "old_gristle"],
+}
+
+
+func _spawn_boss(which: String, pos: Vector3):
+	var b = load(BOSSES[which][0]).new()
+	b.main = main
+	if BOSSES[which][1] != "":
+		b.variant = BOSSES[which][1]
+	b.position = pos
+	b.home = pos
+	main.enemies_root.add_child(b)
+	b.arena_radius = 0.0 # (no leash: the open street is the arena)
+	b.cooldown = 99.0
+	return b
+
+
+## [chase, circling] of one boss on the open bit of street at `spot`.
+func _scene_boss(which: String, spot: Vector3, tag: String) -> void:
+	var p = main.player
+	_clear_enemies()
+	fwd = _clear_dir(spot, 12.0)
+	_reset_sol(spot)
+	var b = _spawn_boss(which, spot + fwd * 12.0 + Vector3(0, 0.2, 0))
+	var hold := func(_i):
+		p.invuln_t = 99.0
+		p.hp = p.max_hp
+		b.cooldown = 99.0
+	for i in 3:
+		hold.call(i)
+		await tree.physics_frame
+	var sk: Skeleton3D = b.rigs[0].skel
+	var c := await measure(sk, 85, hold)
+	_report("%s_chase%s" % [which, tag], c)
+	c["near"] = b.global_position.distance_to(spot)
+	var r := await measure(sk, 150, hold)
+	_report("%s_circling%s" % [which, tag], r)
+	r["at"] = b.global_position.distance_to(spot)
+	print("  slide: %s ran in to %.1f m, paced at %.1f m; body judder %.0f cm/s a frame running in, %.0f pacing" % [which, c.near, r.at, c.judder, r.judder])
+	_clear_enemies()
+
+
+func run_bosses(t: SceneTree, m, c: Callable) -> bool:
+	tree = t
+	main = m
+	check = c
+	var p = main.player
+	var hz0 := Engine.physics_ticks_per_second
+	var S = load("res://scripts/settings.gd")
+	var test_hz0: int = S.test_physics_hz
+	var was_day: float = main.time_of_day
+	main.time_of_day = 0.9
+	home = p.global_position
+	drawn = true
+	_clear_enemies()
+	_reset_sol(home)
+	await _frames(5)
+	var spot := _open_spot(home, 12.5)
+	for hz in [60, 30]:
+		S.test_physics_hz = hz
+		Engine.physics_ticks_per_second = hz
+		for which in BOSSES:
+			await _scene_boss(which, spot, "_%dhz" % hz)
+	_reset_sol(home)
+	p.invuln_t = 0.0
+	drawn = false
+	S.test_physics_hz = test_hz0
+	Engine.physics_ticks_per_second = hz0
+	main.time_of_day = was_day
+	var ok := true
+	for which in BOSSES:
+		for hz in [60, 30]:
+			var ch: Dictionary = results["%s_chase_%dhz" % [which, hz]]
+			var ci: Dictionary = results["%s_circling_%dhz" % [which, hz]]
+			ok = _ok("slide %d Hz: %s runs in on Sol with its feet planted, as drawn (%.1f cm/s of slip < %.0f, to %.1f m of him)" % [hz, which, ch.rate, BAR, ch.near], ch.rate < BAR and ch.near < 7.0 and ch.planted > 5) and ok
+			ok = _ok("slide %d Hz: %s pacing round Sol keeps its feet, as drawn (%.1f cm/s of slip < %.0f, %.1f m off)" % [hz, which, ci.rate, BAR, ci.at], ci.rate < BAR and ci.at < 7.0 and ci.planted > 5) and ok
 	return ok

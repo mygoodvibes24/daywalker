@@ -1,6 +1,6 @@
 extends SceneTree
 ## Just the foot-slip checks (tests/slide_checks.gd), without the full smoke test:
-##   godot --headless -s res://tests/slide_run.gd [-- --hz=30]
+##   godot --headless -s res://tests/slide_run.gd [-- --hz=30] [-- --bosses]
 
 
 func _initialize() -> void:
@@ -16,8 +16,14 @@ func _initialize() -> void:
 	main.start_game()
 	main.time_of_day = 0.9
 	for i in 20: await physics_frame
+	if "--bosses" in OS.get_cmdline_user_args(): # only the bosses' scenes
+		var bok: bool = await load("res://tests/slide_checks.gd").new().run_bosses(self, main, _check)
+		print("SLIDE CHECKS (bosses): " + ("PASS" if bok else "FAIL"))
+		quit(0 if bok else 1)
+		return
 	var ok: bool = await load("res://tests/slide_checks.gd").new().run(self, main, _check)
 	ok = await load("res://tests/slide_checks.gd").new().run_30hz(self, main, _check) and ok
+	ok = await load("res://tests/slide_checks.gd").new().run_bosses(self, main, _check) and ok
 	print("SLIDE CHECKS: " + ("PASS" if ok else "FAIL"))
 	quit(0 if ok else 1)
 

@@ -27,6 +27,7 @@ extends CharacterBody3D
 
 const U = preload("res://scripts/util.gd")
 const Stride = preload("res://scripts/stride.gd") # ENEMY STRIDE: per-rig clip paces, the loop-seam fix
+const EnemyPose = preload("res://scripts/enemy_pose.gd") # the head look (pacing round Sol)
 const HFx = preload("res://scripts/hunt/hunt_fx.gd")
 const Vfx = preload("res://scripts/vfx_kit.gd")
 const ANIM_PATHS := {
@@ -161,6 +162,21 @@ var anim_lock_t := 0.0 # a one-shot clip is playing; locomotion waits
 var loco := "" # the locomotion clip playing
 var bolts: Array = []
 var hit_done := false
+# ---- BOSS STRIDE (the owner hates sliding in fights): the street enemies' helpers (stride.gd), on
+# the bosses' run in and their pacing round Sol. Only the drawn model sits between ticks; the body the
+# blade, the telegraphs and the strikes measure from is the physics one, as ever. The foot pin holds
+# only while he walks (never in a wind-up, a strike, a leap, a dash or the entrance).
+const ACCEL := 26.0 # m/s2: he winds up to speed and turns onto a new path (it was instant)...
+const DECEL := 40.0 # m/s2: ...and slows into his pacing; an attack still plants him at once
+const PACE_SPEED := 0.25 # of his speed, pacing round Sol
+const PACE_OUT := 0.8 # m past his ring before he runs in again (he flicked between the two at its edge)
+const DRAW_SNAP := 2.0 # m a tick: more is a jump, not drawn through (a dash covers 1.1 m at 30 Hz)
+var move_v := Vector3.ZERO # the eased ground velocity while he walks
+var pacing := false
+var between := Stride.Between.new()
+var feet := Stride.Feet.new() # the main body's (the fused rider has none)
+var pace := Stride.Pace.new()
+var pose # enemy_pose.gd
 var silhouette: Array = [] # [{node, kind}] silhouette pieces that sway with the body
 
 static var _scene_cache := {}
@@ -324,6 +340,11 @@ func add_rig(n: String, scale_: float, parent: Node3D = null, eye := Color(1, 0.
 			var e := U.part(att, U.sphere(er), em, off)
 			e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	rigs.append(r)
+	if ap != null and rigs.size() == 1:
+		feet.setup(sk)
+		var ep = EnemyPose.new()
+		if ep.setup(sk, n, randi()):
+			pose = ep
 	return r
 
 
@@ -366,6 +387,10 @@ func add_spikes(mount: Node3D, count: int, length: float, dir: Vector3, spread: 
 
 # ---------------------------------------------------------------- frame
 func _physics_process(delta: float) -> void:
+	if dead or in_entrance or rigs.is_empty():
+		between.off(_body_model()) # (the entrance moves him itself, frame by frame)
+	else:
+		between.tick(global_position, visual.rotation.y)
 	if dead:
 		return
 	_aura_tick(delta)
@@ -396,16 +421,37 @@ func _physics_process(delta: float) -> void:
 		state = "chase"
 	else:
 		hv = _brain(delta, p)
+	var walking := state == "chase" and hv != Vector3.ZERO
+	if walking:
+		move_v = move_v.move_toward(hv, (ACCEL if hv.length() > move_v.length() + 0.01 else DECEL) * delta)
+		hv = move_v
+	else:
+		move_v = Vector3.ZERO # a wind-up plants him at once; a dash is its own speed
+		pacing = false
 	if state != "act" or not act.get("air", false):
 		velocity.x = hv.x
 		velocity.z = hv.z
 		move_and_slide()
 	_clamp_arena()
-	visual.rotation.y = lerp_angle(visual.rotation.y, facing, 10.0 * delta)
-	_animate(delta, Vector2(hv.x, hv.z).length())
+	pace.tick(global_position, delta)
+	# on the move he faces the way he is going (pacing round Sol too: the run clip only runs forward,
+	# so he ran sideways across the street); `facing`, what his strikes aim by, stays on Sol
+	var on_path := walking and move_v.length() > 0.5
+	visual.rotation.y = lerp_angle(visual.rotation.y, atan2(move_v.x, move_v.z) if on_path else facing, minf((16.0 if on_path else 10.0) * delta, 1.0))
+	if pose != null:
+		pose.want_look = walking
+		pose.look_yaw = wrapf(facing - visual.rotation.y, -PI, PI)
+	_animate(delta, pace.clip_speed(move_v.length()) if walking else Vector2(hv.x, hv.z).length())
+
+
+## The main body's model (what is drawn between ticks).
+func _body_model() -> Node3D:
+	return rigs[0].model if not rigs.is_empty() and is_instance_valid(rigs[0].model) else null
 
 
 func _process(delta: float) -> void:
+	if between.on:
+		between.draw(self, visual, _body_model(), DRAW_SNAP, not dead)
 	for r in rigs:
 		var ap: AnimationPlayer = r.anim
 		if ap != null and is_instance_valid(ap):
@@ -414,6 +460,32 @@ func _process(delta: float) -> void:
 				for b in ["LeftUpLeg", "RightUpLeg"]:
 					if r.bone.has(b):
 						r.skel.set_bone_pose_scale(r.bone[b], Vector3.ONE * 0.01)
+	if dead or rigs.is_empty():
+		return
+	if pose != null and (pose.want_look or pose.look_w > 0.0):
+		pose.apply(delta, false, not in_entrance)
+	_stride_lock(delta)
+
+
+## The stride lock (enemy.gd _foot_lock's running half): the planted foot is pinned where it landed and
+## the body follows it, at most STRIDE_FIX m/s off its own speed.
+func _stride_lock(delta: float) -> void:
+	if not feet.read(delta):
+		return
+	if state == "chase" and not in_entrance and intro_t <= 0.0 and loco in ["run", "sprint"] and move_v.length() > 0.02 \
+			and feet.planted() and not is_on_wall():
+		var c := feet.hold(Stride.STRIDE_FIX * delta, _gap_clamp)
+		global_position += c
+		pace.nudged += c
+	else:
+		feet.release()
+	feet.done()
+
+
+## `w` (a nudge of the body) cut so it carries him no closer to Sol than their bodies' reach.
+func _gap_clamp(w: Vector3) -> Vector3:
+	var sol = main.player if main != null else null
+	return w if sol == null else Stride.gap_clamp(w, global_position, sol.global_position, body_radius + 0.45)
 
 
 func wake() -> void:
@@ -550,10 +622,13 @@ func _brain(delta: float, p) -> Vector3:
 			if cooldown <= 0.0:
 				_start_attack(_choose_attack(dist), p)
 				return Vector3.ZERO
-			if dist > keep_dist + body_radius:
+			var ring := keep_dist + body_radius
+			pacing = dist <= ring + (PACE_OUT if pacing else 0.0)
+			if not pacing:
 				return to / dist * speed
-			var tangent := Vector3(-to.z, 0.0, to.x) / maxf(dist, 0.01)
-			return tangent * speed * 0.25
+			var radial := to / maxf(dist, 0.01)
+			var tangent := Vector3(-radial.z, 0.0, radial.x)
+			return (tangent + radial * clampf(dist - ring, 0.0, 1.0) * 1.5).normalized() * speed * PACE_SPEED
 		"windup":
 			if not atk.get("lock", false) and dist > 0.01 and state_t > 0.18 and not _holding():
 				facing = atan2(to.x, to.z)
@@ -930,6 +1005,7 @@ func heavy_stagger(dir: Vector3) -> void:
 	var d := Vector3(dir.x, 0.0, dir.z)
 	if d.length() > 0.01:
 		var tw := create_tween()
+		tw.set_process_mode(Tween.TWEEN_PROCESS_PHYSICS) # (drawn between ticks with the rest of his movement)
 		tw.tween_property(self, "global_position", global_position + d.normalized() * 0.9, 0.3).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
 	main.release_attack_token(self)
 
@@ -944,6 +1020,7 @@ func _reappear(p) -> void:
 	var to := _to_player(p)
 	facing = atan2(to.x, to.z)
 	visual.rotation.y = facing
+	between.cut(global_position, facing) # there at once, not drawn on his way there
 	HFx.puff(main, global_position + Vector3(0, 1.2, 0), aura_color, 14, 0.22, 2.5)
 	_sfx("boss_blink", global_position, 2.0) # AUDIO HOOK
 	var then: Dictionary = atk.get("then", {"type": "swipe", "windup": 0.45, "range": 3.0, "dmg": 16.0, "recover": 0.5, "cd": 0.8})
@@ -1168,7 +1245,10 @@ func _animate(delta: float, spd: float) -> void:
 	elif anim_lock_t <= 0.0 and not in_air and not dashing and state != "windup":
 		var want := "idle"
 		if spd > 0.6:
-			want = "sprint" if spd > 7.5 else "run"
+			want = "sprint" if spd > (7.5 if loco != "sprint" else 6.9) else "run"
+		if want in ["run", "sprint"] and loco in ["run", "sprint"] and want != loco and feet.pin_foot < 0 \
+				and not feet.bones.is_empty() and rigs[0].anim.current_animation == loco:
+			want = loco # he changes gait on a planted foot, not mid-flight
 		if want != loco:
 			if want in ["run", "sprint"] and loco in ["run", "sprint"]:
 				# ENEMY STRIDE: from one gait to the other in step (stride.gd PHASE)

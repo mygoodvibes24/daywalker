@@ -87,7 +87,7 @@ func _chase(kind: int, hz: int) -> void:
 				main.attack_tokens.erase(k)
 		p.invuln_t = 99.0
 		p.hp = p.max_hp
-		log.append([e.anim_state, e.move_v.length(), e.anim.speed_scale if e.anim else 0.0, e._ground_v, e.global_position.distance_to(p.global_position), e.anim.current_animation_position, "%s pin %d wall %s fy %.3f %.3f" % [e._rm_live, e._pin_foot, e.is_on_wall(), e.skel.get_bone_global_pose(e._feet[0]).origin.y - e._foot_floor[0], e.skel.get_bone_global_pose(e._feet[1]).origin.y - e._foot_floor[1]]]))
+		log.append([e.anim_state, e.move_v.length(), e.anim.speed_scale if e.anim else 0.0, e.pace._v, e.global_position.distance_to(p.global_position), e.anim.current_animation_position, "%s pin %d wall %s fy %.3f %.3f" % [e._rm_live, e.feet.pin_foot, e.is_on_wall(), e.skel.get_bone_global_pose(e.feet.bones[0]).origin.y - e.feet.floor_y[0], e.skel.get_bone_global_pose(e.feet.bones[1]).origin.y - e.feet.floor_y[1]]]))
 	_summ("chase k%d %dHz" % [kind, hz], r, log)
 
 
@@ -113,7 +113,7 @@ func _circle(kind: int, hz: int) -> void:
 		main.attack_tokens.clear()
 		for k in takers:
 			main.attack_tokens[k] = true
-		log.append([e.anim_state, e.move_v.length(), e.anim.speed_scale if e.anim else 0.0, e._ground_v, e.global_position.distance_to(p.global_position), e.get_real_velocity().length(), "yaw %.2f mv %.2f col %s" % [e.visual.rotation.y, atan2(e.move_v.x, e.move_v.z), (e.get_last_slide_collision().get_collider().name if e.get_last_slide_collision() != null else "-")]])
+		log.append([e.anim_state, e.move_v.length(), e.anim.speed_scale if e.anim else 0.0, e.pace._v, e.global_position.distance_to(p.global_position), e.get_real_velocity().length(), "yaw %.2f mv %.2f col %s" % [e.visual.rotation.y, atan2(e.move_v.x, e.move_v.z), (e.get_last_slide_collision().get_collider().name if e.get_last_slide_collision() != null else "-")]])
 	if kind == 1 and OS.get_environment("DAY") == "":
 		var sp: float = e.speed
 		e.speed = float(OS.get_environment("HOLDSPD")) if OS.get_environment("HOLDSPD") != "" else 0.0

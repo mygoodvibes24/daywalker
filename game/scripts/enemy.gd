@@ -135,14 +135,7 @@ var visual: Node3D
 # ENEMY STRIDE: at 60 Hz too (frames and ticks drift apart on a 60 / 120 Hz screen, and a frame with
 # no tick, or two, stepped the body while the clip ran smoothly on: the planted foot skated and snapped)
 static var interp_on := true
-static var _fixed_fps: bool = "--fixed-fps" in OS.get_cmdline_args()
-var _ip_prev := Vector3.ZERO # where the body was when this tick began
-var _ip_cur := Vector3.ZERO # where the tick left it
-var _ip_tick := -1
-var _ip_seen := -1
-var _ip_yaw_prev := 0.0 # ENEMY STRIDE: his facing too (a turn in 30 Hz steps swung the planted foot round in jumps)
-var _ip_yaw_cur := 0.0
-var _ip_t := 0.0 # game time since the tick (its own clock: the engine's fraction reads 0 under --fixed-fps)
+var between := Stride.Between.new() # (stride.gd: shared with the bosses)
 var body_mat: StandardMaterial3D
 var skin_mat: StandardMaterial3D
 var eye_mat: StandardMaterial3D
@@ -244,20 +237,14 @@ var pose # enemy_pose.gd
 var move_v := Vector3.ZERO # the eased ground velocity (ACCEL / DECEL)
 var hit_push := Vector3.ZERO # the blade's shove (its own fast decay; knockback stays the kicks' and bosses')
 var circling := false
-var _feet: Array[int] = []
-var _foot_prev: Array[Vector3] = []
-var _foot_floor: Array[float] = []
+var feet := Stride.Feet.new() # which foot bears weight, and its pin (stride.gd)
+var pace := Stride.Pace.new() # the ground he really covers
 var _rm_live := false
 var _lock_tail := 0.0
-var _last_pos := Vector3.ZERO
-var _ground_v := 0.0 # m/s actually covered (smoothed)
 const LOCK_TAIL := 0.3 # s the foot lock holds after an attack / hit clip hands back to locomotion
 # ENEMY STRIDE: the stride lock. While he runs (or eases to a stop) the planted foot is pinned to its
 # spot on the street and the body follows it (a little faster or slower than the AI's speed while that
 # foot bears weight, never more than STRIDE_FIX off it); the clip's rate carries the rest.
-const STANCE_H := 0.07 # m over the learnt floor: a foot this low bears weight...
-const STANCE_VY := 0.6 # m/s: ...unless it is coming down or lifting off faster than this
-const STRIDE_FIX := 3.5 # m/s: the most the stride lock moves the body off its own speed
 const CLIP_FIX := 9.0 # m/s: the swing's lock (its step at a 5x tell, or a sprint planting into the wind-up)
 const MIN_GAP := 0.85 # m centre to centre: no lock carries him closer to Sol (the capsules touch at 0.75)
 ## A rig whose swipe clip steps in (the vampire's swing carries him ~0.95 m, most of it in the
@@ -267,9 +254,6 @@ const MIN_GAP := 0.85 # m centre to centre: no lock carries him closer to Sol (t
 const SWIPE_STEP := {"vampire": [0.5, 0.85]}
 const BACK_OFF := 0.6 # share of his speed he backs off at
 var backing := false # backing off to swing room (the run clip played backward, facing Sol)
-var _pin := Vector3.ZERO # the stride lock's planted foot, where it stands on the street
-var _pin_foot := -1
-var _lock_moved := Vector3.ZERO # moved by the locks since the last tick (kept out of the ground speed)
 var _lock_hit := false # the clip lock's tail comes from a hit (it reels away, never into the blade)
 var _stuck_t := 0.0 # s a circling body has been held up (it turns round)
 var _flip_t := 0.0 # s since it turned round (held up again this soon: it stands instead)
@@ -362,18 +346,11 @@ func _set_model(n: String) -> bool:
 	for i in skel.get_bone_count():
 		bone[skel.get_bone_name(i)] = i
 	pose = null
-	_feet.clear()
-	_foot_prev.clear()
-	_foot_floor.clear()
 	if anim != null:
 		var ep = EnemyPose.new()
 		if ep.setup(skel, n, randi()):
 			pose = ep
-		for fb in ["LeftFoot", "RightFoot"]:
-			if bone.has(fb):
-				_feet.append(bone[fb])
-				_foot_prev.append(skel.get_bone_global_pose(bone[fb]).origin)
-				_foot_floor.append(INF) # learnt from the clips
+		feet.setup(skel)
 	if overlay_mat == null:
 		overlay_mat = ShaderMaterial.new()
 		overlay_mat.shader = ash_shader()
@@ -555,7 +532,7 @@ func _anim_update(delta: float, spd: float) -> void:
 	var want := "idle"
 	if spd > 0.4:
 		want = "back" if backing else ("sprint" if spd > (6.0 if anim_state != "sprint" else 5.4) else "run")
-	if want in ["run", "sprint"] and anim_state in ["run", "sprint"] and want != anim_state and _pin_foot < 0 \
+	if want in ["run", "sprint"] and anim_state in ["run", "sprint"] and want != anim_state and feet.pin_foot < 0 \
 			and anim.current_animation == anim_state:
 		want = anim_state # change gait on a planted foot, not mid-flight (the cross-fade swung the airborne legs)
 	if want != anim_state:
@@ -578,7 +555,7 @@ func _anim_update(delta: float, spd: float) -> void:
 
 
 func _process(delta: float) -> void:
-	if _ip_tick >= 0:
+	if between.on:
 		_interp_visual()
 	if anim == null or not is_instance_valid(anim):
 		return
@@ -605,41 +582,19 @@ func _process(delta: float) -> void:
 	anim_accum = 0.0
 
 
-## MOBILE MODE: the model drawn where the body was a share of the way through the last tick (the
-## tick's start lerped to its end by the time since the tick). Snaps on a jump > 1 m.
+## MOBILE MODE: the model drawn where the body was a share of the way through the last tick
+## (stride.gd Between). Snaps on a jump > 1 m.
 func _interp_visual() -> void:
-	if model == null or visual == null:
-		return
-	if _ip_seen != _ip_tick:
-		_ip_seen = _ip_tick
-		_ip_cur = global_position
-		_ip_yaw_cur = visual.rotation.y
-	_ip_t += get_process_delta_time()
-	var d := _ip_cur - _ip_prev
-	var off := Vector3.ZERO
-	if d.length() < 1.0 and not dead:
-		# ENEMY STRIDE: the engine's own fraction of a tick (as Sol's, player.gd): the time since the tick
-		# was RUN ran the body's drawn speed unevenly through each tick (it is ahead of the frame), which
-		# the planted feet read as a shuffle; under --fixed-fps that fraction reads 0, so the clock there
-		var f := clampf(_ip_t / maxf(get_physics_process_delta_time(), 0.001), 0.0, 1.0) if _fixed_fps \
-				else clampf(Engine.get_physics_interpolation_fraction(), 0.0, 1.0)
-		off = -d * (1.0 - f)
-		var dy := wrapf(_ip_yaw_cur - _ip_yaw_prev, -PI, PI)
-		model.rotation.y = -dy * (1.0 - f) if absf(dy) < 1.0 else 0.0
-	else:
-		model.rotation.y = 0.0
-	model.position = visual.global_basis.inverse() * off
+	between.draw(self, visual, model, 1.0, not dead)
 
 
 ## SMOOTHER GAMEPLAY: the foot lock. The swipe and hit clips step (the vampire's swipe ~1 m forward) but
 ## their root motion was dropped in the retarget, so the planted foot slid under a body that stood
 ## still. While one plays, the planted (lower, grounded) foot's travel in skeleton space is collected
 ## and the body moves by it, so that foot stays on its spot.
-## ENEMY STRIDE: and the stride lock while he runs (see STANCE_H): the planted foot is pinned where it
+## ENEMY STRIDE: and the stride lock while he runs (stride.gd Feet): the planted foot is pinned where it
 ## landed on the street and the body follows it (at most STRIDE_FIX m/s off his own speed).
 func _foot_lock() -> void:
-	if _feet.size() < 2:
-		return
 	# held through the cross-fade out of the clip too (LOCK_TAIL): the hit clip carries its stagger in
 	# the hips, and blending back to the idle slid both feet home under a body that stood still
 	if anim_state in ["attack", "hit", "stagger"]:
@@ -652,22 +607,15 @@ func _foot_lock() -> void:
 	var free: bool = not dead and special == "" and down_phase == "" and exec_t <= 0.0 and transform_t <= 0.0
 	var on: bool = free and _lock_tail > 0.0
 	var dt := maxf(anim_accum, 0.0001)
-	var cur: Array[Vector3] = []
-	for i in 2:
-		var p := skel.get_bone_global_pose(_feet[i]).origin
-		cur.append(p)
-		_foot_floor[i] = minf(_foot_floor[i] + 0.03 * anim_accum, p.y) # the grounded ankle height (creeps up to re-learn)
-	# the stance foot: the lower one (over its learnt floor), unless it is lifting or coming down
-	var best := 0 if cur[0].y - _foot_floor[0] <= cur[1].y - _foot_floor[1] else 1
-	var h := cur[best].y - _foot_floor[best]
-	var vy := absf(cur[best].y - _foot_prev[best].y) / dt
+	if not feet.read(anim_accum):
+		return
 	# (not while he slides along a wall: the street's own push wins there)
 	var stride: bool = (free or (anim_state == "run_back" and not dead)) and not on and anim_state in ["run", "sprint", "back", "run_back", "idle"] and (anim_state != "idle" or move_v.length() > 0.02) \
 			and not is_on_wall()
 	if on and _lock_hit:
 		# a hit: the planted foot's travel in the clip moves the body (the blade's shove slides him too)
-		if _rm_live and h <= 0.3 and absf(cur[best].y - _foot_prev[best].y) <= 0.02:
-			var d := _foot_prev[best] - cur[best]
+		var d := feet.prev[feet.best] - feet.cur[feet.best]
+		if _rm_live and feet.h <= 0.3 and absf(d.y) <= 0.02:
 			d.y = 0.0
 			if d.length() < 0.3:
 				# applied now, with the pose (a physics-tick lag would let the foot slip a frame and snap back)
@@ -683,44 +631,25 @@ func _foot_lock() -> void:
 						w -= ts * maxf(w.dot(ts), 0.0)
 				w = _gap_clamp(w)
 				global_position += w
-				_lock_moved += w
-		_pin_foot = -1
-	elif (on and h <= 0.3 and vy <= 3.0) or (stride and h < STANCE_H and vy < STANCE_VY):
+				pace.nudged += w
+		feet.release()
+	elif (on and feet.h <= 0.3 and feet.vy <= 3.0) or (stride and feet.planted()):
 		# ENEMY STRIDE: the swing (and its hand-back to locomotion) and the run pin the planted foot to
 		# its spot on the street; the body follows it (the clip's step, and his turn onto the strike,
 		# pivot on that foot: the turn read as a skid when only the clip's step was followed)
-		var w := skel.global_transform * cur[best]
-		if best == _pin_foot:
-			var c := _pin - w
-			c.y = 0.0
-			c = _gap_clamp(c.limit_length((CLIP_FIX if on else STRIDE_FIX) * dt))
-			global_position += c
-			_lock_moved += c
-			w += c
-		_pin_foot = best
-		_pin = w
+		var c := feet.hold((CLIP_FIX if on else Stride.STRIDE_FIX) * dt, _gap_clamp)
+		global_position += c
+		pace.nudged += c
 	else:
-		_pin_foot = -1 # in the air between strides, or no lock
+		feet.release() # in the air between strides, or no lock
 	_rm_live = on
-	_foot_prev = cur
+	feet.done()
 
 
 ## `w` (a nudge of the body) cut so it carries him no closer to Sol than MIN_GAP.
 func _gap_clamp(w: Vector3) -> Vector3:
 	var sol = main.player if main != null else null
-	if sol == null:
-		return w
-	var ts: Vector3 = sol.global_position - global_position
-	ts.y = 0.0
-	var d := ts.length()
-	if d < 0.01:
-		return w
-	ts /= d
-	var into := w.dot(ts)
-	var room := maxf(d - MIN_GAP, 0.0)
-	if into > room:
-		w -= ts * (into - room)
-	return w
+	return w if sol == null else Stride.gap_clamp(w, global_position, sol.global_position, MIN_GAP)
 
 
 ## Procedural pose on the baked skeleton (rest pose is a T-pose, +Z forward).
@@ -876,15 +805,9 @@ func _clear_combat_state() -> void:
 
 func _physics_process(delta: float) -> void:
 	if interp_on: # the model drawn between ticks (MOBILE MODE's 30 Hz, and 60 Hz off a screen's beat)
-		_ip_prev = global_position
-		_ip_yaw_prev = visual.rotation.y
-		_ip_tick = Engine.get_physics_frames()
-		_ip_t = 0.0
-	elif _ip_tick >= 0:
-		_ip_tick = -1
-		if model != null:
-			model.position = Vector3.ZERO
-			model.rotation.y = 0.0
+		between.tick(global_position, visual.rotation.y)
+	else:
+		between.off(model)
 	if dead:
 		return
 	var player = main.player
@@ -1047,20 +970,13 @@ func _physics_process(delta: float) -> void:
 		if agent != null and not agent.avoidance_enabled:
 			agent.avoidance_enabled = true
 	_move(hvel, delta)
-	# the clips follow the ground actually covered: a chaser pressed against a kerb, a car or another
-	# body no longer sprints on the spot (the commanded speed is the upper bound)
-	# (measured from the position itself: get_real_velocity reads full speed while pinned on a kerb)
-	# (the locks' own nudges are not his pace: counted in, a stride lock slowing him would slow the clip,
-	# which slowed him more)
-	var moved := Vector2(global_position.x - _last_pos.x - _lock_moved.x, global_position.z - _last_pos.z - _lock_moved.z).length() / maxf(delta, 0.001)
-	_last_pos = global_position
-	_lock_moved = Vector3.ZERO
-	_ground_v = lerpf(_ground_v, moved, 0.5)
+	# the clips follow the ground actually covered (the commanded speed is the upper bound)
+	pace.tick(global_position, delta)
 	# pacing round him into a bench or a lamp post: turn and pace the other way (it ground against it,
 	# running on the spot)
 	# (boxed in both ways, he stands his ground facing Sol for a beat instead of turning on the spot)
 	_flip_t = maxf(_flip_t - delta, 0.0)
-	if circling and moved < 0.35 * hvel.length():
+	if circling and pace.moved < 0.35 * hvel.length():
 		_stuck_t += delta
 		if _stuck_t > 0.3:
 			_stuck_t = 0.0
@@ -1071,8 +987,7 @@ func _physics_process(delta: float) -> void:
 				_flip_t = 1.5
 	else:
 		_stuck_t = maxf(_stuck_t - delta, 0.0)
-	# (its lag behind a chaser winding up to speed is a tick's worth: let the clip lead it by as much)
-	_animate(delta, minf(hvel.length(), maxf(_ground_v * 1.35, _ground_v + 0.3)) if hvel != Vector3.ZERO else 0.0)
+	_animate(delta, pace.clip_speed(hvel.length()))
 	_update_bar(player)
 
 
@@ -1560,12 +1475,17 @@ func _resolve_strike(player) -> void:
 func _move(hvel: Vector3, delta: float) -> void:
 	var desired := hvel
 	avoid_frames += 1
-	if agent != null and avoid_frames <= 2:
-		agent.velocity = desired # steering comes back through _on_safe_velocity
-		return
 	if agent != null:
-		agent.velocity = desired # (re)start the avoidance callbacks
-	_apply_velocity(desired, delta)
+		# The velocity goes to the server itself, not through agent.velocity: Godot 4.3's
+		# NavigationAgent3D passes that on only while it has a target it has not reached yet. With no
+		# path yet (woken or changed close to Sol) or its path done, the avoidance kept answering for
+		# a body that wanted to stand still, and a circler, one backing off to swing room or a chaser
+		# on a stale goal was held at zero velocity, its feet skating on the spot.
+		# It steers back through _on_safe_velocity.
+		NavigationServer3D.agent_set_velocity(agent.get_rid(), desired)
+		if avoid_frames <= 2:
+			return
+	_apply_velocity(desired, delta) # (no agent, or its callbacks have not (re)started yet)
 
 
 func _on_safe_velocity(safe: Vector3) -> void:
