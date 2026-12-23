@@ -1,0 +1,11 @@
+{
+  "name": "skycrank",
+  "version": "1.0.0",
+  "description": "Downhill BMX trick racer for the browser",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  }
+}

@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Skycrank</title>
+<meta name="claude:search" content="Skycrank is a 3D arcade BMX game. Pick one of six riders, race five rivals down a mountain or chase a trick score, and chain spins, flips, grabs and rail grinds to fill a boost meter that unlocks wild uber tricks. Bright low-poly sunset look, over-the-top downhill trick racing, plays with keyboard, gamepad or touch.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kanit:ital,wght@0,600;1,800;1,900&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view" aria-label="Game view"></canvas>
+
+<div id="hud" hidden>
+  <div class="tl"><b id="place">1st</b><span id="clock">0:00.0</span></div>
+  <div class="tr"><b id="score">0</b><span id="letters" aria-label="Cranked letters"></span></div>
+  <div class="bar" aria-hidden="true"><i id="me"></i></div>
+  <div id="combo"><ul id="moves"></ul><b id="mult"></b></div>
+  <div id="call" role="status"></div>
+  <div id="tip"></div>
+  <div class="br"><b id="speed">0</b><small>km/h</small></div>
+  <div id="meter"><i id="fill"></i><em id="mlabel">BOOST</em></div>
+</div>
+
+<div id="touch" hidden>
+  <div class="pad">
+    <button data-k="up" aria-label="Front flip">&#9650;</button>
+    <button data-k="left" aria-label="Left">&#9664;</button>
+    <button data-k="right" aria-label="Right">&#9654;</button>
+    <button data-k="down" aria-label="Brake or backflip">&#9660;</button>
+  </div>
+  <div class="acts">
+    <button data-k="t1">WHIP</button><button data-k="t2">SUPER</button><button data-k="t3">NO HAND</button>
+    <button data-k="boost">BOOST</button><button data-k="jump">JUMP</button>
+  </div>
+  <button id="tpause" aria-label="Pause">II</button>
+</div>
+
+<main id="menu">
+  <header><h1>SKYCRANK</h1><p>GO BIG. GO FASTER.</p></header>
+  <section class="pick">
+    <button id="prev" aria-label="Previous rider">&#9664;</button>
+    <div><h2 id="rname"></h2><p id="rline"></p></div>
+    <button id="next" aria-label="Next rider">&#9654;</button>
+  </section>
+  <section class="go">
+    <button id="race" class="big">RACE<small id="bestrace"></small></button>
+    <button id="attack" class="big alt">TRICK ATTACK<small id="bestattack"></small></button>
+  </section>
+  <dl class="keys">
+    <div><dt>W A S D</dt><dd>Pedal, steer, brake. In the air: flip and spin</dd></div>
+    <div><dt>SPACE</dt><dd>Hold on the ramp, let go at the lip</dd></div>
+    <div><dt>J K L</dt><dd>Tricks. Hold for points, let go before landing</dd></div>
+    <div><dt>SHIFT</dt><dd>Boost</dd></div>
+    <div><dt>R / ESC / M</dt><dd>Reset, pause, mute</dd></div>
+  </dl>
+  <footer>v1.0</footer>
+</main>
+
+<div id="pause" class="sheet" hidden><h2>PAUSED</h2><button id="resume">RESUME</button><button id="restart">RESTART</button><button id="quit">QUIT</button></div>
+<div id="results" class="sheet" hidden>
+  <h2 id="rtitle">RUN COMPLETE</h2><p id="medal"></p><table id="table"></table>
+  <div class="row"><button id="again">RIDE AGAIN</button><button id="tomenu">MENU</button></div>
+</div>
+<div id="fail" class="sheet" hidden><h2>NO 3D HERE</h2><p>Skycrank needs WebGL. Try another browser, or turn on hardware acceleration.</p></div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
