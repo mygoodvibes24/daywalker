@@ -1,8 +1,8 @@
 # The Last Pass: 10,000 to 1
 
-**Status:** design only, nothing built yet. Art style is locked to the owner's 10-page deck in `art-reference/` (pages 1, 2, 6 and the Persian Warriors sheet received). On hold until the owner sends the remaining pages.
+**Status:** first playable version built in `game/`. Look: 2.5D, made from cut-outs of the owner's own pages in `art-reference/`, seen from behind Perseus like the in-game picture on page 9.
 
-**Pitch:** You are King Leonidas. Hold the Hot Gates with a handful of Spartans against an army that never ends. You will fall. The question is how many fall first.
+**Pitch:** You are Perseus. Hold the Hot Gates beside King Leonidas and a handful of Spartans against an army that never ends. You will fall. The question is how many fall first.
 
 **Genre:** Solo third-person action, endless waves, high score chase. A run lasts about 8-20 minutes.
 
@@ -45,7 +45,7 @@ Core loop: block, strike, build Glory, unleash a power, reform the line, choose 
 | Elite hoplite | Sword and shield, full armor | Strongest all-round fighter |
 | Battle-worn veteran | Axe, bareheaded, gray beard, torn cloak | Relentless, hits harder when wounded |
 
-**Open question:** page 2 names the protagonist Perseus and shows a separate bearded, laurel-crowned King / Commander. The owner originally asked to play the Spartan leader. Current plan: the player is Leonidas with the page 2 protagonist's look. Owner to confirm.
+**Decided by the owner:** the player is Perseus. King Leonidas (the bearded, laurel-crowned king on page 2) fights beside him.
 
 | Enemy | First wave | Behavior |
 |---|---|---|
@@ -87,7 +87,7 @@ References: `art-reference/01-visual-direction.png` (overall look), `art-referen
 **Locked style:** painterly realism with bold graphic shapes, high-contrast light and bronze-and-crimson drama. Heroic, brutal and mythic. Rough brush and parchment texture over everything, with deep near-black shadows.
 
 - **Palette:** parchment cream, aged bronze, blood crimson, charcoal. Lightning gold is saved for divine power.
-- **Leonidas:** bareheaded, dark curls, scarred, engraved bronze cuirass, torn crimson cape with gold meander trim, lion-face greaves, short straight leaf-shaped sword, large round shield with a Medusa relief.
+- **Perseus (player):** bareheaded, dark curls, scarred, engraved bronze cuirass, torn crimson cape with gold meander trim, lion-face greaves, short straight leaf-shaped sword, large round shield with a Medusa relief.
 - **Spartans:** bronze Corinthian helmets with crimson crests, crimson cloaks, round shields with a red lambda, heroic but realistic proportions, worn bronze and leather. Each class has its own silhouette (see Spartan classes).
 - **Persians:** an all-black army. Black turbans, face wraps with only the eyes showing, long layered black robes and cloaks, broad belts with a round bronze buckle, black boots and gloves. Leaf-bladed spears, round black shields and tall black banners, both with a bronze winged emblem.
   - **Levy:** ragged robe, spear only, no shield, armor or bronze.
@@ -108,7 +108,7 @@ All characters are original, with no movie likenesses, logos or quotes.
 
 ## Level: The Hot Gates
 
-A narrow coastal pass with a cliff wall on the left and a sheer drop to the sea on the right. Landmarks: broken Phocian wall at your back, steaming hot springs, a lion statue, Persian ships offshore. Light moves from dawn to storm to blood-red night. The run ends when Leonidas falls.
+A narrow coastal pass with a cliff wall on the left and a sheer drop to the sea on the right. Landmarks: broken Phocian wall at your back, steaming hot springs, a lion statue, Persian ships offshore. Light moves from dawn to storm to blood-red night. The run ends when Perseus falls.
 
 ## Sound
 
@@ -127,7 +127,9 @@ War drums that build with the wave, low choir, lyre in the menu, surf and wind. 
 
 ## Tech and launch
 
-- Three.js, plain JavaScript, no build step. Best score is saved on the device.
-- All source lives in this `300/` folder. Hosting through Higgsfield is proposed, not yet approved.
-- **Thumbnail:** Leonidas in silhouette with a crimson cape facing an endless army, title baked in. **Icon:** crested helmet on a gold shield.
+- Own small WebGL2 renderer, plain JavaScript, no build step and no libraries. Best score is saved on the device.
+- `python3 tools/make_art.py` (needs numpy, opencv, pillow) cuts all game art out of the reference pages. The war elephant, bronze giant, rider, archer and Spartan-from-behind come from one generated sheet, `art-reference/extra-enemies-generated.png`.
+- To run locally: `python3 -m http.server` inside `game/`, then open the address it prints.
+- All source lives in this `300/` folder. Hosted as a private Claude page.
+- **Thumbnail:** Perseus in silhouette with a crimson cape facing an endless army, title baked in. **Icon:** crested helmet on a gold shield.
 - **Description:** "Hold the pass. Command your Spartans. Defy an endless army in a living Greek myth."

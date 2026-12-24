@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>The Last Pass</title>
+<meta name="claude:search" content="A single-player endless-wave action game set in mythic Sparta. You fight as Perseus from behind the shoulder, holding a mountain pass beside King Leonidas and his Spartans against black-robed Persian waves and bosses. Painted bronze and crimson graphic-novel art, playable with keyboard and mouse or touch.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--ink:#0f0b09;--cream:#e6d3ae;--dim:#a8936f;--gold:#c99b56;--red:#8e1d1c;--line:#6f5532;--t:Cinzel,"Trajan Pro",Georgia,serif;--b:"Cormorant Garamond",Georgia,serif}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--ink);color:var(--cream);font:500 18px/1.35 var(--b);-webkit-user-select:none;user-select:none;overscroll-behavior:none;touch-action:none}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+h1,h2{font-family:var(--t);font-weight:700;margin:0;line-height:1.05;text-wrap:balance}
+[hidden]{display:none!important}
+.screen{position:absolute;inset:0;display:flex;z-index:5;overflow:auto;background:var(--ink);touch-action:pan-y;padding:max(18px,env(safe-area-inset-top)) max(22px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(22px,env(safe-area-inset-left))}
+/* menu, after "Main menu" on page 9 */
+#menu{background:linear-gradient(90deg,#0f0b09 8%,#0f0b09d9 34%,#0f0b0900 66%),linear-gradient(0deg,#0f0b09cc,#0f0b0900 30%),url(assets/menu.jpg) 78% 22%/cover}
+#menu .in,#pause .in{margin:auto auto auto max(0px,4vw);width:min(400px,100%)}
+#menu h1{font-size:clamp(38px,7.4vmin + 10px,74px)}
+#menu .sub{font:700 clamp(15px,2.6vmin,22px) var(--t);color:#b8332c;margin:8px 0 clamp(12px,3vh,28px)}
+.list{display:grid;border-left:2px solid var(--line);padding-left:14px;gap:2px}
+.list button{position:relative;text-align:left;font:500 17px var(--t);min-height:44px;padding:0 34px 0 40px;color:var(--cream);border-bottom:1px solid #6f553244}
+.list button::before{content:"";position:absolute;left:14px;top:50%;width:9px;height:9px;border:1.5px solid var(--gold);transform:translateY(-50%) rotate(45deg)}
+.list button.main,.list button:hover{background:linear-gradient(90deg,#741516,#8e1d1c 70%,#8e1d1c00);clip-path:polygon(0 0,100% 0,calc(100% - 16px) 50%,100% 100%,0 100%)}
+.list button.main::before,.list button:hover::before{background:#f0b13c;border-color:#ffe0a0}
+.best{color:var(--dim);margin-top:14px}
+.shields{display:flex;gap:12px;margin:0 0 16px}
+.shields button{width:74px;text-align:center;font:500 13px/1.15 var(--b);color:var(--dim)}
+.shields img{display:block;width:62px;height:62px;border-radius:50%;margin:0 auto 5px;border:2px solid var(--line);filter:grayscale(.9) brightness(.5)}
+.shields .ok img{filter:none}.shields .on img{border-color:#f0b13c;box-shadow:0 0 0 3px #8e1d1c}.shields .on{color:var(--cream)}
+.lab{font:500 14px var(--t);color:var(--dim);margin:0 0 8px}
+/* panels */
+.panel{margin:auto;width:min(780px,100%);background:linear-gradient(#17110ef2,#0f0b09f7),url(assets/stone.jpg);border:1px solid var(--line);box-shadow:inset 0 0 0 4px #0f0b09,inset 0 0 0 5px #6f553277;padding:clamp(16px,3.4vmin,30px)}
+.panel h2{font-size:clamp(24px,5vmin,36px);text-align:center}
+.over{background:#0b0807b0}
+#pause{background:linear-gradient(90deg,#0f0b0933,#0f0b09 62%),url(assets/pause.jpg) 0 50%/auto 100% no-repeat,#0f0b09}
+#pause .in{margin:auto max(0px,6vw) auto auto}
+#pause h2{font-size:32px;margin-bottom:14px}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:16px}
+.cards button{background:linear-gradient(#2a1a15,#130e0b);border:1px solid var(--gold);padding:14px 10px 16px;min-height:150px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}
+.cards button:hover{background:linear-gradient(#741516,#2a0c0b);border-color:#ffe0a0}
+.cards svg{width:42px;height:42px;fill:none;stroke:var(--gold);stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+.cards b{font:700 17px var(--t)}.cards span{font-size:17px;line-height:1.15;color:#d8c29a}
+.relic{display:flex;align-items:center;gap:16px;margin:16px auto 0;max-width:470px}.relic img{width:92px;border:1px solid var(--gold);flex:none}.relic b{font:700 19px var(--t);display:block}
+.go{display:block;margin:18px auto 0;min-width:210px;min-height:48px;padding:0 26px;font:700 17px var(--t);background:linear-gradient(#8e1d1c,#5f1213);clip-path:polygon(14px 0,calc(100% - 14px) 0,100% 50%,calc(100% - 14px) 100%,14px 100%,0 50%)}
+.keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:4px 28px;margin:16px 0 0;padding:0}.keys div{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #6f553244;padding:5px 0}.keys dt{color:#d8c29a}.keys dd{margin:0;font:500 14px/1.6 var(--t);color:var(--gold);text-align:right}
+.opt{display:grid;gap:14px;margin-top:18px}.opt label{display:grid;grid-template-columns:120px 1fr;align-items:center;gap:14px;font:500 15px var(--t)}input[type=range]{accent-color:#a5262a;width:100%;height:32px}
+.opt select{font:500 16px var(--b);background:#1d1512;color:var(--cream);border:1px solid var(--line);height:44px;padding:0 10px}
+#dead{background:linear-gradient(#0b0807cc,#0b0807ee),url(assets/fallen.jpg) 50%/cover}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);margin:20px 0 6px;text-align:center}.stats b{display:block;font:700 clamp(30px,7vmin,52px)/1 var(--t);color:#f0dcb4;font-variant-numeric:tabular-nums}.stats span{font:500 13px var(--t);color:var(--dim)}
+#load{align-items:center;justify-content:center;flex-direction:column;gap:18px;z-index:9;text-align:center}#load i{display:block;width:min(280px,70vw);height:6px;border:1px solid var(--line)}#load i u{display:block;height:100%;width:0;background:var(--red)}
+/* HUD, after "In-game HUD" on page 9 */
+#hud{position:absolute;inset:0;z-index:2;pointer-events:none;padding:max(10px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));text-shadow:0 1px 3px #000,0 0 8px #000a}
+.vit{display:flex;align-items:center}
+.por{position:relative;width:74px;height:74px;border-radius:50%;border:3px solid var(--gold);box-shadow:0 0 0 2px #1a120c,0 0 0 4px #7a5a30,0 3px 10px #000;background:url(assets/portrait.jpg) 50%/112%;flex:none;z-index:1}
+.por b{position:absolute;left:50%;bottom:-13px;transform:translateX(-50%);min-width:28px;height:28px;padding:0 5px;border-radius:14px;background:#120d0a;border:2px solid var(--gold);font:700 14px/24px var(--t);text-align:center}
+.bars{margin-left:-7px;width:min(270px,27vw)}
+.bar{height:17px;border:2px solid var(--gold);background:#140e0bcc;clip-path:polygon(0 0,calc(100% - 9px) 0,100% 50%,calc(100% - 9px) 100%,0 100%);padding:1px 2px}.bar u{display:block;height:100%;background:linear-gradient(#c4302b,#7c1416);width:100%}.bar+.bar{height:11px;margin-top:5px;width:82%}.bar+.bar u{background:linear-gradient(#f0dcae,#a88a55)}
+.obj{position:absolute;right:max(16px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top));text-align:right}
+.obj h2{font-size:19px;display:flex;gap:10px;align-items:center;justify-content:flex-end}.obj h2::before{content:"";width:10px;height:10px;background:#f0b13c;border:1.5px solid #ffe9c0;transform:rotate(45deg)}.obj p{margin:3px 0 0;font-size:17px;color:#e2cfa6;font-variant-numeric:tabular-nums}
+#boss{position:absolute;left:50%;top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);width:min(360px,25vw);text-align:center;font:700 15px var(--t)}#boss .bar{margin-top:4px;clip-path:polygon(9px 0,calc(100% - 9px) 0,100% 50%,calc(100% - 9px) 100%,9px 100%,0 50%)}
+.slots{position:absolute;left:max(18px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));width:148px;height:148px}
+.slot{position:absolute;width:52px;height:52px;transform:rotate(45deg);background:#15100ddd;border:2px solid var(--line);display:grid;place-items:center;overflow:hidden}.slot svg{width:34px;height:34px;transform:rotate(-45deg);fill:none;stroke:var(--cream);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.slot.on{background:#6f1416;border-color:#ffe0a0;box-shadow:0 0 10px #c4302b88}.slot em{position:absolute;inset:auto 0 0 0;height:0;background:#000a}.slots small{position:absolute;font:700 14px var(--t)}
+#glory{position:absolute;right:max(18px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));width:104px;height:104px;text-align:center}
+#glory svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}#glory div{position:absolute;inset:0;display:grid;place-content:center;font:700 13px/1.15 var(--t)}#glory .full{color:#ffd57a}
+#call{position:absolute;left:0;right:0;top:24%;text-align:center;font:700 clamp(28px,8vmin,64px)/1 var(--t);color:#f3e2bd;text-shadow:0 2px 0 #3b0b0a,0 0 24px #000;opacity:0}
+#call small{display:block;font:500 clamp(15px,3vmin,22px) var(--b);margin-top:8px;color:#e2cfa6}
+#combo{position:absolute;right:max(20px,env(safe-area-inset-right));top:29%;text-align:right;font:700 34px/1 var(--t);color:#f0b13c;opacity:0}#combo small{display:block;font:500 13px var(--t);color:var(--cream)}
+#splash{position:absolute;inset:0;z-index:3;pointer-events:none;overflow:hidden;opacity:0}#splash div{position:absolute;left:-10%;right:-10%;top:16%;height:62%;background:url(assets/wrath.jpg) 50% 30%/cover;clip-path:polygon(0 22%,100% 0,100% 78%,0 100%);border-block:4px solid #f0b13c}
+/* touch */
+#touch{position:absolute;inset:0;z-index:4;display:none;touch-action:none}.t #touch{display:block}
+#stick{position:absolute;width:124px;height:124px;border-radius:50%;border:2px solid #c99b5688;background:#0f0b0955;left:max(26px,env(safe-area-inset-left));bottom:max(24px,env(safe-area-inset-bottom))}#stick i{position:absolute;left:37px;top:37px;width:50px;height:50px;border-radius:50%;background:#8e1d1ccc;border:2px solid var(--gold)}
+#touch button{position:absolute;width:58px;height:58px;border-radius:50%;border:2px solid #c99b56bb;background:#140e0bb0;font:700 11px/1 var(--t);color:var(--cream);touch-action:none;text-shadow:0 1px 2px #000}#touch button.dn{background:#8e1d1c}#touch button:disabled,#touch .cd{opacity:.42}
+.t .slots{left:auto;right:auto;top:96px;bottom:auto;transform:scale(.62);transform-origin:0 0}.t #glory{display:none}.t .obj{right:calc(max(10px,env(safe-area-inset-right)) + 56px)}.t .por{width:58px;height:58px}.t #combo{top:112px;right:auto;left:124px;text-align:left;font-size:26px}
+#bp{position:absolute;right:max(10px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top));width:44px!important;height:44px!important}
+@media(max-width:640px){#boss{top:calc(max(10px,env(safe-area-inset-top)) + 122px);width:72vw}.obj h2{font-size:16px}.obj p{font-size:15px}.bars{width:33vw}.cards{gap:8px}.cards button{padding:10px 6px}.cards b{font-size:14px}.cards span{font-size:15px}#menu{background:linear-gradient(0deg,#0f0b09 30%,#0f0b09b0 58%,#0f0b0900 82%),url(assets/menu.jpg) 48% 0/auto 74% no-repeat,#0f0b09}#menu .in{margin:auto 0 0}#pause{background:linear-gradient(#0f0b0966,#0f0b09 50%),url(assets/pause.jpg) 50% 0/cover}}
+@media(max-height:460px){#menu h1{font-size:34px}#menu .sub{margin:4px 0 8px}.shields{margin-bottom:8px}.shields img{width:46px;height:46px}.list button{min-height:40px;font-size:15px}.best{margin-top:6px}.cards button{min-height:112px}.lab{margin-bottom:4px}}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="hud" hidden>
+  <div class="vit"><div class="por"><b id="wv">1</b></div><div class="bars"><div class="bar"><u id="hp"></u></div><div class="bar"><u id="st"></u></div></div></div>
+  <div class="obj"><h2 id="oh">WAVE 1</h2><p id="o1"></p><p id="o2"></p><p id="o3"></p></div>
+  <div id="boss" hidden><span></span><div class="bar"><u></u></div></div>
+  <div class="slots" id="slots">
+    <div class="slot" id="s2" style="left:48px;top:2px"><svg viewBox="0 0 24 24"><path d="M19 3 9.5 13.5M19 3l-1 4L11 14.5M6.5 11.5l6 6M9 14l-5 6"/></svg></div>
+    <div class="slot" id="s1" style="left:8px;top:42px"><svg viewBox="0 0 24 24"><path d="M3 21 16 8M21 3l-1.5 6L15 4.500Z"/></svg></div>
+    <div class="slot" id="s3" style="left:88px;top:42px"><svg viewBox="0 0 24 24"><path d="M12 3c3 2 5 2 8 2 0 8-2 13-8 16C6 18 4 13 4 5c3 0 5 0 8-2Zm0 5v8M8 12h8"/></svg><em id="cb"></em></div>
+    <div class="slot" id="s4" style="left:48px;top:82px"><svg viewBox="0 0 24 24"><path d="M4 20 17 7M20 4l-1 5-4-4ZM3 13l4 4"/></svg></div><small id="ns" style="left:112px;top:112px">3</small>
+  </div>
+  <div id="glory"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="#0f0b09aa" stroke="#6f5532" stroke-width="5"/><circle id="gr" cx="50" cy="50" r="44" fill="none" stroke="#f0b13c" stroke-width="5" stroke-dasharray="276.5" stroke-dashoffset="276.5"/></svg><div id="gt">GLORY</div></div>
+  <div id="combo"><span></span><small>COMBO</small></div>
+  <div id="call"></div>
+</div>
+<div id="splash"><div></div></div>
+<div id="touch"><div id="stick"><i></i></div><button id="bp" data-k="pause" aria-label="Pause">II</button></div>
+<div class="screen" id="load"><h1 style="font-size:clamp(34px,8vmin,60px)">The Last Pass</h1><i><u></u></i><span id="lt">The Persians are coming</span></div>
+<div class="screen" id="menu" hidden><div class="in"><h1>THE LAST PASS</h1><div class="sub">10,000 TO 1</div><p class="lab" id="sl">CHOOSE YOUR SHIELD</p><div class="shields" id="shields"></div><div class="list"><button class="main" id="play">STAND AND FIGHT</button><button id="bctl">CONTROLS</button><button id="bopt">OPTIONS</button></div><div class="best" id="best"></div></div></div>
+<div class="screen" id="pause" hidden><div class="in"><h2>PAUSED</h2><div class="list"><button class="main" id="res">BACK TO BATTLE</button><button id="pctl">CONTROLS</button><button id="popt">OPTIONS</button><button id="quit">QUIT</button></div></div></div>
+<div class="screen over" id="info" hidden><div class="panel"><h2 id="it"></h2><div id="ib"></div><button class="go" id="ic">DONE</button></div></div>
+<div class="screen over" id="bless" hidden><div class="panel"><h2 id="bt">THE LINE HOLDS</h2><div id="bb"></div></div></div>
+<div class="screen" id="dead" hidden><div class="panel"><h2>YOUR LEGEND ENDURES</h2><div class="stats"><div><b id="d1"></b><span>WAVES HELD</span></div><div><b id="d2"></b><span>ENEMIES FELLED</span></div><div><b id="d3"></b><span>BEST COMBO</span></div></div><p id="dn" style="text-align:center;margin:12px 0 0;color:#e2cfa6"></p><button class="go" id="again">FIGHT AGAIN</button><button id="tomenu" style="display:block;margin:12px auto 0;min-height:44px;font:500 15px var(--t);color:var(--dim)">MAIN MENU</button></div></div>
+<script type="module" src="js/game.js"></script>
+</body>
+</html>
