@@ -1,6 +1,6 @@
 # The Last Pass: 10,000 to 1
 
-**Status:** design only, nothing built yet. Art style is locked to the owner's 10-page deck in `art-reference/` (pages 1-2 received). On hold until the owner sends the remaining pages.
+**Status:** design only, nothing built yet. Art style is locked to the owner's 10-page deck in `art-reference/` (pages 1-2 and the Persian Warriors sheet received). On hold until the owner sends the remaining pages.
 
 **Pitch:** You are King Leonidas. Hold the Hot Gates with a handful of Spartans against an army that never ends. You will fall. The question is how many fall first.
 
@@ -63,14 +63,21 @@ Core loop: block, strike, build Glory, unleash a power, reform the line, choose 
 
 ## Art direction
 
-References: `art-reference/01-visual-direction.png` (overall look), `art-reference/02-heroes-of-sparta.png` (heroes, Spartan classes, gear).
+References: `art-reference/01-visual-direction.png` (overall look), `art-reference/02-heroes-of-sparta.png` (heroes, Spartan classes, gear), `art-reference/03-persian-warriors.png` (enemy army).
 
 **Locked style:** painterly realism with bold graphic shapes, high-contrast light and bronze-and-crimson drama. Heroic, brutal and mythic. Rough brush and parchment texture over everything, with deep near-black shadows.
 
 - **Palette:** parchment cream, aged bronze, blood crimson, charcoal. Lightning gold is saved for divine power.
 - **Leonidas:** bareheaded, dark curls, scarred, engraved bronze cuirass, torn crimson cape with gold meander trim, lion-face greaves, short straight leaf-shaped sword, large round shield with a Medusa relief.
 - **Spartans:** bronze Corinthian helmets with crimson crests, crimson cloaks, round shields with a red lambda, heroic but realistic proportions, worn bronze and leather. Each class has its own silhouette (see Spartan classes).
-- **Persians:** ninja-like warriors in black. Black robes, wrapped faces with only the eyes showing, curved blades. Levies are ragged and poorly equipped, with cloth and no armor. Immortals add dark metal masks. Small bronze or crimson accents tell the types apart, and warm rim light keeps them readable against dark ground.
+- **Persians:** an all-black army. Black turbans, face wraps with only the eyes showing, long layered black robes and cloaks, broad belts with a round bronze buckle, black boots and gloves. Leaf-bladed spears, round black shields and tall black banners, both with a bronze winged emblem.
+  - **Levy:** ragged robe, spear only, no shield, armor or bronze.
+  - **Archer:** bow and quiver, shorter cloak.
+  - **Shieldbearer:** the full look on the sheet, with studded chest armor, spear and winged shield.
+  - **Immortal:** dark metal mask under the turban, twin curved blades, bronze trim.
+  - **Beast rider:** black-robed rider on an armored black warhorse.
+  - **Readability:** pale storm light and dust behind them, warm rim light on edges, and bronze glints so black figures never vanish into the ground.
+  - **Army backdrop:** ranks of black silhouettes with spears and banners along the ridge, as in the formation panel.
 - **Monsters:** scenery only (sky, sea, shield relief), not enemies.
 - **World:** sheer cliffs, temples and waterfalls above the pass, ruined columns in a rough sea, a sea serpent offshore, storm clouds shaped like gods and Medusa, a winged horse in the distance.
 - **Violence:** blood on blades and skin, as in the reference. No dismemberment.
