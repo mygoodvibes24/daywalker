@@ -1,6 +1,6 @@
 # The Last Pass: 10,000 to 1
 
-**Status:** design only, nothing built yet. Art style is waiting on the owner's references in `art-reference/`.
+**Status:** design only, nothing built yet. Art style is locked to `art-reference/01-visual-direction.png` (page 1 of a 10-page deck).
 
 **Pitch:** You are King Leonidas. Hold the Hot Gates with a handful of Spartans against an army that never ends. You will fall. The question is how many fall first.
 
@@ -52,7 +52,19 @@ Core loop: block, strike, build Glory, unleash a power, reform the line, choose 
 
 ## Art direction
 
-Owner-supplied, mythology style. To be locked from the images in `art-reference/`. All characters are original, with no movie likenesses, logos or quotes.
+Reference: `art-reference/01-visual-direction.png`.
+
+**Locked style:** painterly realism with bold graphic shapes, high-contrast light and bronze-and-crimson drama. Heroic, brutal and mythic. Rough brush and parchment texture over everything, with deep near-black shadows.
+
+- **Palette:** parchment cream, aged bronze, blood crimson, charcoal. Lightning gold is saved for divine power.
+- **Leonidas:** bareheaded, dark curls, scarred, engraved bronze cuirass, torn crimson cape with gold meander trim, short curved blade, large round shield with a Medusa relief.
+- **Spartans:** bronze Corinthian helmets with crimson crests, crimson cloaks, long spears, round shields with a red lambda.
+- **World:** sheer cliffs, temples and waterfalls above the pass, ruined columns in a rough sea, a sea serpent offshore, storm clouds shaped like gods and Medusa, a winged horse in the distance.
+- **Violence:** blood on blades and skin, as in the reference. No dismemberment.
+- **UI:** cream and crimson engraved serif capitals, thin rules, meander borders, laurel, temple and trident icons on charcoal.
+- **In engine:** painted textures, hard key light with warm rim light, color grading to the palette, and a paper-grain pass, so real-time 3D approaches the painting.
+
+All characters are original, with no movie likenesses, logos or quotes.
 
 ## Level: The Hot Gates
 
