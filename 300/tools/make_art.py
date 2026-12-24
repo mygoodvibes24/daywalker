@@ -107,7 +107,7 @@ def pack(W=4096,pad=6):
     Hh=2048 if y+rowh+pad<=2048 else 4096; A=np.zeros((Hh,W,4),np.uint8); J={}
     for n,p in items:
         h,w=p['im'].shape[:2]; x,y=pos[n]; A[y:y+h,x:x+w]=p['im']; J[n]=[x,y,w,h,round(float(p['p'][0]),1),round(float(p['p'][1]),1),round(float(p['s']),2)]
-    print('atlas',A.shape,y+rowh); Image.fromarray(A).save(O+'figures.webp',quality=88,alpha_quality=92,method=5); json.dump({'w':W,'h':Hh,'parts':J},open(O+'figures.json','w'),separators=(',',':')); return A
+    print('atlas',A.shape,y+rowh); Image.fromarray(A).save(O+'figures.webp',quality=88,alpha_quality=92,method=5); open('game/js/parts.js','w').write('// Written by tools/make_art.py: where each cut-out sits in figures.webp\nexport default '+json.dumps({'w':W,'h':Hh,'parts':J}).replace('], ','],\n')+';\n'); return A
 A=pack()
 # ---------- sky, temple, rock and ground
 def quilt(src,W,H,B=48,ov=16,tries=60,tile=True): # image quilting: grows a texture out of a painted swatch
