@@ -1,6 +1,6 @@
 # The Last Pass: 10,000 to 1
 
-**Status:** design only, nothing built yet. Art style is locked to the owner's 10-page deck in `art-reference/` (pages 1-2 and the Persian Warriors sheet received). On hold until the owner sends the remaining pages.
+**Status:** design only, nothing built yet. Art style is locked to the owner's 10-page deck in `art-reference/` (pages 1, 2, 6 and the Persian Warriors sheet received). On hold until the owner sends the remaining pages.
 
 **Pitch:** You are King Leonidas. Hold the Hot Gates with a handful of Spartans against an army that never ends. You will fall. The question is how many fall first.
 
@@ -59,11 +59,30 @@ Core loop: block, strike, build Glory, unleash a power, reform the line, choose 
 
 **Blessings, pick 1 of 3 after each wave:** Ares (+15% damage), Athena (wider parry timing), Hermes (+10% speed), Apollo (heal on kill), Zeus (chain lightning on heavy hits), Hephaestus (+1 spear), Hades (survive death once).
 
+**Divine relics, one after each boss, kept for the rest of the run:**
+
+| Relic | Effect |
+|---|---|
+| Golden Laurel | Glory builds 25% faster |
+| Winged Sandals | Dodge goes twice as far and costs no stamina |
+| Head of Medusa | Wrath also turns nearby enemies to stone for 3s. Bosses are slowed instead |
+| Amulet of Light | Health slowly refills between hits |
+
+After all four are earned, later bosses give two blessings instead.
+
+**Shields, unlocked by best wave and chosen before a run:**
+
+| Shield | Unlock | Bonus |
+|---|---|---|
+| Medusa | From the start | Parries stagger for longer |
+| Lambda | Reach wave 5 | Shield Wall lasts 3s longer |
+| Pegasus | Reach wave 10 | Shield bash becomes a leaping strike |
+
 **Scaling:** wave 1 has 20 enemies, and each wave adds about 25%. Up to about 100 on screen, dropping automatically on slower devices, with armies marching behind them.
 
 ## Art direction
 
-References: `art-reference/01-visual-direction.png` (overall look), `art-reference/02-heroes-of-sparta.png` (heroes, Spartan classes, gear), `art-reference/03-persian-warriors.png` (enemy army).
+References: `art-reference/01-visual-direction.png` (overall look), `art-reference/02-heroes-of-sparta.png` (heroes, Spartan classes, gear), `art-reference/03-persian-warriors.png` (enemy army), `art-reference/06-arsenal.png` (weapons, shields, armor, relics, materials).
 
 **Locked style:** painterly realism with bold graphic shapes, high-contrast light and bronze-and-crimson drama. Heroic, brutal and mythic. Rough brush and parchment texture over everything, with deep near-black shadows.
 
@@ -81,6 +100,7 @@ References: `art-reference/01-visual-direction.png` (overall look), `art-referen
 - **Monsters:** scenery only (sky, sea, shield relief), not enemies.
 - **World:** sheer cliffs, temples and waterfalls above the pass, ruined columns in a rough sea, a sea serpent offshore, storm clouds shaped like gods and Medusa, a winged horse in the distance.
 - **Violence:** blood on blades and skin, as in the reference. No dismemberment.
+- **Materials:** aged bronze with patina, riveted leather straps, woven crimson cloth, engraved reliefs. Motifs: meander, snakes, lion heads, laurel, trident. Weapons have lion or meander fittings and leather-wrapped grips.
 - **UI:** cream and crimson engraved serif capitals, thin rules, meander borders, laurel, temple and trident icons on charcoal.
 - **In engine:** painted textures, hard key light with warm rim light, color grading to the palette, and a paper-grain pass, so real-time 3D approaches the painting.
 
@@ -100,7 +120,8 @@ War drums that build with the wave, low choir, lyre in the menu, surf and wind. 
 - **Start:** "Click to lock the mouse"
 - **HUD:** health, stamina, "GLORY", "SPEARS X", "SPARTANS X", "WAVE X", "FALLEN X", "ODDS X TO 1"
 - **Callouts:** "WAVE X", "PARRY!", "SHIELD WALL!", "CHARGE!", "WRATH READY", "YOU STAND ALONE"
-- **Between waves:** "THE LINE HOLDS", "CHOOSE A BLESSING"
+- **Between waves:** "THE LINE HOLDS", "CHOOSE A BLESSING", "RELIC CLAIMED"
+- **Shield select:** "CHOOSE YOUR SHIELD", "REACH WAVE X TO UNLOCK"
 - **Pause:** "PAUSED", "BACK TO BATTLE", "QUIT"
 - **Death:** "YOUR LEGEND ENDURES", "WAVES HELD", "ENEMIES FELLED", "BEST COMBO", "FIGHT AGAIN"
 
