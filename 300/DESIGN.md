@@ -1,6 +1,6 @@
 # The Last Pass: 10,000 to 1
 
-**Status:** design only, nothing built yet. Art style is locked to `art-reference/01-visual-direction.png` (page 1 of a 10-page deck). On hold until the owner sends the remaining pages.
+**Status:** design only, nothing built yet. Art style is locked to the owner's 10-page deck in `art-reference/` (pages 1-2 received). On hold until the owner sends the remaining pages.
 
 **Pitch:** You are King Leonidas. Hold the Hot Gates with a handful of Spartans against an army that never ends. You will fall. The question is how many fall first.
 
@@ -36,6 +36,17 @@ Core loop: block, strike, build Glory, unleash a power, reform the line, choose 
 
 **Spartans:** 12 fight beside you. They can die, and 2 reinforcements arrive after each wave, up to 12. The rest of the 300 are the reserve. When it runs dry, you stand alone.
 
+**Spartan classes** (the 12 are 4 shield-bearers, 4 spear warriors, 3 elite hoplites and 1 veteran):
+
+| Class | Gear | Role |
+|---|---|---|
+| Shield-bearer | Oversized shield, short blade, crouched stance | Anchors the line and protects allies |
+| Spear warrior | Long spear, no shield | Reach and flank control |
+| Elite hoplite | Sword and shield, full armor | Strongest all-round fighter |
+| Battle-worn veteran | Axe, bareheaded, gray beard, torn cloak | Relentless, hits harder when wounded |
+
+**Open question:** page 2 names the protagonist Perseus and shows a separate bearded, laurel-crowned King / Commander. The owner originally asked to play the Spartan leader. Current plan: the player is Leonidas with the page 2 protagonist's look. Owner to confirm.
+
 | Enemy | First wave | Behavior |
 |---|---|---|
 | Levy | 1 | Poor black-clad fighter. Weak, attacks in crowds |
@@ -52,13 +63,13 @@ Core loop: block, strike, build Glory, unleash a power, reform the line, choose 
 
 ## Art direction
 
-Reference: `art-reference/01-visual-direction.png`.
+References: `art-reference/01-visual-direction.png` (overall look), `art-reference/02-heroes-of-sparta.png` (heroes, Spartan classes, gear).
 
 **Locked style:** painterly realism with bold graphic shapes, high-contrast light and bronze-and-crimson drama. Heroic, brutal and mythic. Rough brush and parchment texture over everything, with deep near-black shadows.
 
 - **Palette:** parchment cream, aged bronze, blood crimson, charcoal. Lightning gold is saved for divine power.
-- **Leonidas:** bareheaded, dark curls, scarred, engraved bronze cuirass, torn crimson cape with gold meander trim, short curved blade, large round shield with a Medusa relief.
-- **Spartans:** bronze Corinthian helmets with crimson crests, crimson cloaks, long spears, round shields with a red lambda.
+- **Leonidas:** bareheaded, dark curls, scarred, engraved bronze cuirass, torn crimson cape with gold meander trim, lion-face greaves, short straight leaf-shaped sword, large round shield with a Medusa relief.
+- **Spartans:** bronze Corinthian helmets with crimson crests, crimson cloaks, round shields with a red lambda, heroic but realistic proportions, worn bronze and leather. Each class has its own silhouette (see Spartan classes).
 - **Persians:** ninja-like warriors in black. Black robes, wrapped faces with only the eyes showing, curved blades. Levies are ragged and poorly equipped, with cloth and no armor. Immortals add dark metal masks. Small bronze or crimson accents tell the types apart, and warm rim light keeps them readable against dark ground.
 - **Monsters:** scenery only (sky, sea, shield relief), not enemies.
 - **World:** sheer cliffs, temples and waterfalls above the pass, ruined columns in a rough sea, a sea serpent offshore, storm clouds shaped like gods and Medusa, a winged horse in the distance.
